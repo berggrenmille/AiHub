@@ -6,7 +6,7 @@ A local, game-like office for your personal staff of AI agents. The Chief of Sta
 
 | Path | What it is |
 | --- | --- |
-| `apps/daemon` | Fastify daemon on `127.0.0.1:7420`. Owns state, scheduling, and the Codex runtime. |
+| `apps/daemon` | Fastify daemon on `127.0.0.1:7420`. Owns state, scheduling, and the model runtimes, Codex and Claude. |
 | `apps/web` | React and Vite UI. In development, Vite proxies `/api` to the daemon. |
 | `packages/shared` | Types shared by the daemon and the UI. |
 | `packages/views` | The components views may use, defined once for the daemon's check and the UI's renderers, and the guide staff read. |
@@ -14,6 +14,7 @@ A local, game-like office for your personal staff of AI agents. The Chief of Sta
 | `spikes/codex-app-server` | Milestone 1 spike that drives Codex App Server and probes run isolation. |
 | `spikes/connectors` | Milestone 6 probe of ChatGPT apps and MCP servers through Codex App Server. |
 | `scripts/codex.mjs` | Runs the project's pinned Codex CLI with AiHub's own `CODEX_HOME`. |
+| `scripts/claude.mjs` | Runs the Claude Code program that ships with the pinned Claude Agent SDK, with AiHub's own `CLAUDE_CONFIG_DIR`. |
 
 ## Setup
 
@@ -29,12 +30,20 @@ Codex is pinned in `package.json` and runs from `node_modules`, not from a globa
 npm run codex -- login
 ```
 
+Staff can also run on Claude models with your Claude plan. Claude Code comes with the pinned Claude Agent SDK, and AiHub keeps its Claude sign-in and sessions in `.claude-home/` (ignored by git), separate from your personal `~/.claude`. To use it, sign in once:
+
+```bash
+npm run claude -- auth login
+```
+
+Codex is still needed: it runs the office default, web search, and services. The plan covers your own use of AiHub on your PC; a build you share with others would need API keys instead.
+
 ## Commands
 
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Starts the daemon and the UI at http://127.0.0.1:5173. |
-| `npm run dev:fake` | Same, with a fake runtime instead of Codex: no sign-in, no usage, and its own state in `data/fake/`. |
+| `npm run dev:fake` | Same, with fake Codex and Claude runtimes: no sign-in, no usage, and its own state in `data/fake/`. |
 | `npm run typecheck` | Typechecks every workspace and the spike. |
 | `npm test` | Runs the tests. They use a fake Codex App Server, so they need no sign-in. |
 | `npm run build` | Builds the UI. |
@@ -42,17 +51,18 @@ npm run codex -- login
 | `npm run spike:connectors` | Runs the Milestone 6 connector probe: a made-up mail service over MCP with its own sign-in, and a list of the ChatGPT apps on AiHub's sign-in. It runs no model turn. |
 | `npm run measure:briefing` | Runs a simulated four-section briefing against real Codex and reports its turns, tokens, and isolation checks. Uses about 100K input tokens. |
 | `npm run codex -- <args>` | Runs the pinned Codex CLI with AiHub's `CODEX_HOME`. |
+| `npm run claude -- <args>` | Runs the pinned Claude Code with AiHub's `CLAUDE_CONFIG_DIR`, such as `npm run claude -- auth status`. |
 | `npm run codex:protocol` | Regenerates the App Server protocol types after a Codex upgrade. |
 | `npm run windows -- install` | Runs AiHub in the background on Windows: now and at every sign-in, with no window, an icon in the notification area, a Start menu entry, and notifications (`AIHUB_NOTIFICATIONS=off` turns them off). Its log is `data/logs/daemon.log`. `uninstall` removes it all, and `status` says what's installed. |
 | `npm run probe:failures` | Shows how AiHub reads a signed-out and an offline Codex, and the plan's usage, without touching the real sign-in. Spends no usage. |
 
 ## The morning briefing
 
-Ask the Chief of Staff in chat to look after something, such as your work calendar. She proposes a supervisor on a card in the chat; approve it and pick the `.ics` export it should read. On weekdays at 07:00 Stockholm time the supervisors check their sources and the Chief of Staff posts one briefing in her chat. To have it on weekends too, tick Weekends too under the briefing on the Chief of Staff's profile card. Findings that need you to do or decide something, such as a meeting clash, land in the Inbox, where you resolve or dismiss them, saying how or why if you like. What is only worth knowing, such as a moved meeting, is in the briefing and doesn't wait in the Inbox. An hour earlier a health check posts a notice if Codex is signed out, a source can't be read, or usage is nearly spent. Run now on the Chief of Staff's profile card briefs you on request. The daemon has to be running at 07:00; a briefing it missed runs when it starts later that day.
+Ask the Chief of Staff in chat to look after something, such as your work calendar. She proposes a supervisor on a card in the chat; approve it and pick the `.ics` export it should read. On weekdays at 07:00 Stockholm time the supervisors check their sources and the Chief of Staff posts one briefing in her chat. To have it on weekends too, tick Weekends too under the briefing on the Chief of Staff's profile card. Findings that need you to do or decide something, such as a meeting clash, land in the Inbox, where you resolve or dismiss them, saying how or why if you like. What is only worth knowing, such as a moved meeting, is in the briefing and doesn't wait in the Inbox. An hour earlier a health check posts a notice if Codex, or Claude when staff run on it, is signed out, a source can't be read, or usage is nearly spent. Run now on the Chief of Staff's profile card briefs you on request. The daemon has to be running at 07:00; a briefing it missed runs when it starts later that day.
 
 ### Web search
 
-Some staff look things up instead of reading a file, such as a supervisor who summarizes the news. Give a staff member web search on their profile card, optionally limited to some sites, or approve it on the Chief of Staff's proposal card. It is Codex's cached web search: it answers from OpenAI's search index and opens no live pages, so no site sees what your staff look up. What it finds is treated like source data, and every search shows in the activity log.
+Some staff look things up instead of reading a file, such as a supervisor who summarizes the news. Give a staff member web search on their profile card, optionally limited to some sites, or approve it on the Chief of Staff's proposal card. It is Codex's cached web search: it answers from OpenAI's search index and opens no live pages, so no site sees what your staff look up. What it finds is treated like source data, and every search shows in the activity log. Web search runs on Codex only for now, so a staff member who holds it stays on a Codex model.
 
 A supervisor with web search and no source researches what is new since the last briefing and gives each story's address. The same story isn't new twice. Stories are only for reading, so they never go in the Inbox, and dashboards can list them for two days. Live search, which opens pages on the sites themselves, is an unsafe grant: tick Live search on the profile card or the proposal card to allow it (below, Accounts and services).
 
@@ -64,7 +74,7 @@ AiHub's icon in the notification area opens the office with a click. Its menu sa
 
 Before each health check it sets a Task Scheduler task that wakes the PC from sleep, and it keeps the PC awake until the briefing is done. Wake timers have to be allowed in the power plan; `npm run windows -- status` says whether they are, along with what is installed. Windows notifications tell you when the briefing is ready, with counts but none of its content, and when something needs you first. Clicking one opens the office.
 
-If Codex is signed out, offline, busy, or out of usage, the briefing waits instead of failing. The chat and a notification say why and when it tries again, and it keeps trying until the end of the day. Anything it didn't report shows up in the next briefing.
+If Codex or Claude is signed out, offline, busy, or out of usage, the briefing waits instead of failing. The chat and a notification say why and when it tries again, and it keeps trying until the end of the day. Anything it didn't report shows up in the next briefing.
 
 `npm run windows -- uninstall` stops AiHub and removes the tasks, the Start menu entry, and the notification registration. Your office's data stays in `data/`.
 
@@ -106,7 +116,7 @@ Staff keep their notes in a vault of markdown files at `data/vault/`, one folder
 
 ## Models and reasoning
 
-Each staff member's profile card shows the model and reasoning level they run on, and what their last run used; each recent run lists it too, as does the run's line in the activity log. Change them with Change on the card: the lists are the models your Codex sign-in offers and the levels each supports. Staff you haven't set run on the office default, the model Codex marks as its default at that model's default reasoning. When the Chief of Staff proposes a supervisor, she picks a model and level that fit the work and says why on the card. More reasoning thinks longer and uses more of your plan on every run.
+Each staff member's profile card shows the model and reasoning level they run on, and what their last run used; each recent run lists it too, as does the run's line in the activity log. Change them with Change on the card: the lists are the models your Codex and Claude sign-ins offer, grouped by provider, and the levels each supports. Staff you haven't set run on the office default, the model Codex marks as its default at that model's default reasoning. A staff member on a Claude model runs on Claude Code with your Claude plan. Moving someone between Codex and Claude starts their chat afresh from its saved messages, since a thread can't move between them. When the Chief of Staff proposes a supervisor, she picks a model and level that fit the work and says why on the card. More reasoning thinks longer and uses more of your plan on every run.
 
 ## Views and dashboards
 

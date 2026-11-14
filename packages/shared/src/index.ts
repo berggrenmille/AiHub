@@ -69,6 +69,8 @@ export interface ModelOption {
   defaultEffort: string;
   /** The office default, for staff with no choice of their own. */
   isDefault: boolean;
+  /** Who runs it, such as "Codex" or "Claude". Left out, it is the office's only provider. */
+  provider?: string;
 }
 
 /** A staff member's model and reasoning level. Null follows the default. */
@@ -731,8 +733,23 @@ export interface OfficeStats {
 }
 
 export interface RuntimeStatus {
+  /** Every provider staff run on is signed in. */
   signedIn: boolean;
   detail: string;
+  /** Each provider staff run on, first the one that runs the office default. */
+  providers?: ProviderStatus[];
+}
+
+/** Whether one model provider, such as Codex or Claude, can run turns. */
+export interface ProviderStatus {
+  provider: string;
+  signedIn: boolean;
+  /** It didn't answer, so whether it is signed in is unknown. */
+  unavailable: boolean;
+  /** Who is signed in, or what went wrong. */
+  detail: string;
+  /** How the operator signs in, as a sentence. */
+  signIn: string | null;
 }
 
 export interface HealthResponse {

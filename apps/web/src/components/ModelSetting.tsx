@@ -9,7 +9,7 @@ import { defaultModel, describeModel, resolveChoice } from "../lib/models.ts";
 
 interface ModelSettingProps {
   agent: Agent;
-  /** The models Codex offers, or null until they are loaded. */
+  /** The models the office can run on, from Codex and Claude, or null until they are loaded. */
   models: ModelOption[] | null;
   /** Its latest run that reported a model. */
   lastRun: Run | null;
@@ -70,13 +70,30 @@ export function ModelSetting({ agent, models, lastRun, now, onLoad, onSet }: Mod
             }}
           >
             <option value="">The office default{office ? ` (${office.name})` : ""}</option>
-            {models.map((option) => (
-              <option key={option.id} value={option.id}>
-                {option.name}
-              </option>
-            ))}
+            {byProvider(models).map(([provider, options]) =>
+              provider === null ? (
+                options.map((option) => (
+                  <option key={option.id} value={option.id}>
+                    {option.name}
+                  </option>
+                ))
+              ) : (
+                <optgroup key={provider} label={provider}>
+                  {options.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {option.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ),
+            )}
           </select>
           {chosen && <p className="tiny muted">{chosen.description}</p>}
+          {chosen && agent.web && webStaysOn(models) !== null && chosen.provider !== webStaysOn(models) && (
+            <p className="form-error small">
+              {agent.name} holds web search, which runs on {webStaysOn(models)} only for now. On {chosen.name}, {agent.name}'s runs will fail until the model goes back.
+            </p>
+          )}
         </div>
         <div className="field">
           <label htmlFor={`${id}-effort`}>Reasoning</label>
@@ -148,4 +165,20 @@ export function ModelSetting({ agent, models, lastRun, now, onLoad, onSet }: Mod
       {failure}
     </div>
   );
+}
+
+/** The models by provider, in the catalog's order; one group without a name when there is only one provider. */
+function byProvider(models: ModelOption[]): Array<[string | null, ModelOption[]]> {
+  const groups = new Map<string, ModelOption[]>();
+  for (const option of models) {
+    const provider = option.provider ?? "";
+    groups.set(provider, [...(groups.get(provider) ?? []), option]);
+  }
+  return groups.size <= 1 ? [[null, models]] : [...groups].map(([provider, options]) => [provider || null, options]);
+}
+
+/** Web search runs on the office default's provider, when the office has more than one. */
+function webStaysOn(models: ModelOption[]): string | null {
+  const providers = new Set(models.map((option) => option.provider));
+  return providers.size > 1 ? (defaultModel(models)?.provider ?? null) : null;
 }

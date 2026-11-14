@@ -401,6 +401,30 @@ export const FAKE_MODELS: ModelOption[] = [
   },
 ];
 
+/** Claude's models in the fake office, beside Codex's. */
+export const FAKE_CLAUDE_MODELS: ModelOption[] = [
+  {
+    id: "claude-fake-opus",
+    name: "Claude Fake Opus",
+    description: "The most capable, for complex work.",
+    efforts: [
+      { effort: "low", description: "Fastest, with the least thinking" },
+      { effort: "medium", description: "Balances speed and thinking" },
+      { effort: "high", description: "Thinks more, for complex work" },
+    ],
+    defaultEffort: "medium",
+    isDefault: false,
+  },
+  {
+    id: "claude-fake-haiku",
+    name: "Claude Fake Haiku",
+    description: "The fastest, for quick answers.",
+    efforts: [{ effort: "low", description: "Fastest, with the least thinking" }],
+    defaultEffort: "low",
+    isDefault: false,
+  },
+];
+
 /** An in-process AgentRuntime for tests and UI work. Records every call it receives. */
 export class FakeRuntime implements AgentRuntime {
   readonly contexts = new Map<string, { options: ContextOptions & { ephemeral?: boolean }; inputs: string[] }>();
@@ -413,6 +437,8 @@ export class FakeRuntime implements AgentRuntime {
   usage: UsageLimits | null = { usedPercent: 10, resetsAt: null };
   /** What models() reports; tests change it. */
   catalog: ModelOption[] = FAKE_MODELS;
+  /** How account() says to sign in. */
+  signIn = "Sign in with `npm run codex -- login`.";
   private nextContext = 1;
 
   constructor(private readonly prefix = "ctx") {}
@@ -447,7 +473,8 @@ export class FakeRuntime implements AgentRuntime {
   }
 
   async account(): Promise<RuntimeAccount> {
-    return this.signedIn ? { signedIn: true, detail: "operator@example.com, plan plus" } : { signedIn: false, detail: "Not signed in. Run `npm run codex -- login`." };
+    const { signIn } = this;
+    return this.signedIn ? { signedIn: true, detail: "operator@example.com, plan plus", signIn } : { signedIn: false, detail: `Not signed in. ${signIn}`, signIn };
   }
 
   async usageLimits(): Promise<UsageLimits | null> {
@@ -462,4 +489,9 @@ export function demoRuntime(): FakeRuntime {
   const runtime = Object.assign(new FakeRuntime(), { respond: demo });
   runtime.connectors.signInDelayMs = 3_000;
   return runtime;
+}
+
+/** Claude in the fake office: its own models and sign-in, and the same demo replies. */
+export function demoClaudeRuntime(): FakeRuntime {
+  return Object.assign(new FakeRuntime("session"), { respond: demo, catalog: FAKE_CLAUDE_MODELS, signIn: "Sign in with `npm run claude -- auth login`." });
 }

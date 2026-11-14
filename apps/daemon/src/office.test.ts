@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { DaemonEvent } from "@aihub/shared";
 import { FakeRuntime } from "./runtime/fake-runtime.ts";
+import { MixedRuntime } from "./runtime/mixed-runtime.ts";
+import type { AgentRuntime } from "./runtime/types.ts";
 import { Office } from "./office.ts";
 import { CHIEF_OF_STAFF_CONVERSATION_ID as CHAT, CHIEF_OF_STAFF_ID } from "./staff/chief-of-staff.ts";
 import { approvePolicy } from "./staff/policy.ts";
@@ -9,7 +11,7 @@ import { Store } from "./store/store.ts";
 const NOTE_TOOLS = ["aihub_list_notes", "aihub_read_note", "aihub_write_note"];
 const VIEW_TOOLS = ["aihub_view_guide", "aihub_show_view", "aihub_save_dashboard"];
 
-function startOffice(store = new Store(":memory:"), runtime = new FakeRuntime()) {
+function startOffice<R extends AgentRuntime = FakeRuntime>(store = new Store(":memory:"), runtime: R = new FakeRuntime() as AgentRuntime as R) {
   const office = new Office({ store, runtime });
   office.start();
   const events: DaemonEvent[] = [];
@@ -214,8 +216,92 @@ describe("Office", () => {
 
     await office.refreshRuntimeStatus();
 
-    assert.deepEqual(office.snapshot().runtime, { signedIn: true, detail: "operator@example.com, plan plus" });
+    const codex = { provider: "Codex", signedIn: true, unavailable: false, detail: "operator@example.com, plan plus", signIn: "Sign in with `npm run codex -- login`." };
+    assert.deepEqual(office.snapshot().runtime, { signedIn: true, detail: "operator@example.com, plan plus", providers: [codex] });
     assert.equal(events.at(-1)?.type, "runtime");
+  });
+});
+
+describe("Staff on Codex and Claude", () => {
+  const CLAUDE_SIGN_IN = "Sign in with `npm run claude -- auth login`.";
+
+  /** An office whose default runs on Codex, with Claude's models beside it, both fakes. */
+  function mixedOffice() {
+    const codex = new FakeRuntime("thread");
+    const claude = new FakeRuntime("session");
+    claude.catalog = [
+      {
+        id: "claude-opus-5-5",
+        name: "Claude Opus 5.5",
+        description: "Best for complex work",
+        efforts: [
+          { effort: "medium", description: "Balances speed and thinking" },
+          { effort: "high", description: "Thinks more" },
+        ],
+        defaultEffort: "medium",
+        isDefault: false,
+      },
+    ];
+    claude.account = async () =>
+      claude.signedIn ? { signedIn: true, detail: "operator@example.com, max plan", signIn: CLAUDE_SIGN_IN } : { signedIn: false, detail: `Not signed in. ${CLAUDE_SIGN_IN}`, signIn: CLAUDE_SIGN_IN };
+    const runtime = new MixedRuntime({ name: "Codex", runtime: codex }, { name: "Claude", runtime: claude, modelPrefix: "claude-" });
+    return { ...startOffice(new Store(":memory:"), runtime), codex, claude };
+  }
+
+  it("moves a staff member to Claude, and restores the chat there from its records", async () => {
+    const { office, codex, claude, events } = mixedOffice();
+    await say(office, "Good morning");
+    assert.deepEqual(await office.providersInUse(), ["Codex"]);
+
+    await office.setModel(CHIEF_OF_STAFF_ID, { model: "claude-opus-5-5", effort: null });
+    assert.deepEqual(await office.providersInUse(), ["Codex", "Claude"]);
+    // The top bar hears at once that the office now needs Claude signed in too.
+    const published = () => events.filter((event) => event.type === "runtime").at(-1);
+    for (let tries = 0; published()?.runtime.providers?.length !== 2 && tries < 50; tries++) await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.deepEqual(
+      published()?.runtime.providers?.map((status) => status.provider),
+      ["Codex", "Claude"],
+    );
+    const run = await say(office, "And now?");
+    assert.equal(run.state, "done");
+    assert.deepEqual([run.model, run.effort], ["claude-opus-5-5", "medium"]);
+    // The Codex thread can't move, so Claude starts a session with the chat so far.
+    assert.deepEqual(codex.calls, ["start thread-1", "turn thread-1"]);
+    assert.deepEqual(claude.calls, ["start session-1", "turn session-1"]);
+    assert.match(claude.contexts.get("session-1")!.inputs[0]!, /Good morning/);
+
+    // Back on Codex, the same happens the other way.
+    await office.setModel(CHIEF_OF_STAFF_ID, { model: null, effort: null });
+    assert.equal((await say(office, "Once more")).state, "done");
+    assert.deepEqual(codex.calls.slice(2), ["start thread-2", "turn thread-2"]);
+  });
+
+  it("checks each provider staff run on, and says which one stands in the way", async () => {
+    const { office, claude } = mixedOffice();
+    await office.setModel(CHIEF_OF_STAFF_ID, { model: "claude-opus-5-5", effort: null });
+    claude.signedIn = false;
+
+    const { status } = await office.checkRuntime();
+    assert.equal(status.signedIn, false);
+    assert.deepEqual(
+      status.providers?.map(({ provider, signedIn, signIn }) => ({ provider, signedIn, signIn })),
+      [
+        { provider: "Codex", signedIn: true, signIn: "Sign in with `npm run codex -- login`." },
+        { provider: "Claude", signedIn: false, signIn: CLAUDE_SIGN_IN },
+      ],
+    );
+    assert.equal(status.detail, `Codex: operator@example.com, plan plus\nClaude: Not signed in. ${CLAUDE_SIGN_IN}`);
+    assert.deepEqual(await office.readiness(), { blocker: "signed_out", detail: "Claude isn't signed in", resetsAt: null, signIn: CLAUDE_SIGN_IN });
+    assert.deepEqual(await office.blocked("signed_out", "Claude"), { blocker: "signed_out", detail: "Claude isn't signed in", resetsAt: null, signIn: CLAUDE_SIGN_IN });
+
+    claude.signedIn = true;
+    const resetsAt = new Date("2026-11-14T18:00:00Z");
+    claude.usage = { usedPercent: 100, resetsAt, exhausted: true };
+    assert.deepEqual(await office.readiness(), { blocker: "usage", detail: "The Claude plan's usage is used up", resetsAt });
+
+    // Nobody on Claude any more: its plan no longer holds the office back.
+    await office.setModel(CHIEF_OF_STAFF_ID, { model: null, effort: null });
+    assert.equal(await office.readiness(), null);
   });
 });
 

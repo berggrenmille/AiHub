@@ -1,4 +1,4 @@
-import type { OfficeStats, RuntimeStatus, SourceConnection } from "@aihub/shared";
+import type { OfficeStats, ProviderStatus, RuntimeStatus, SourceConnection } from "@aihub/shared";
 import { daylightAt, formatHour, stockholmTime } from "../lib/daylight.ts";
 import { CONNECTION_STATUS_LABELS } from "../format.ts";
 import type { ConnectionStatus } from "../state.ts";
@@ -113,11 +113,27 @@ interface Problem {
   label: string;
 }
 
-/** One chip for whether the office works: Codex's sign-in, the event stream, and the sources. */
+/** The providers staff run on, or Codex alone from a daemon that doesn't name them. */
+function providersOf(runtime: RuntimeStatus): ProviderStatus[] {
+  return runtime.providers ?? [{ provider: "Codex", signedIn: runtime.signedIn, unavailable: false, detail: runtime.detail, signIn: "Sign in with `npm run codex -- login`." }];
+}
+
+/** A sign-in sentence with its command set as code, such as "Sign in with `npm run codex -- login`." */
+function SignIn({ text }: { text: string }) {
+  return (
+    <>
+      {text.split("`").map((part, index) => (index % 2 === 1 ? <code key={index}>{part}</code> : part))}
+    </>
+  );
+}
+
+/** One chip for whether the office works: the model providers' sign-ins, the event stream, and the sources. */
 function Health({ runtime, connection, error, sources }: { runtime: RuntimeStatus | null; connection: ConnectionStatus; error: string | null; sources: SourceConnection[] }) {
   const failing = sources.filter((source) => source.status !== "connected");
   const problems: Problem[] = [];
-  if (runtime && !runtime.signedIn) problems.push({ tone: "bad", label: "Codex signed out" });
+  for (const provider of runtime ? providersOf(runtime) : []) {
+    if (!provider.signedIn) problems.push({ tone: "bad", label: provider.unavailable ? `${provider.provider} unreachable` : `${provider.provider} signed out` });
+  }
   if (connection !== "connected") problems.push({ tone: "warn", label: CONNECTION_LABELS[connection] });
   if (failing.length) problems.push({ tone: failing.some((source) => source.status === "failed") ? "bad" : "warn", label: `${failing.length} source${failing.length === 1 ? "" : "s"} need${failing.length === 1 ? "s" : ""} you` });
   const checking = runtime === null && problems.length === 0;
@@ -143,22 +159,28 @@ function Health({ runtime, connection, error, sources }: { runtime: RuntimeStatu
         <div className="popover-panel">
           <p className="popover-title">How the office is doing</p>
           <ul className="plain-list health-list">
-            <li>
-              <strong>Codex</strong>{" "}
-              {runtime === null ? (
-                <span className="muted">Checking the sign-in…</span>
-              ) : runtime.signedIn ? (
-                <span className="pill status-connected">Signed in</span>
-              ) : (
-                <span className="pill status-failed">Signed out</span>
-              )}
-              {runtime && !runtime.signedIn && (
-                <p className="small">
-                  Staff can't work until Codex is signed in. Run <code>npm run codex -- login</code> in the AiHub folder.
-                </p>
-              )}
-              {runtime?.detail && <p className="muted small">{runtime.detail}</p>}
-            </li>
+            {runtime === null ? (
+              <li>
+                <strong>Models</strong> <span className="muted">Checking the sign-in…</span>
+              </li>
+            ) : (
+              providersOf(runtime).map((provider) => (
+                <li key={provider.provider}>
+                  <strong>{provider.provider}</strong>{" "}
+                  {provider.signedIn ? (
+                    <span className="pill status-connected">Signed in</span>
+                  ) : (
+                    <span className="pill status-failed">{provider.unavailable ? "Unreachable" : "Signed out"}</span>
+                  )}
+                  {!provider.signedIn && !provider.unavailable && (
+                    <p className="small">
+                      Staff on {provider.provider} can't work until it is signed in.{provider.signIn && <> <SignIn text={provider.signIn} /> Run it in the AiHub folder.</>}
+                    </p>
+                  )}
+                  {provider.detail && <p className="muted small">{provider.detail}</p>}
+                </li>
+              ))
+            )}
             <li>
               <strong>This page</strong>{" "}
               <span className={`pill ${connection === "connected" ? "status-connected" : "status-pending"}`}>{connection === "connected" ? "Live" : CONNECTION_LABELS[connection]}</span>

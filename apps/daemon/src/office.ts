@@ -13,6 +13,7 @@ import type {
   ModelChoice,
   ModelOption,
   OfficeStats,
+  ProviderStatus,
   Responsibility,
   Run,
   RunKind,
@@ -28,7 +29,7 @@ import { Gateway, type GatewayTool } from "./gateway/gateway.ts";
 import { OFFICE_TOOLS } from "./gateway/tools.ts";
 import { RunQueue } from "./queue.ts";
 import { ContextUnavailableError, type AgentRuntime, type ContextOptions, type ModelSetting, type TurnBlocker, type TurnResult } from "./runtime/types.ts";
-import { describeModel, modelChoiceProblem, resolveModel } from "./staff/models.ts";
+import { defaultModel, describeModel, modelChoiceProblem, resolveModel } from "./staff/models.ts";
 import { DAILY_TURN_LIMIT, DAILY_TURN_RANGE, SUPERVISOR_LIMIT } from "./limits.ts";
 import { Notebook } from "./notes/notebook.ts";
 import { briefingText, sectionForChat } from "./briefing/briefing.ts";
@@ -115,23 +116,36 @@ export interface TaskOutcome {
   text: string;
   /** Why the turn couldn't run, when waiting may fix it. */
   blocker: TurnBlocker | null;
+  /** Who ran the turn, such as "Codex" or "Claude", when the runtime says. */
+  provider?: string | null;
 }
 
-/** Why Codex can't run a turn now, when waiting may fix it. */
+/** Why a provider, such as Codex, can't run a turn now, when waiting may fix it. */
 export interface Blocked {
   blocker: TurnBlocker;
   /** What stands in the way, for the operator. */
   detail: string;
   /** When the plan's usage resets, if that is what stands in the way. */
   resetsAt: Date | null;
+  /** How to sign in, as a sentence, when a sign-in is what stands in the way. */
+  signIn?: string | null;
 }
 
-const BLOCKED_DETAIL: Record<TurnBlocker, string> = {
-  usage: "The Codex plan's usage is used up",
-  signed_out: "Codex isn't signed in",
-  offline: "Codex can't reach the internet",
-  busy: "Codex is busy",
-};
+/** The provider a runtime is when its catalog names none. */
+const ONLY_PROVIDER = "Codex";
+
+function blockedDetail(blocker: TurnBlocker, provider: string): string {
+  switch (blocker) {
+    case "usage":
+      return `The ${provider} plan's usage is used up`;
+    case "signed_out":
+      return `${provider} isn't signed in`;
+    case "offline":
+      return `${provider} can't reach the internet`;
+    case "busy":
+      return `${provider} is busy`;
+  }
+}
 
 export interface OfficeOptions {
   store: Store;
@@ -166,7 +180,7 @@ export class Office {
   private readonly chats = new Map<string, string>();
   private catalog: { models: ModelOption[]; at: number } | null = null;
   private catalogLoading: Promise<ModelOption[]> | null = null;
-  private runtimeStatus: RuntimeStatus | null = null;
+  private lastRuntimeStatus: RuntimeStatus | null = null;
   /** Set by the daemon once it schedules routines. */
   scheduler: Scheduler | null = null;
   readonly platform: Platform;
@@ -272,34 +286,56 @@ export class Office {
     return agent;
   }
 
-  /** The plan's usage window, as the runtime reports it. */
-  usageLimits() {
-    return this.runtime.usageLimits();
+  /** A provider's usage window, as the runtime reports it; the office default's provider when none is named. */
+  usageLimits(provider?: string) {
+    return this.runtime.usageLimits(provider);
   }
 
   /**
-   * Checks, without a model turn, whether Codex could run one now: it answers, someone is signed
-   * in, and the plan has usage left. Codex can't even say who is signed in without reaching the
-   * service, so a check that fails counts as offline.
+   * The providers staff run on, such as Codex and Claude, the office default's first: it also carries
+   * the services. A staff member on a model of another provider brings that one in.
+   */
+  async providersInUse(): Promise<string[]> {
+    const catalog = await this.models().catch(() => this.knownModels());
+    const providerOf = (model: string | undefined) => catalog.find((option) => option.id === model)?.provider ?? ONLY_PROVIDER;
+    const names = new Set([providerOf(defaultModel(catalog)?.id)]);
+    for (const agent of this.store.listAgents()) {
+      const setting = resolveModel(agent, catalog);
+      if (setting) names.add(providerOf(setting.model));
+    }
+    return [...names];
+  }
+
+  /**
+   * Checks, without a model turn, whether every provider staff run on could run one now: it answers,
+   * someone is signed in, and the plan has usage left. Codex can't even say who is signed in without
+   * reaching the service, so a check that fails counts as offline.
    */
   async readiness(): Promise<Blocked | null> {
-    const { signedIn, unavailable } = await this.checkRuntime();
-    if (unavailable) return { blocker: "offline", detail: unavailable, resetsAt: null };
-    if (!signedIn) return { blocker: "signed_out", detail: BLOCKED_DETAIL.signed_out, resetsAt: null };
-    const usage = await this.runtime.usageLimits().catch(() => null);
-    if (usage?.exhausted) return { blocker: "usage", detail: BLOCKED_DETAIL.usage, resetsAt: usage.resetsAt };
+    const { providers } = await this.checkRuntime();
+    for (const status of providers) {
+      if (status.unavailable) return { blocker: "offline", detail: status.detail, resetsAt: null };
+      if (!status.signedIn) return { blocker: "signed_out", detail: blockedDetail("signed_out", status.provider), resetsAt: null, signIn: status.signIn };
+    }
+    for (const { provider } of providers) {
+      const usage = await this.runtime.usageLimits(provider).catch(() => null);
+      if (usage?.exhausted) return { blocker: "usage", detail: blockedDetail("usage", provider), resetsAt: usage.resetsAt };
+    }
     return null;
   }
 
   /** Describes a blocker a turn ran into, with when usage resets if that is the one. */
-  async blocked(blocker: TurnBlocker): Promise<Blocked> {
-    const usage = blocker === "usage" ? await this.runtime.usageLimits().catch(() => null) : null;
-    return { blocker, detail: BLOCKED_DETAIL[blocker], resetsAt: usage?.resetsAt ?? null };
+  async blocked(blocker: TurnBlocker, provider?: string | null): Promise<Blocked> {
+    const name = provider ?? (await this.providersInUse())[0]!;
+    const usage = blocker === "usage" ? await this.runtime.usageLimits(name).catch(() => null) : null;
+    const known = this.lastRuntimeStatus?.providers?.find((status) => status.provider === name);
+    const signIn = blocker === "signed_out" ? (known?.signIn ?? (await this.runtime.account(name).catch(() => null))?.signIn ?? null) : null;
+    return { blocker, detail: blockedDetail(blocker, name), resetsAt: usage?.resetsAt ?? null, ...(signIn && { signIn }) };
   }
 
-  /** Who Codex last said is signed in, or null before it was asked. */
-  get codexStatus(): RuntimeStatus | null {
-    return this.runtimeStatus;
+  /** Who the providers last said is signed in, or null before they were asked. */
+  get runtimeStatus(): RuntimeStatus | null {
+    return this.lastRuntimeStatus;
   }
 
   /** Asks the runtime who is signed in and publishes the answer. */
@@ -307,22 +343,29 @@ export class Office {
     return (await this.checkRuntime()).status;
   }
 
-  /** Asks the runtime who is signed in, publishes the answer, and says why if Codex didn't answer. */
-  async checkRuntime(): Promise<{ status: RuntimeStatus; signedIn: boolean; unavailable: string | null }> {
-    let status: RuntimeStatus;
-    let unavailable: string | null = null;
-    try {
-      status = await this.runtime.account();
-    } catch (error) {
-      unavailable = `Codex is unavailable: ${errorText(error)}`;
-      status = { signedIn: false, detail: unavailable };
-    }
+  /** Asks each provider staff run on who is signed in, publishes the answers, and says why if one didn't answer. */
+  async checkRuntime(): Promise<{ status: RuntimeStatus; signedIn: boolean; unavailable: string | null; providers: ProviderStatus[] }> {
+    const providers = await Promise.all(
+      (await this.providersInUse()).map(async (provider): Promise<ProviderStatus> => {
+        try {
+          const account = await this.runtime.account(provider);
+          return { provider, signedIn: account.signedIn, unavailable: false, detail: account.detail, signIn: account.signIn ?? null };
+        } catch (error) {
+          return { provider, signedIn: false, unavailable: true, detail: `${provider} is unavailable: ${errorText(error)}`, signIn: null };
+        }
+      }),
+    );
+    const status: RuntimeStatus = {
+      signedIn: providers.every((provider) => provider.signedIn),
+      detail: providers.length === 1 ? providers[0]!.detail : providers.map((provider) => `${provider.provider}: ${provider.detail}`).join("\n"),
+      providers,
+    };
     this.publishRuntimeStatus(status);
-    return { status, signedIn: status.signedIn, unavailable };
+    return { status, signedIn: status.signedIn, unavailable: providers.find((provider) => provider.unavailable)?.detail ?? null, providers };
   }
 
   private publishRuntimeStatus(status: RuntimeStatus) {
-    this.runtimeStatus = status;
+    this.lastRuntimeStatus = status;
     this.bus.publish({ type: "runtime", runtime: status });
     return status;
   }
@@ -545,19 +588,20 @@ export class Office {
       policy: this.store.currentPolicy()?.body,
       operations: this.operationsOf(agent.id),
     });
+    const model = await this.modelFor(agent);
     // Every turn of a thread is offered the same tools, so a follow-up doesn't restart the thread.
     const options: ContextOptions = {
       profile: agent.profile,
       instructions: agent.role === "chief_of_staff" ? charter : `${charter}\n\n${DIRECT_CHAT_INSTRUCTIONS}`,
       tools: this.gateway.specsFor(caller, "chat"),
       web: webAccessOf(web),
+      model,
     };
     this.setRunState(runId, "working");
     this.chats.set(runId, conversationId);
     this.views.replying(runId);
     this.activity(agent.id, runId, "run_started", run.kind === "chat" ? `${agent.name} is replying in chat` : `${agent.name}: ${run.title}`);
 
-    const model = await this.modelFor(agent);
     const turn = (contextId: string, input: string): Promise<TurnResult> =>
       this.runtime.runTurn(contextId, {
         input,
@@ -578,6 +622,7 @@ export class Office {
 
     let text = "";
     let blocker: TurnBlocker | null = null;
+    let provider: string | null = null;
     // Once source data enters a thread, every later turn in it counts as source data.
     const taken = (context: ThreadInput) => {
       if (context.sourceData) caller.sourceData = true;
@@ -599,6 +644,7 @@ export class Office {
       this.publishRun(this.store.addTurn(runId, result.usage, result.model));
       text = result.text;
       blocker = result.blocker ?? null;
+      provider = result.provider ?? null;
       // The thread now holds what the turn took in, even if the turn failed partway.
       if (result.status === "completed") this.store.setConversationThread(conversationId, { seenMessageId: context.seenMessageId });
       // Views the turn handed in show under its reply, even one that says nothing in words.
@@ -613,7 +659,7 @@ export class Office {
     } finally {
       this.chats.delete(runId);
     }
-    return { run: this.store.getRun(runId)!, text, blocker };
+    return { run: this.store.getRun(runId)!, text, blocker, provider };
   }
 
   /**
@@ -715,14 +761,18 @@ export class Office {
     try {
       catalog = await this.models();
     } catch (error) {
-      throw new ConflictError(`Codex's list of models isn't available right now: ${errorText(error)}`);
+      throw new ConflictError(`The list of models isn't available right now: ${errorText(error)}`);
     }
     const problem = modelChoiceProblem(catalog, choice);
     if (problem) throw new InvalidRequestError(problem);
+    const providerOf = (model: string | undefined) => catalog.find((option) => option.id === model)?.provider ?? ONLY_PROVIDER;
+    const before = providerOf(resolveModel(record, catalog)?.model);
     this.store.setAgentModel(agentId, choice);
     const agent = this.store.getAgent(agentId)!;
     this.bus.publish({ type: "agent", agent });
     const setting = resolveModel(choice, catalog)!;
+    // A move to another provider can bring it into the office, or leave it unused: say who is signed in now.
+    if (providerOf(setting.model) !== before) void this.refreshRuntimeStatus().catch(() => {});
     const what = `${choice.model === null ? "the default model, " : ""}${describeModel(setting, catalog)}`;
     this.activity(agentId, null, "model", `The operator set ${agent.name} to run on ${what}`);
     this.notebook.journal(agentId, `The operator set me to run on ${what}.`);
@@ -751,11 +801,13 @@ export class Office {
     this.activity(agent.id, runId, "run_started", `${agent.name}: ${task.title}`);
     let text = "";
     let blocker: TurnBlocker | null = null;
+    let provider: string | null = null;
     try {
       // A worker has no responsibility of its own: it works under its supervisor's, the run's.
       const responsibility =
         this.store.activeResponsibilityOf(agent.id) ?? (task.responsibilityId ? this.store.getResponsibility(task.responsibilityId) : null);
       const web = task.web === false ? null : this.store.webGrantOf(agent.id);
+      const model = await this.modelFor(agent);
       const contextId = await this.runtime.startContext({
         profile: agent.profile,
         instructions: `${instructionsFor(agent, { responsibility, sources: this.sourceNamesOf(agent.id), web, policy: this.store.currentPolicy()?.body, operations: this.operationsOf(agent.id) })}
@@ -764,11 +816,12 @@ ${task.instructions}`,
         tools: this.gateway.specsFor(caller),
         ephemeral: true,
         web: webAccessOf(web),
+        model,
       });
       const memory = task.memory === false ? null : this.notebook.memoryFor(agent.id);
       const result = await this.runtime.runTurn(contextId, {
         input: memory ? `${memory}\n\n${task.input}` : task.input,
-        model: await this.modelFor(agent),
+        model,
         timeoutMs: task.timeoutMs ?? this.turnTimeoutMs,
         onToolCall: (call) => this.gateway.call(caller, call),
         onEvent: (event) => {
@@ -783,12 +836,13 @@ ${task.instructions}`,
       this.publishRun(this.store.addTurn(runId, result.usage, result.model));
       text = result.text;
       blocker = result.blocker ?? null;
+      provider = result.provider ?? null;
       if (result.status === "completed") this.finishRun(runId, "done");
       else this.finishRun(runId, "failed", result.error ?? `The turn was ${result.status}`);
     } catch (error) {
       this.finishRun(runId, "failed", errorText(error));
     }
-    return { run: this.store.getRun(runId)!, text, blocker };
+    return { run: this.store.getRun(runId)!, text, blocker, provider };
   }
 
   /**

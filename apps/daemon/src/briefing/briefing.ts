@@ -75,7 +75,7 @@ export type SectionOutcome = SectionBase &
     | { status: "reported"; run: Run; report: Report; newItems: Item[] }
     | { status: "nothing_new"; newItems: Item[] }
     | { status: "unavailable"; reason: string }
-    | { status: "missing"; run: Run | null; reason: string; blocker?: TurnBlocker | null }
+    | { status: "missing"; run: Run | null; reason: string; blocker?: TurnBlocker | null; provider?: string | null }
   );
 
 export interface BriefingOutcome {
@@ -126,7 +126,7 @@ export async function runBriefing(
   for (const item of store.resolveExpiredItems(LAPSED)) bus.publish({ type: "item", item });
   const since = store.briefingDeliveries(1)[0] ?? new Date(0).toISOString();
 
-  // Before any turn, check Codex can run one. A quiet morning needs none, so it goes out regardless.
+  // Before any turn, check the providers staff run on can run one. A quiet morning needs none, so it goes out regardless.
   if (needsModel(office, sections, since)) {
     const waiting = await office.readiness();
     if (waiting) return { run: null, sections: [], text: "", waiting };
@@ -139,7 +139,8 @@ export async function runBriefing(
 
   // A report that couldn't run for a reason waiting may fix holds the whole briefing back.
   const missing = outcomes.flatMap((outcome) => (outcome.status === "missing" && outcome.run?.state === "failed" ? [outcome] : []));
-  const waiting = await waitingAfter(office, missing.find((outcome) => outcome.blocker)?.blocker ?? null, missing.length > 0);
+  const stopped = missing.find((outcome) => outcome.blocker);
+  const waiting = await waitingAfter(office, stopped?.blocker ?? null, stopped?.provider ?? null, missing.length > 0);
   if (waiting) {
     office.finishRun(briefing.id, "failed", `Waiting: ${waiting.detail}.`);
     return { run: store.getRun(briefing.id)!, sections: outcomes, text: "", waiting };
@@ -161,7 +162,7 @@ export async function runBriefing(
         sourceData: true,
       });
   if (composed.run.state !== "done" || !composed.text) {
-    return { run: composed.run, sections: outcomes, text: "", waiting: await waitingAfter(office, composed.blocker, composed.run.state === "failed") };
+    return { run: composed.run, sections: outcomes, text: "", waiting: await waitingAfter(office, composed.blocker, composed.provider ?? null, composed.run.state === "failed") };
   }
 
   const message = office.postMessage(CHIEF_OF_STAFF_CONVERSATION_ID, CHIEF_OF_STAFF_ID, composed.text, briefing.id, "briefing", null, true);
@@ -183,13 +184,13 @@ export async function runBriefing(
 }
 
 /**
- * Whether failed turns should hold the briefing back until Codex can run again. A turn's error says
- * so for used-up usage or a lost sign-in; a lost connection often reads as some other error, so
- * after any failure the check before turns runs again, and holds the briefing back if Codex can't
- * answer it.
+ * Whether failed turns should hold the briefing back until their provider, Codex or Claude, can run
+ * again. A turn's error says so for used-up usage or a lost sign-in; a lost connection often reads as
+ * some other error, so after any failure the check before turns runs again, and holds the briefing
+ * back if a provider can't answer it.
  */
-async function waitingAfter(office: Office, blocker: TurnBlocker | null, failed: boolean): Promise<Blocked | null> {
-  if (blocker) return office.blocked(blocker);
+async function waitingAfter(office: Office, blocker: TurnBlocker | null, provider: string | null, failed: boolean): Promise<Blocked | null> {
+  if (blocker) return office.blocked(blocker, provider);
   return failed ? office.readiness() : null;
 }
 
@@ -228,7 +229,7 @@ async function reportSection(office: Office, section: BriefingSection, since: st
   }
 
   const openItems = base.carried.map((item) => ({ title: item.title, sourceRef: item.sourceKey }));
-  const { run, blocker } = await office.runTask({
+  const { run, blocker, provider } = await office.runTask({
     agentId: section.agentId,
     kind: "report",
     title: `Report for the briefing: ${section.heading}`,
@@ -248,7 +249,7 @@ async function reportSection(office: Office, section: BriefingSection, since: st
   const result = store.resultForRun(run.id);
   if (run.state !== "done" || !result) {
     const reason = run.state === "done" ? "The supervisor did not file a report" : (run.error ?? "The run failed");
-    return { ...base, status: "missing", run, reason, blocker };
+    return { ...base, status: "missing", run, reason, blocker, provider };
   }
   const report = result.body as Report;
   const newItems = [...undelivered, ...applyItems(office, section, run, report, now)];
@@ -292,7 +293,7 @@ async function research(
         .map((item) => ({ title: item.title, sourceRef: item.sourceKey }))
     : [];
   const first = since === new Date(0).toISOString();
-  const { run, blocker } = await office.runTask({
+  const { run, blocker, provider } = await office.runTask({
     agentId: section.agentId,
     kind: "report",
     title: `Report for the briefing: ${section.heading}`,
@@ -308,7 +309,7 @@ async function research(
   const result = store.resultForRun(run.id);
   if (run.state !== "done" || !result) {
     const reason = run.state === "done" ? "The supervisor did not file a report" : (run.error ?? "The run failed");
-    return { ...base, status: "missing", run, reason, blocker };
+    return { ...base, status: "missing", run, reason, blocker, provider };
   }
   const report = result.body as Report;
   const cited = report.items.filter((item) => isWebAddress(item.sourceRef));
@@ -393,7 +394,7 @@ function applyItems(office: Office, section: BriefingSection, run: Run, report: 
   return fresh;
 }
 
-function quietBriefing(office: Office, runId: string, outcomes: SectionOutcome[]): { run: Run; text: string; blocker: null } {
+function quietBriefing(office: Office, runId: string, outcomes: SectionOutcome[]): { run: Run; text: string; blocker: null; provider: null } {
   const open = outcomes.filter((outcome) => outcome.carried.length);
   const text = [
     `Nothing new since the last briefing. Checked: ${outcomes.map((outcome) => outcome.heading).join(", ") || "no sources yet"}.`,
@@ -401,7 +402,7 @@ function quietBriefing(office: Office, runId: string, outcomes: SectionOutcome[]
     ...outcomes.filter((outcome) => outcome.warning).map((outcome) => `${outcome.heading}: ${outcome.warning}`),
   ].join("\n\n");
   office.finishRun(runId, "done", undefined, "Wrote a quiet briefing: nothing new.");
-  return { run: office.store.getRun(runId)!, text, blocker: null };
+  return { run: office.store.getRun(runId)!, text, blocker: null, provider: null };
 }
 
 /** Each section as the Today page shows it: what its supervisor reported, and the items it told. */

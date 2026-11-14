@@ -12,7 +12,7 @@ export interface OfficeStatus {
   status: string;
   /** What needs the operator, one short line each. */
   needs: string[];
-  /** Something the operator should look at soon: Codex can't run, a briefing waits, or an approval or urgent item is open. */
+  /** Something the operator should look at soon: Codex or Claude can't run, a briefing waits, or an approval or urgent item is open. */
   attention: boolean;
 }
 
@@ -21,9 +21,10 @@ export function officeStatus(office: Office, now = new Date()): OfficeStatus {
   const needs: string[] = [];
   let attention = false;
 
-  const codex = office.codexStatus;
-  if (codex && !codex.signedIn) {
-    needs.push(codex.detail.startsWith("Codex is unavailable") ? "Codex can't be reached" : "Codex isn't signed in");
+  const runtime = office.runtimeStatus;
+  for (const provider of runtime?.providers ?? []) {
+    if (provider.signedIn) continue;
+    needs.push(provider.unavailable ? `${provider.provider} can't be reached` : `${provider.provider} isn't signed in`);
     attention = true;
   }
 

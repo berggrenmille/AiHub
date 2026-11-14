@@ -8,9 +8,11 @@ import { askHealth } from "./instance.ts";
 import { LogFile, sendOutputTo } from "./log-file.ts";
 import { officeStatus } from "./office-status.ts";
 import { NO_PLATFORM } from "./platform.ts";
-import { CodexRuntime, pinnedCodexCommand } from "./runtime/codex-runtime.ts";
+import { CLAUDE, ClaudeRuntime } from "./runtime/claude-runtime.ts";
+import { CODEX, CodexRuntime, pinnedCodexCommand } from "./runtime/codex-runtime.ts";
+import { MixedRuntime } from "./runtime/mixed-runtime.ts";
 import { Scheduler } from "./scheduler.ts";
-import { demoRuntime } from "./runtime/fake-runtime.ts";
+import { demoClaudeRuntime, demoRuntime } from "./runtime/fake-runtime.ts";
 import { installToken } from "./security.ts";
 import { buildServer } from "./server.ts";
 import { Store } from "./store/store.ts";
@@ -25,10 +27,14 @@ if (log) sendOutputTo(log);
 
 const store = new Store(join(config.dataDir, "aihub.db"));
 const token = installToken(store);
-const runtime =
-  config.fakeRuntime
-    ? demoRuntime()
-    : new CodexRuntime({ command: pinnedCodexCommand(config.root), codexHome: config.codexHome });
+// Each staff member runs on Codex or Claude, by the model picked on their profile card. Codex runs
+// the office default and carries the services. The fake office has both, as fakes.
+const runtime = config.fakeRuntime
+  ? new MixedRuntime({ name: CODEX, runtime: demoRuntime() }, { name: CLAUDE, runtime: demoClaudeRuntime(), modelPrefix: "claude-" })
+  : new MixedRuntime(
+      { name: CODEX, runtime: new CodexRuntime({ command: pinnedCodexCommand(config.root), codexHome: config.codexHome }) },
+      { name: CLAUDE, runtime: new ClaudeRuntime({ claudeHome: config.claudeHome }), modelPrefix: "claude-" },
+    );
 const platform = config.osIntegration
   ? windowsPlatform({
       names: windowsNames(config.windowsName),
@@ -120,7 +126,7 @@ if (tray) {
   let minutes = 0;
   setInterval(() => {
     // "Tomorrow" becomes "today", and a sign-in made in a terminal shows within a few minutes.
-    if (++minutes % 5 === 0 && office.codexStatus?.signedIn === false) void office.refreshRuntimeStatus();
+    if (++minutes % 5 === 0 && office.runtimeStatus?.signedIn === false) void office.refreshRuntimeStatus();
     refresh();
   }, 60_000).unref();
 }

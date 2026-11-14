@@ -18,6 +18,7 @@
     "typecheck": "npm run typecheck --workspaces --if-present && tsc -p spikes/codex-app-server && tsc -p spikes/connectors",
     "test": "npm run test --workspaces --if-present",
     "codex": "node scripts/codex.mjs",
+    "claude": "node scripts/claude.mjs",
     "codex:protocol": "node scripts/codex.mjs app-server generate-ts --experimental --out packages/codex-protocol/src",
     "spike:codex": "tsx spikes/codex-app-server/spike.ts",
     "spike:connectors": "tsx spikes/connectors/probe.ts",

@@ -11,6 +11,8 @@ export interface DaemonConfig {
   vaultDir: string;
   /** AiHub's own CODEX_HOME, separate from the operator's personal ~/.codex. */
   codexHome: string;
+  /** AiHub's own CLAUDE_CONFIG_DIR, separate from the operator's personal ~/.claude. */
+  claudeHome: string;
   host: string;
   port: number;
   /** Extra browser origins allowed to call the API, such as the Vite dev server. */
@@ -74,8 +76,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, argv: string[] 
   // The fake runtime keeps its own state, so trying out the UI never mixes with real records.
   const dataDir = given("data-dir", resolve) ?? join(root, "data", ...(fakeRuntime ? ["fake"] : []));
   const codexHome = join(root, ".codex-home");
+  const claudeHome = join(root, ".claude-home");
   mkdirSync(dataDir, { recursive: true });
   mkdirSync(codexHome, { recursive: true });
+  mkdirSync(claudeHome, { recursive: true });
 
   const rawPort = given("port");
   const port = rawPort === undefined ? DEFAULT_PORT : Number(rawPort);
@@ -99,6 +103,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, argv: string[] 
     dataDir,
     vaultDir,
     codexHome,
+    claudeHome,
     host: "127.0.0.1",
     port,
     devOrigins,

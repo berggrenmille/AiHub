@@ -114,8 +114,17 @@ describe("CodexRuntime", () => {
         ],
         defaultEffort: "low",
         isDefault: true,
+        provider: "Codex",
       },
-      { id: "gpt-fake-mini", name: "GPT-FAKE-MINI", description: "The gpt-fake-mini model.", efforts: [{ effort: "medium", description: "medium reasoning" }], defaultEffort: "medium", isDefault: false },
+      {
+        id: "gpt-fake-mini",
+        name: "GPT-FAKE-MINI",
+        description: "The gpt-fake-mini model.",
+        efforts: [{ effort: "medium", description: "medium reasoning" }],
+        defaultEffort: "medium",
+        isDefault: false,
+        provider: "Codex",
+      },
     ]);
     assert.deepEqual(requests("model/list").map((request) => request.params.cursor ?? null), [null, "page-2"]);
   });
@@ -335,7 +344,7 @@ describe("CodexRuntime", () => {
   });
 
   it("reads the account and usage limits", async () => {
-    assert.deepEqual(await runtime.account(), { signedIn: true, detail: "operator@example.com, plan plus" });
+    assert.deepEqual(await runtime.account(), { signedIn: true, detail: "operator@example.com, plan plus", signIn: "Sign in with `npm run codex -- login`." });
     assert.deepEqual(await runtime.usageLimits(), { usedPercent: 12, resetsAt: new Date(1_900_000_000_000), exhausted: false });
   });
 });

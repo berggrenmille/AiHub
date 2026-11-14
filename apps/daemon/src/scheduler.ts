@@ -34,7 +34,8 @@ const WAIT_MS: Record<TurnBlocker, number> = { usage: 30 * 60_000, signed_out: 1
 const WAKE_LEAD_MS = 2 * 60_000;
 /** A briefing that waits longer than this lets the PC sleep meanwhile; the wake timer brings it back. */
 const AWAKE_WAIT_MS = 20 * 60_000;
-const SIGN_IN = " Sign in with `npm run codex -- login`.";
+/** How to sign in, when what stands in the way doesn't say. */
+const SIGN_IN = "Sign in with `npm run codex -- login`.";
 
 export interface BriefingResult {
   /** The briefing's run, or null if it waited before starting one. */
@@ -280,7 +281,7 @@ export class Scheduler {
     const { store } = this.office;
     if (manual) {
       store.updateOccurrence(started.id, { status: "failed", runId, detail: blocked.detail });
-      this.notice(`The briefing can't run now. ${sentence(blocked.detail)}${blocked.blocker === "signed_out" ? SIGN_IN : ""}`);
+      this.notice(`The briefing can't run now. ${sentence(blocked.detail)}${blocked.blocker === "signed_out" ? ` ${blocked.signIn ?? SIGN_IN}` : ""}`);
       return;
     }
     const now = this.now();
@@ -297,7 +298,7 @@ export class Scheduler {
     if (started.status === "waiting" && started.detail === blocked.detail) return;
     const text = resets
       ? `The briefing is waiting for Codex usage to reset at ${clock(resets, routine.timezone)}.`
-      : `The briefing is waiting. ${sentence(blocked.detail)}${blocked.blocker === "signed_out" ? SIGN_IN : ""} It tries again at ${clock(retryAt, routine.timezone)}, and until the end of the day.`;
+      : `The briefing is waiting. ${sentence(blocked.detail)}${blocked.blocker === "signed_out" ? ` ${blocked.signIn ?? SIGN_IN}` : ""} It tries again at ${clock(retryAt, routine.timezone)}, and until the end of the day.`;
     this.notice(text);
     await this.notify({ title: "Your briefing is waiting", body: text, tag: "briefing" });
   }
@@ -366,9 +367,11 @@ export class Scheduler {
     const { store, bus } = this.office;
     if (!store.claimOccurrence(`${routine.id}:${today}:health`, routine.id, this.now().toISOString())) return;
     const problems: string[] = [];
-    const { signedIn, unavailable } = await this.office.checkRuntime();
-    if (unavailable) problems.push(sentence(unavailable));
-    else if (!signedIn) problems.push(`Codex isn't signed in.${SIGN_IN}`);
+    const { providers } = await this.office.checkRuntime();
+    for (const provider of providers) {
+      if (provider.unavailable) problems.push(sentence(provider.detail));
+      else if (!provider.signedIn) problems.push(`${provider.provider} isn't signed in. ${provider.signIn ?? SIGN_IN}`);
+    }
     // A service that lapsed shows once, by name, with what to do; its sources then say they can't be read.
     for (const service of await this.office.services.checkAll().catch(() => [])) {
       problems.push(`${service.name}: ${service.detail ?? "it can't be reached."}${service.status === "signed_out" ? " Sign in again from the Access panel." : ""}`);
@@ -381,12 +384,14 @@ export class Scheduler {
       if (connection.status !== "connected") problems.push(`${connection.label}: ${connection.detail}`);
       else if (warning) problems.push(`${connection.label}: ${warning}`);
     }
-    const usage = await this.office.usageLimits().catch(() => null);
-    if (usage?.exhausted) {
-      const resets = usage.resetsAt ? ` until ${when(usage.resetsAt, routine.timezone, this.now())}` : "";
-      problems.push(`The Codex plan's usage is used up${resets}, so the briefing will wait for it.`);
-    } else if (usage && usage.usedPercent >= USAGE_WARNING_PERCENT) {
-      problems.push(`The Codex plan's usage window is ${usage.usedPercent}% used, so the briefing may not finish.`);
+    for (const { provider } of providers) {
+      const usage = await this.office.usageLimits(provider).catch(() => null);
+      if (usage?.exhausted) {
+        const resets = usage.resetsAt ? ` until ${when(usage.resetsAt, routine.timezone, this.now())}` : "";
+        problems.push(`The ${provider} plan's usage is used up${resets}, so the briefing will wait for it.`);
+      } else if (usage && usage.usedPercent >= USAGE_WARNING_PERCENT) {
+        problems.push(`The ${provider} plan's usage window is ${usage.usedPercent}% used, so the briefing may not finish.`);
+      }
     }
     if (this.office.turnsUsedUp()) problems.push("Today's turn budget is already used up.");
     store.updateOccurrence(`${routine.id}:${today}:health`, { status: "delivered", detail: problems.join("\n") || null });

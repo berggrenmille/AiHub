@@ -14,4 +14,6 @@ data/
 
 # AiHub's own CODEX_HOME: holds the Codex sign-in, sessions, and config. Never commit it.
 .codex-home/
+# AiHub's own CLAUDE_CONFIG_DIR: holds the Claude sign-in, sessions, and config. Never commit it.
+.claude-home/
 .claude/worktrees/

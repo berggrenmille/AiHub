@@ -46,6 +46,10 @@ export function pinnedCodexCommand(root: string): AppServerCommand {
 // The connector process runs with ChatGPT apps on and holds services, and no turn ever runs in it.
 type ProcessGroup = "data" | "conversation" | "connector";
 
+/** The provider name AiHub shows for these models. */
+export const CODEX = "Codex";
+const CODEX_SIGN_IN = "Sign in with `npm run codex -- login`.";
+
 /** The server Codex gives ChatGPT apps under. */
 const APPS_SERVER = "codex_apps";
 /** How long the operator has to finish a sign-in in the browser. */
@@ -126,8 +130,8 @@ export class CodexRuntime implements AgentRuntime {
 
   async account(): Promise<RuntimeAccount> {
     const { account } = await (await this.process("conversation")).account();
-    if (account?.type !== "chatgpt") return { signedIn: false, detail: "Not signed in. Run `npm run codex -- login`." };
-    return { signedIn: true, detail: `${account.email ?? "unknown email"}, plan ${account.planType}` };
+    if (account?.type !== "chatgpt") return { signedIn: false, detail: `Not signed in. ${CODEX_SIGN_IN}`, signIn: CODEX_SIGN_IN };
+    return { signedIn: true, detail: `${account.email ?? "unknown email"}, plan ${account.planType}`, signIn: CODEX_SIGN_IN };
   }
 
   async usageLimits(): Promise<UsageLimits | null> {

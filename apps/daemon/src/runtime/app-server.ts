@@ -385,6 +385,7 @@ function modelOption(model: Model): ModelOption {
       .map((option) => ({ effort: option.reasoningEffort, description: option.description })),
     defaultEffort: model.defaultReasoningEffort,
     isDefault: model.isDefault,
+    provider: "Codex",
   };
 }
 

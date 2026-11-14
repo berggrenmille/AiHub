@@ -1,5 +1,6 @@
 // The runtime interface (DESIGN.md › Architecture). The staff engine talks only to AgentRuntime,
-// so Codex can be replaced for some or all runs without changing anything above this layer.
+// so Codex can be replaced for some or all runs without changing anything above this layer. The
+// mixed runtime runs each turn on Codex or Claude, by the model it runs on.
 import type { ModelOption, RunProfile } from "@aihub/shared";
 
 export type { ModelOption, RunProfile };
@@ -48,6 +49,11 @@ export interface ContextOptions {
   cwd?: string;
   /** Web search, when the staff member holds it. Off when left out. */
   web?: WebAccess | null;
+  /**
+   * The model the context's turns run on. A runtime with several providers starts the context with the
+   * one that runs this model; a context can't move to another provider.
+   */
+  model?: ModelSetting | null;
 }
 
 export type TurnEvent =
@@ -80,6 +86,8 @@ export interface TurnResult {
   blocker?: TurnBlocker | null;
   /** What the turn ran on, when the runtime says. A null effort is the model's default. */
   model?: { model: string; effort: string | null } | null;
+  /** Who ran the turn, such as "Codex" or "Claude", when the runtime runs several. */
+  provider?: string | null;
 }
 
 export interface RunTurnOptions {
@@ -95,6 +103,8 @@ export interface RuntimeAccount {
   signedIn: boolean;
   /** Human-readable description, such as the account email and plan. */
   detail: string;
+  /** How the operator signs in, as a sentence, such as "Sign in with `npm run codex -- login`." */
+  signIn?: string;
 }
 
 export interface UsageLimits {
@@ -171,10 +181,12 @@ export interface AgentRuntime {
   /** Resumes a saved context. Throws ContextUnavailableError when it cannot. */
   resumeContext(contextId: string, options: ContextOptions): Promise<void>;
   runTurn(contextId: string, options: RunTurnOptions): Promise<TurnResult>;
-  /** The models runs can use. */
+  /** The models runs can use. Each names its provider when the runtime runs several. */
   models(): Promise<ModelOption[]>;
-  account(): Promise<RuntimeAccount>;
-  usageLimits(): Promise<UsageLimits | null>;
+  /** Who is signed in. A runtime with several providers answers for the one named, or its first. */
+  account(provider?: string): Promise<RuntimeAccount>;
+  /** The plan's usage. A runtime with several providers answers for the one named, or its first. */
+  usageLimits(provider?: string): Promise<UsageLimits | null>;
   close(): Promise<void>;
 }
 
