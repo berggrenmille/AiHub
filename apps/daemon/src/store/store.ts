@@ -1363,11 +1363,11 @@ export class Store {
     return changes ? this.getItem(id) : null;
   }
 
-  /** Resolves new and open items whose source record has stopped mattering, such as a past event. */
-  resolveExpiredItems(resolution: string): Item[] {
+  /** Resolves new and open items whose source record has stopped mattering by `at`, such as a past event. */
+  resolveExpiredItems(resolution: string, at: Date = this.now()): Item[] {
     const rows = this.db
       .prepare("SELECT id FROM items WHERE state IN ('new', 'open') AND expires_at IS NOT NULL AND expires_at <= ?")
-      .all(this.timestamp()) as Array<{ id: number }>;
+      .all(at.toISOString()) as Array<{ id: number }>;
     return rows.flatMap(({ id }) => this.closeItem(Number(id), "resolved", resolution) ?? []);
   }
 
