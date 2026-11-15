@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { RateLimitSnapshot } from "@aihub/codex-protocol/v2";
-import { AppServerProcess, LOCKED_DOWN_FEATURES, type AppServerCommand } from "./app-server.ts";
+import { AppServerProcess, LOCKED_DOWN_FEATURES, type AppServerCommand, type ThreadSettings } from "./app-server.ts";
 import {
   ContextUnavailableError,
   type AccountSignIn,
@@ -45,7 +45,8 @@ export function pinnedCodexCommand(root: string): AppServerCommand {
 
 // Data runs read personal data, so they never share a process with any other run (DESIGN.md › Run profiles).
 // The connector process runs with ChatGPT apps on and holds services, and no turn ever runs in it.
-type ProcessGroup = "data" | "conversation" | "connector";
+// Workspace runs get the shell, held by Codex's sandbox to their project copy, in a process of their own.
+type ProcessGroup = "data" | "conversation" | "connector" | "workspace";
 
 /** The provider name AiHub shows for these models. */
 export const CODEX = "Codex";
@@ -58,9 +59,22 @@ const SIGN_IN_TIMEOUT_SECS = 600;
 
 /** The same command with ChatGPT apps left on, for the connector process. */
 export function withApps(command: AppServerCommand): AppServerCommand {
+  return enabling(command, "apps");
+}
+
+/**
+ * The same command with the shell tool on, for the workspace process. On Windows it selects the MXC
+ * sandbox, the one Windows sandbox in Codex that can limit what a command reads (DESIGN.md › Projects).
+ */
+export function forWorkspace(command: AppServerCommand, platform: NodeJS.Platform = process.platform): AppServerCommand {
+  const shell = enabling(command, "shell_tool");
+  return platform === "win32" ? { command: shell.command, args: [...shell.args, "-c", 'windows.sandbox="mxc"'] } : shell;
+}
+
+function enabling(command: AppServerCommand, feature: string): AppServerCommand {
   const args: string[] = [];
   for (let index = 0; index < command.args.length; index++) {
-    if (command.args[index] === "--disable" && command.args[index + 1] === "apps") index++;
+    if (command.args[index] === "--disable" && command.args[index + 1] === feature) index++;
     else args.push(command.args[index]!);
   }
   return { command: command.command, args };
@@ -238,7 +252,7 @@ export class CodexRuntime implements AgentRuntime {
     const forget = () => {
       if (this.processes.get(group) === started) this.processes.delete(group);
     };
-    const command = group === "connector" ? withApps(this.options.command) : this.options.command;
+    const command = group === "connector" ? withApps(this.options.command) : group === "workspace" ? forWorkspace(this.options.command) : this.options.command;
     const started = AppServerProcess.start(command, env, forget);
     started.catch(forget);
     this.processes.set(group, started);
@@ -248,10 +262,13 @@ export class CodexRuntime implements AgentRuntime {
   /**
    * Data and conversation runs work in an empty directory outside any git repository, so Codex
    * finds no project instructions or config to load. The sandbox is read-only, so it stays empty.
+   * A workspace run works in its project copy, held there by its grant (DESIGN.md › Projects).
    */
-  private threadSettings(options: ContextOptions) {
-    // Codex reads files through its shell, which AiHub keeps off until its sandbox is checked on Windows.
-    if (options.profile === "workspace") throw new Error("Project work runs on Claude models for now. Move this staff member to a Claude model to work in projects.");
+  private threadSettings(options: ContextOptions): ThreadSettings {
+    if (options.profile === "workspace") {
+      if (!options.cwd || !options.projectAccess) throw new Error("A workspace run needs a project copy to work in");
+      return { cwd: options.cwd, developerInstructions: options.instructions, web: options.web ?? null, project: options.projectAccess };
+    }
     this.emptyDir ??= mkdtempSync(join(tmpdir(), "aihub-run-"));
     return { cwd: this.emptyDir, developerInstructions: options.instructions, web: options.web ?? null };
   }
@@ -291,7 +308,7 @@ function toServiceTool(tool: { name: string; title?: string; description?: strin
 }
 
 function groupOf(profile: RunProfile): ProcessGroup {
-  return profile === "data" ? "data" : "conversation";
+  return profile === "data" ? "data" : profile === "workspace" ? "workspace" : "conversation";
 }
 
 function asDynamicTool(tool: ContextOptions["tools"][number]) {

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { LOCKED_DOWN_FEATURES } from "./app-server.ts";
 import type { RateLimitSnapshot } from "@aihub/codex-protocol/v2";
 import { CodexRuntime, pinnedCodexCommand, usageFrom } from "./codex-runtime.ts";
-import { ContextUnavailableError, type ContextOptions, type ToolCall, type TurnEvent } from "./types.ts";
+import { ContextUnavailableError, type ContextOptions, type ProjectAccess, type ToolCall, type TurnEvent } from "./types.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..", "..", "..", "..");
@@ -263,8 +263,84 @@ describe("CodexRuntime", () => {
     assert.notEqual(conversationStart.pid, dataStart.pid);
   });
 
-  it("keeps project work on Claude until its sandbox is checked on Windows", async () => {
-    await assert.rejects(runtime.startContext({ ...conversation, profile: "workspace" }), /Project work runs on Claude models for now/);
+  describe("project work", () => {
+    let copy: string;
+    const work = (projectAccess: ProjectAccess): ContextOptions => ({ ...conversation, profile: "workspace", cwd: copy, projectAccess, tools: [] });
+    const blocked = (events: TurnEvent[]) => events.filter((event) => event.type === "blocked").map((event) => (event as { what: string }).what);
+
+    beforeEach(() => {
+      copy = join(dir, "copy");
+      mkdirSync(join(copy, ".git"), { recursive: true });
+    });
+
+    it("runs in a process of its own with the shell on, held by a profile to the copy and off the network", async () => {
+      await runtime.startContext(conversation);
+      await runtime.startContext(work("edit"));
+      await runtime.startContext(work("read"));
+
+      const [conversationStart, editStart, readStart] = requests("thread/start");
+      assert.ok(conversationStart && editStart && readStart);
+      assert.notEqual(editStart.pid, conversationStart.pid);
+      assert.equal(readStart.pid, editStart.pid, "workspace runs share their own process");
+      // The shell is on only there; everything else stays off, and on Windows the MXC sandbox holds commands.
+      assert.ok(conversationStart.argv.includes("shell_tool"));
+      assert.ok(!editStart.argv.includes("shell_tool"));
+      for (const feature of LOCKED_DOWN_FEATURES.filter((feature) => feature !== "shell_tool")) assert.ok(editStart.argv.includes(feature), `--disable ${feature}`);
+      if (process.platform === "win32") assert.deepEqual(editStart.argv.slice(-2), ["-c", 'windows.sandbox="mxc"']);
+
+      const path = realpathSync.native(copy).replaceAll("\\", "/");
+      assert.equal(editStart.params.cwd, copy);
+      assert.equal(editStart.params.permissions, "aihub_project");
+      assert.equal(editStart.params.sandbox, undefined, "a profile replaces the sandbox mode");
+      assert.equal(editStart.params.approvalPolicy, "on-request");
+      const profile = (access: string) => ({ filesystem: { ":minimal": "read", [path]: access }, network: { enabled: false } });
+      assert.deepEqual(editStart.params.config, { web_search: "disabled", permissions: { aihub_project: profile("write") } });
+      assert.deepEqual(readStart.params.config, { web_search: "disabled", permissions: { aihub_project: profile("read") } });
+    });
+
+    it("refuses a workspace run without a copy to work in", async () => {
+      await assert.rejects(runtime.startContext({ ...conversation, profile: "workspace" }), /needs a project copy/);
+    });
+
+    it("accepts a file change only inside the copy, out of git's files, and only with the edit or run grant", async () => {
+      const edit = await runtime.startContext(work("edit"));
+      const events: TurnEvent[] = [];
+      const turn = (input: string) => runtime.runTurn(edit, { input, onToolCall: noTools, onEvent: (event) => events.push(event) });
+
+      assert.equal((await turn("patch src/app.ts")).text, "Approval: accept");
+      assert.equal((await turn(`patch ${join(copy, "README.md")}`)).text, "Approval: accept");
+      assert.equal((await turn("patch src/app.ts ../outside.txt")).text, "Approval: decline");
+      assert.equal((await turn(`patch ${join(dir, "elsewhere.txt")}`)).text, "Approval: decline");
+      assert.equal((await turn("patch .git/hooks/pre-commit")).text, "Approval: decline");
+      assert.deepEqual(blocked(events), [
+        "change files: ../outside.txt is outside the project.",
+        `change files: ${join(dir, "elsewhere.txt")} is outside the project.`,
+        "change files: Git's own files are off limits.",
+      ]);
+
+      const read = await runtime.startContext(work("read"));
+      assert.equal((await runtime.runTurn(read, { input: "patch src/app.ts", onToolCall: noTools })).text, "Approval: decline");
+      const chat = await runtime.startContext(conversation);
+      assert.equal((await runtime.runTurn(chat, { input: "patch src/app.ts", onToolCall: noTools })).text, "Approval: decline");
+    });
+
+    it("lets a command out of the sandbox only with the unsafe run grant", async () => {
+      for (const [access, decision] of [["read", "decline"], ["edit", "decline"], ["run", "accept"]] as const) {
+        const contextId = await runtime.startContext(work(access));
+        const events: TurnEvent[] = [];
+        const result = await runtime.runTurn(contextId, { input: "shell", onToolCall: noTools, onEvent: (event) => events.push(event) });
+        assert.deepEqual([access, result.text], [access, `Approval: ${decision}`]);
+        assert.equal(blocked(events).length, decision === "accept" ? 0 : 1);
+      }
+    });
+
+    it("keeps the grant when a thread resumes in a new process", async () => {
+      const contextId = await runtime.startContext({ ...work("edit"), ephemeral: false });
+      await runtime.runTurn(contextId, { input: "crash", onToolCall: noTools });
+      assert.equal((await runtime.runTurn(contextId, { input: "patch src/app.ts", onToolCall: noTools })).text, "Approval: accept");
+      const [resume] = requests("thread/resume");
+      assert.equal(resume?.params.permissions, "aihub_project");
+    });
   });
 
   describe("services", () => {

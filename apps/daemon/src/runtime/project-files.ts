@@ -2,9 +2,10 @@ import { existsSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import type { ProjectAccess } from "./types.ts";
 
-// What a Claude run may do in a project copy (DESIGN.md › Projects). Claude Code's file tools by the
-// grant, and a check AiHub runs before every call that holds each path to the copy. Commands, for
-// the unsafe "run" grant, can't be held to a folder, which is why that grant is unsafe.
+// What a run may do in a project copy (DESIGN.md › Projects). On Claude, Claude Code's file tools by
+// the grant, and a check AiHub runs before every call that holds each path to the copy. On Codex, the
+// same check holds each file change Codex asks to make outside its sandbox. Commands, for the unsafe
+// "run" grant, can't be held to a folder, which is why that grant is unsafe.
 
 const READ_TOOLS = ["Read", "Glob", "Grep"];
 const EDIT_TOOLS = ["Edit", "Write"];
@@ -51,6 +52,14 @@ export function outsideCopy(root: string, tool: string, input: unknown): string 
   for (const pattern of patterns) {
     if (isAbsolute(pattern) || /^[a-z]:/i.test(pattern) || pattern.split(/[\\/]/).includes("..")) return `The pattern ${pattern} reaches outside the project.`;
   }
+  return pathsOutsideCopy(root, paths);
+}
+
+/**
+ * Why a path reaches outside the copy, or null when every one stays inside. Paths resolve from the
+ * copy, through links, and git's own files are out of bounds.
+ */
+export function pathsOutsideCopy(root: string, paths: string[]): string | null {
   const top = realpathSync.native(root);
   for (const path of paths) {
     const full = realOf(resolve(top, path));

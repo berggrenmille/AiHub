@@ -52,7 +52,7 @@ export function ProjectsDrawer(props: ProjectsDrawerProps) {
         )}
         <AddProject onAdd={props.onAdd} />
         <p className="muted tiny">
-          Staff never change your folder directly. Each task works in a copy on a branch of its own, and you see what changed on the task's card, where you merge it or throw it away. Project work runs on Claude models for now.
+          Staff never change your folder directly. Each task works in a copy on a branch of its own, and you see what changed on the task's card, where you merge it or throw it away.
         </p>
       </div>
     </aside>

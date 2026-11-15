@@ -22,13 +22,16 @@ import type {
   Turn,
   TurnStartResponse,
 } from "@aihub/codex-protocol/v2";
+import { realpathSync } from "node:fs";
 import { JsonRpcConnection, type ParamsOf, type ServerRequestReply } from "./json-rpc.ts";
-import type { ModelOption, RunTurnOptions, TurnBlocker, TurnResult, TurnUsage, WebAccess } from "./types.ts";
+import { pathsOutsideCopy } from "./project-files.ts";
+import type { ModelOption, ProjectAccess, RunTurnOptions, TurnBlocker, TurnResult, TurnUsage, WebAccess } from "./types.ts";
 
 // Codex features that give a run a way around the gateway: ChatGPT apps (the codex_apps MCP server,
 // which includes web search), browser and computer use, shell and file-viewing tools, and anything
 // that installs or suggests new tools. Features apply to the whole app-server process, so every
-// process AiHub starts has them disabled (spikes/codex-app-server/README.md).
+// process AiHub starts has them disabled (spikes/codex-app-server/README.md). The one exception is
+// the shell tool in the workspace process, where Codex's sandbox holds commands to a project copy.
 export const LOCKED_DOWN_FEATURES = [
   "apps",
   "browser_use",
@@ -59,7 +62,12 @@ export interface ThreadSettings {
   cwd: string;
   developerInstructions: string;
   web?: WebAccess | null;
+  /** For a workspace run: its grant in the project copy, which is `cwd`. */
+  project?: ProjectAccess;
 }
+
+/** The permission profile a workspace thread runs under, defined in the thread's own config. */
+export const PROJECT_PROFILE = "aihub_project";
 
 const DEFAULT_TURN_TIMEOUT_MS = 10 * 60_000;
 /** How long to wait for Codex to confirm an interrupt before reporting the turn as interrupted anyway. */
@@ -95,6 +103,10 @@ export class AppServerProcess {
   private readonly signIns = new Map<string, (outcome: { ok: boolean; error: string | null }) => void>();
   /** Sign-ins to the ChatGPT account in progress, by login ID. */
   private readonly accountSignIns = new Map<string, (outcome: { ok: boolean; error: string | null }) => void>();
+  /** Workspace threads: the project copy each works in and its grant there. */
+  private readonly projects = new Map<string, { root: string; access: ProjectAccess }>();
+  /** The paths each file change Codex has started touches, by item ID, until it completes. */
+  private readonly fileChanges = new Map<string, string[]>();
 
   private constructor(
     command: AppServerCommand,
@@ -147,6 +159,7 @@ export class AppServerProcess {
       dynamicTools: tools as ParamsOf<"thread/start">["dynamicTools"],
     })) as ThreadStartResponse;
     if (response.model) this.threadModels.set(response.thread.id, { model: response.model, effort: response.reasoningEffort ?? null });
+    this.holdTo(response.thread.id, settings);
     return response.thread.id;
   }
 
@@ -158,6 +171,13 @@ export class AppServerProcess {
       excludeTurns: true,
     })) as ThreadResumeResponse;
     if (response.model) this.threadModels.set(threadId, { model: response.model, effort: response.reasoningEffort ?? null });
+    this.holdTo(threadId, settings);
+  }
+
+  /** Remembers a workspace thread's copy and grant, which its approvals are judged by. */
+  private holdTo(threadId: string, settings: ThreadSettings) {
+    if (settings.project) this.projects.set(threadId, { root: settings.cwd, access: settings.project });
+    else this.projects.delete(threadId);
   }
 
   /** The models this sign-in offers, with the reasoning levels AiHub allows. */
@@ -342,12 +362,19 @@ export class AppServerProcess {
           return toolReply(false, `Tool ${call.name} failed: ${errorText(error)}`);
         }
       }
-      case "item/commandExecution/requestApproval":
+      case "item/commandExecution/requestApproval": {
+        // Codex asks when a command would leave its sandbox. Only the unsafe run grant lets it.
+        if (this.projects.get(request.params.threadId)?.access === "run") return { result: { decision: "accept" } };
         this.block(request.params.threadId, `run a command: ${request.params.command ?? "(not given)"}`);
         return { result: { decision: "decline" } };
-      case "item/fileChange/requestApproval":
-        this.block(request.params.threadId, "change files");
+      }
+      case "item/fileChange/requestApproval": {
+        const { threadId, itemId, grantRoot } = request.params;
+        const refusal = this.fileChangeRefusal(threadId, itemId, grantRoot ?? null);
+        if (!refusal) return { result: { decision: "accept" } };
+        this.block(threadId, `change files: ${refusal}`);
         return { result: { decision: "decline" } };
+      }
       case "execCommandApproval":
       case "applyPatchApproval":
         this.block(request.params.conversationId, request.method);
@@ -361,6 +388,20 @@ export class AppServerProcess {
     }
   }
 
+  /**
+   * Why a file change Codex asks to make goes too far, or null when AiHub accepts it: only a
+   * workspace thread with the edit or run grant, and only when every path it touches, and any
+   * folder it asks to write under, stays inside the copy and out of git's own files.
+   */
+  private fileChangeRefusal(threadId: string, itemId: string, grantRoot: string | null): string | null {
+    const project = this.projects.get(threadId);
+    if (!project) return "AiHub does not allow this run to change files.";
+    if (project.access === "read") return "The grant to this project is read only.";
+    const paths = this.fileChanges.get(itemId);
+    if (!paths?.length) return "Codex didn't say which files it would change.";
+    return pathsOutsideCopy(project.root, grantRoot ? [...paths, grantRoot] : paths);
+  }
+
   private block(threadId: string, what: string) {
     this.activeTurns.get(threadId)?.options.onEvent?.({ type: "blocked", what });
   }
@@ -370,7 +411,14 @@ export class AppServerProcess {
       case "item/agentMessage/delta":
         this.activeTurns.get(notification.params.threadId)?.options.onEvent?.({ type: "delta", text: notification.params.delta });
         return;
+      case "item/started":
+        if (notification.params.item.type === "fileChange") this.fileChanges.set(notification.params.item.id, pathsOf(notification.params.item.changes));
+        return;
+      case "item/fileChange/patchUpdated":
+        this.fileChanges.set(notification.params.itemId, pathsOf(notification.params.changes));
+        return;
       case "item/completed": {
+        if (notification.params.item.type === "fileChange") this.fileChanges.delete(notification.params.item.id);
         const active = this.activeTurns.get(notification.params.threadId);
         if (active) recordItem(active, notification.params.item);
         if (active && notification.params.item.type === "webSearch") {
@@ -433,6 +481,7 @@ function modelOption(model: Model): ModelOption {
 }
 
 function lockedDownThread(settings: ThreadSettings) {
+  if (settings.project) return workspaceThread(settings, settings.project);
   return {
     cwd: settings.cwd,
     sandbox: "read-only",
@@ -440,6 +489,29 @@ function lockedDownThread(settings: ThreadSettings) {
     config: webConfig(settings.web ?? null),
     developerInstructions: settings.developerInstructions,
   } as const;
+}
+
+/**
+ * A workspace thread works in its project copy under a permission profile of its own (DESIGN.md ›
+ * Projects): commands read the system's own files and the copy, write only the copy with the edit
+ * or run grant, and reach no network. Codex asks before anything goes further, and AiHub answers by
+ * the grant. On Windows this needs the MXC sandbox, which the workspace process selects; without a
+ * sandbox that can limit reads, Codex refuses to start the thread.
+ */
+function workspaceThread(settings: ThreadSettings, access: ProjectAccess) {
+  const copy = realpathSync.native(settings.cwd).replaceAll("\\", "/");
+  const profile = { filesystem: { ":minimal": "read", [copy]: access === "read" ? "read" : "write" }, network: { enabled: false } };
+  return {
+    cwd: settings.cwd,
+    permissions: PROJECT_PROFILE,
+    approvalPolicy: "on-request",
+    config: { ...webConfig(settings.web ?? null), permissions: { [PROJECT_PROFILE]: profile } } as ParamsOf<"thread/start">["config"],
+    developerInstructions: settings.developerInstructions,
+  } as const;
+}
+
+function pathsOf(changes: Array<{ path: string; kind: { type: string; move_path?: string | null } }>): string[] {
+  return changes.flatMap((change) => (change.kind.type === "update" && change.kind.move_path ? [change.path, change.kind.move_path] : [change.path]));
 }
 
 /** Codex's own web search, off unless the staff member holds it. */
