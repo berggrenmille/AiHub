@@ -13,6 +13,8 @@ interface TopBarProps {
   /** On the Office page: the staff list's toggle, and the office's numbers. */
   floor: { rosterOpen: boolean; onToggleRoster(): void } | null;
   runtime: RuntimeStatus | null;
+  /** Opens the panel where the operator signs in to model providers. */
+  onOpenAccounts(): void;
   connection: ConnectionStatus;
   error: string | null;
   sources: SourceConnection[];
@@ -54,7 +56,7 @@ export function TopBar(props: TopBarProps) {
       </div>
       <div className="topbar-status">
         <Energy office={office} />
-        <Health runtime={props.runtime} connection={props.connection} error={props.error} sources={props.sources} />
+        <Health runtime={props.runtime} onOpenAccounts={props.onOpenAccounts} connection={props.connection} error={props.error} sources={props.sources} />
         <Clock now={props.now} />
       </div>
       <button type="button" className="chat-button" aria-pressed={chat.open} onClick={chat.onToggle} title={`Chat with ${chat.name}`}>
@@ -115,20 +117,23 @@ interface Problem {
 
 /** The providers staff run on, or Codex alone from a daemon that doesn't name them. */
 function providersOf(runtime: RuntimeStatus): ProviderStatus[] {
-  return runtime.providers ?? [{ provider: "Codex", signedIn: runtime.signedIn, unavailable: false, detail: runtime.detail, signIn: "Sign in with `npm run codex -- login`." }];
-}
-
-/** A sign-in sentence with its command set as code, such as "Sign in with `npm run codex -- login`." */
-function SignIn({ text }: { text: string }) {
-  return (
-    <>
-      {text.split("`").map((part, index) => (index % 2 === 1 ? <code key={index}>{part}</code> : part))}
-    </>
-  );
+  return runtime.providers ?? [{ provider: "Codex", signedIn: runtime.signedIn, unavailable: false, detail: runtime.detail, signIn: null }];
 }
 
 /** One chip for whether the office works: the model providers' sign-ins, the event stream, and the sources. */
-function Health({ runtime, connection, error, sources }: { runtime: RuntimeStatus | null; connection: ConnectionStatus; error: string | null; sources: SourceConnection[] }) {
+function Health({
+  runtime,
+  onOpenAccounts,
+  connection,
+  error,
+  sources,
+}: {
+  runtime: RuntimeStatus | null;
+  onOpenAccounts(): void;
+  connection: ConnectionStatus;
+  error: string | null;
+  sources: SourceConnection[];
+}) {
   const failing = sources.filter((source) => source.status !== "connected");
   const problems: Problem[] = [];
   for (const provider of runtime ? providersOf(runtime) : []) {
@@ -174,7 +179,10 @@ function Health({ runtime, connection, error, sources }: { runtime: RuntimeStatu
                   )}
                   {!provider.signedIn && !provider.unavailable && (
                     <p className="small">
-                      Staff on {provider.provider} can't work until it is signed in.{provider.signIn && <> <SignIn text={provider.signIn} /> Run it in the AiHub folder.</>}
+                      Staff on {provider.provider} can't work until it is signed in.{" "}
+                      <button type="button" className="link-button" onClick={onOpenAccounts}>
+                        Sign in or move them
+                      </button>
                     </p>
                   )}
                   {provider.detail && <p className="muted small">{provider.detail}</p>}

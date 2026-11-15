@@ -473,4 +473,39 @@ export const MIGRATIONS: string[] = [
     updated_at TEXT NOT NULL
   );
   `,
+
+  // v21: project folders staff may work in, who may, and a task's work in one.
+  `
+  CREATE TABLE projects (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    path TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    removed_at TEXT
+  );
+  CREATE UNIQUE INDEX projects_by_path ON projects (path) WHERE removed_at IS NULL;
+  CREATE TABLE project_grants (
+    agent_id TEXT NOT NULL REFERENCES agents (id),
+    project_id TEXT NOT NULL REFERENCES projects (id),
+    access TEXT NOT NULL CHECK (access IN ('read', 'edit', 'run')),
+    granted_at TEXT NOT NULL,
+    PRIMARY KEY (agent_id, project_id)
+  );
+  ALTER TABLE assignments ADD COLUMN project_work TEXT;
+  `,
+
+  // v22: whether the Chief of Staff may look into a service to set staff up, and whole teams proposed on one card.
+  `
+  ALTER TABLE services ADD COLUMN chief_look TEXT CHECK (chief_look IN ('asked', 'allowed', 'declined'));
+  CREATE TABLE teams (
+    id TEXT PRIMARY KEY,
+    proposed_by TEXT NOT NULL REFERENCES agents (id),
+    run_id TEXT,
+    payload TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'declined')),
+    outcome TEXT,
+    created_at TEXT NOT NULL,
+    decided_at TEXT
+  );
+  `,
 ];

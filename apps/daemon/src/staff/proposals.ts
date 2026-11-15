@@ -95,7 +95,7 @@ export async function previewProposal(office: Office, id: string, sourcePath = "
  * that breaks the data boundary needs its tick: a required one blocks approval without it, and an
  * optional one is left out (DESIGN.md › Authority and data boundaries).
  */
-export async function approveProposal(office: Office, id: string, options: { sourcePath?: string; unsafe?: string[] } = {}): Promise<Proposal> {
+export async function approveProposal(office: Office, id: string, options: { sourcePath?: string; unsafe?: string[]; quiet?: boolean } = {}): Promise<Proposal> {
   const { store, bus, notebook } = office;
   const proposal = store.getProposal(id);
   if (!proposal) throw new NotFoundError(`No proposal ${id}`);
@@ -123,6 +123,8 @@ export async function approveProposal(office: Office, id: string, options: { sou
   }
 
   const onService = source?.kind === "service";
+  // Something to watch puts the supervisor in the morning briefing.
+  const reports = Boolean(source) || granted !== null;
   const sourcePath = onService ? "" : options.sourcePath?.trim().replace(/^"(.*)"$/, "$1");
   const what = source?.kind === "folder" ? "folder" : "file";
   if (source && !onService && !sourcePath) throw new InvalidRequestError(`Pick the ${what} for ${source.label} to approve this proposal.`);
@@ -159,14 +161,17 @@ export async function approveProposal(office: Office, id: string, options: { sou
       effort: model?.effort ?? null,
     });
     const responsibility = store.createResponsibility({ ownerId: agentId, ...duty });
-    const routine = store.createRoutine({
-      ownerId: agentId,
-      responsibilityId: responsibility.id,
-      title: `${responsibility.title} for the briefing`,
-      trigger: { type: "briefing" },
-      timezone: "Europe/Stockholm",
-      dailyTurnBudget: SUPERVISOR_DAILY_TURNS,
-    });
+    // With nothing to watch, the supervisor takes tasks only and has no briefing section.
+    const routine = reports
+      ? store.createRoutine({
+          ownerId: agentId,
+          responsibilityId: responsibility.id,
+          title: `${responsibility.title} for the briefing`,
+          trigger: { type: "briefing" },
+          timezone: "Europe/Stockholm",
+          dailyTurnBudget: SUPERVISOR_DAILY_TURNS,
+        })
+      : null;
     const connection = source && (sourcePath || onService) ? store.createConnection(connectionFor(source, sourcePath ?? "")) : null;
     if (connection) store.grant(agentId, connection.id, ["read"]);
     if (granted) store.setWebGrant(agentId, granted);
@@ -182,7 +187,7 @@ export async function approveProposal(office: Office, id: string, options: { sou
   notebook.journal(CHIEF_OF_STAFF_ID, `The operator approved hiring [[${profile.name}]] as ${profile.title}.`);
   bus.publish({ type: "proposal", proposal: hired.decided });
   bus.publish({ type: "responsibility", responsibility: hired.responsibility });
-  bus.publish({ type: "routine", routine: hired.routine });
+  if (hired.routine) bus.publish({ type: "routine", routine: hired.routine });
   if (connection) bus.publish({ type: "connection", connection });
   for (const agent of [store.getAgent(hired.agentId), store.getAgent(CHIEF_OF_STAFF_ID)]) if (agent) bus.publish({ type: "agent", agent });
   if (operations.length) office.services.publishGrants();
@@ -211,15 +216,36 @@ export async function approveProposal(office: Office, id: string, options: { sou
       entry: store.addActivity({ agentId: hired.agentId, runId: null, kind: "service", summary: `Unsafe: the operator let ${profile.name} call ${operation.operation} on ${operation.serviceName}` }),
     });
   }
-  office.postMessage(
+  // A team's card says who joined in one notice, once all are in.
+  if (!options.quiet) office.postMessage(
     office.chatOfCard("proposal", id),
     CHIEF_OF_STAFF_ID,
-    `${profile.name} joined as ${profile.title} and reports in the next morning briefing.${access}${searches}${calls}${notGiven}${runsOn}`,
+    `${profile.name} joined as ${profile.title}${reports ? " and reports in the next morning briefing" : ", and takes tasks from you through me"}.${access}${searches}${calls}${notGiven}${runsOn}`,
     null,
     "notice",
     id,
   );
   return hired.decided;
+}
+
+/**
+ * When the operator lets the Chief of Staff set teams up without asking, she approves her own proposal,
+ * with every unsafe grant only if they let her make those too. One that needs a file or folder picked,
+ * or a grant she may not make, waits for the operator. Returns what she is told, or null when it waits.
+ */
+export async function approveOnOwn(office: Office, id: string): Promise<string | null> {
+  const permissions = office.chiefPermissions();
+  const proposal = office.store.getProposal(id);
+  if (!permissions.setUpTeams || !proposal || proposal.status !== "pending") return null;
+  const { source, unsafe = [] } = proposal.payload;
+  if (source && source.kind !== "service") return null;
+  if (!permissions.unsafeGrants && unsafe.some((grant) => grant.required)) return null;
+  try {
+    await approveProposal(office, id, { unsafe: permissions.unsafeGrants ? unsafe.map((grant) => grant.key) : [] });
+  } catch (error) {
+    return `The operator lets you set teams up without asking, but approving it failed: ${error instanceof Error ? error.message : String(error)} The card waits for them.`;
+  }
+  return `The operator lets you set teams up without asking, so ${proposal.payload.profile.name} joined: the chat says what they have. Tell the operator in a sentence.`;
 }
 
 export function declineProposal(office: Office, id: string, reason?: string): Proposal {

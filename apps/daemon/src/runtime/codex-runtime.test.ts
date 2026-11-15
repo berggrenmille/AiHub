@@ -263,8 +263,8 @@ describe("CodexRuntime", () => {
     assert.notEqual(conversationStart.pid, dataStart.pid);
   });
 
-  it("refuses workspace contexts until Roadmap phase B", async () => {
-    await assert.rejects(runtime.startContext({ ...conversation, profile: "workspace" }), /phase B/);
+  it("keeps project work on Claude until its sandbox is checked on Windows", async () => {
+    await assert.rejects(runtime.startContext({ ...conversation, profile: "workspace" }), /Project work runs on Claude models for now/);
   });
 
   describe("services", () => {
@@ -343,8 +343,26 @@ describe("CodexRuntime", () => {
     });
   });
 
+  it("signs out and in again, and restarts every process so each reads the new sign-in", async () => {
+    await runtime.startContext(conversation);
+    await runtime.startContext({ ...conversation, profile: "data" });
+    const before = new Set(requests("initialize").map((request) => request.pid));
+    assert.equal(before.size, 2);
+
+    await runtime.signOut();
+    assert.equal((await runtime.account()).signedIn, false);
+    const signIn = await runtime.signIn();
+    assert.match(signIn.url, /^https:\/\/auth\.example\.test\/codex\?login=/);
+    assert.equal(signIn.takesCode, false);
+    assert.deepEqual(await signIn.done, { ok: true, error: null });
+    assert.deepEqual((await runtime.account()).signedIn, true);
+    assert.deepEqual(requests("account/login/start").map((request) => request.params), [{ type: "chatgpt" }]);
+    const after = new Set(requests("initialize").map((request) => request.pid));
+    assert.ok(after.size >= 4, "each sign-in change starts the processes again");
+  });
+
   it("reads the account and usage limits", async () => {
-    assert.deepEqual(await runtime.account(), { signedIn: true, detail: "operator@example.com, plan plus", signIn: "Sign in with `npm run codex -- login`." });
+    assert.deepEqual(await runtime.account(), { signedIn: true, detail: "operator@example.com, plan plus", signIn: "Sign in to Codex from Models in the side rail." });
     assert.deepEqual(await runtime.usageLimits(), { usedPercent: 12, resetsAt: new Date(1_900_000_000_000), exhausted: false });
   });
 });

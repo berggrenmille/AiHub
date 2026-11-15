@@ -3,6 +3,8 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type {
+  AccountSignInResponse,
+  AccountStatus,
   ActivityKind,
   Agent,
   ChatMessage,
@@ -10,8 +12,10 @@ import type {
   Conversation,
   Item,
   MessageKind,
+  ChiefPermissions,
   ModelChoice,
   ModelOption,
+  OfficeDefault,
   OfficeStats,
   ProviderStatus,
   Responsibility,
@@ -22,13 +26,14 @@ import type {
   StaffProfile,
   StateSnapshot,
   WebGrant,
+  ProjectAccess,
 } from "@aihub/shared";
 import { ConflictError, InvalidRequestError, NotFoundError } from "./errors.ts";
 import { EventBus } from "./events.ts";
 import { Gateway, type GatewayTool } from "./gateway/gateway.ts";
 import { OFFICE_TOOLS } from "./gateway/tools.ts";
 import { RunQueue } from "./queue.ts";
-import { ContextUnavailableError, type AgentRuntime, type ConnectorRuntime, type ContextOptions, type ModelSetting, type TurnBlocker, type TurnResult } from "./runtime/types.ts";
+import { ContextUnavailableError, type AccountSignIn, type AgentRuntime, type ConnectorRuntime, type ContextOptions, type ModelSetting, type TurnBlocker, type TurnResult } from "./runtime/types.ts";
 import { defaultModel, describeModel, modelChoiceProblem, resolveModel } from "./staff/models.ts";
 import { DAILY_TURN_LIMIT, DAILY_TURN_RANGE, SUPERVISOR_LIMIT } from "./limits.ts";
 import { Notebook } from "./notes/notebook.ts";
@@ -40,12 +45,14 @@ import { describeWeb, normalizeSites, webAccessOf } from "./staff/web.ts";
 import { Delegation } from "./staff/delegation.ts";
 import { Toolsmith } from "./staff/toolsmith.ts";
 import { Views } from "./views/views.ts";
-import { proposeSupervisor } from "./staff/proposals.ts";
+import { approveOnOwn, proposeSupervisor } from "./staff/proposals.ts";
+import { proposeTeam } from "./staff/teams.ts";
 import { proposePolicy } from "./staff/policy.ts";
 import { StaffReview } from "./staff/review.ts";
 import { proposeStaffChange } from "./staff/staff-changes.ts";
 import { Services } from "./services/services.ts";
 import { Meetings } from "./staff/meetings.ts";
+import { Projects } from "./projects/projects.ts";
 import type { SourceContext } from "./sources/source.ts";
 import type { Scheduler } from "./scheduler.ts";
 import { NO_PLATFORM, type Platform } from "./platform.ts";
@@ -80,6 +87,18 @@ export interface Task {
   conversationId?: string;
   /** Whether a staff member with web search may search in this run. True when left out. */
   web?: boolean;
+  /**
+   * A copy of one of the operator's projects to work in (DESIGN.md › Projects). The run is a
+   * workspace run: no sources, operations, notes, or other gateway tools, only the project's files.
+   */
+  workspace?: Workspace;
+}
+
+/** Where a project task's run works, and how far it may go there. */
+export interface Workspace {
+  cwd: string;
+  access: ProjectAccess;
+  projectName: string;
 }
 
 /** What a chat turn answers: the operator's message, or news AiHub brings to the conversation. */
@@ -107,6 +126,11 @@ interface ThreadInput {
 const POSTED_LIMIT = 5;
 /** Where the operator's turn budget for the day is kept. */
 const TURN_LIMIT_SETTING = "daily_turn_limit";
+/** Where the office default model is kept, as OfficeDefault JSON. */
+const OFFICE_DEFAULT_SETTING = "office_default_model";
+const WORKER_MODEL_SETTING = "worker_model";
+const CHIEF_PERMISSIONS_SETTING = "chief_permissions";
+const NO_PERMISSIONS: ChiefPermissions = { lookIntoAccounts: false, setUpTeams: false, unsafeGrants: false };
 /** How long the runtime's list of models is kept before it is read again. */
 const MODEL_CATALOG_TTL_MS = 60 * 60_000;
 
@@ -133,6 +157,17 @@ export interface Blocked {
 
 /** The provider a runtime is when its catalog names none. */
 const ONLY_PROVIDER = "Codex";
+
+/** The provider that runs a model, by the catalog. */
+function providerIn(catalog: ModelOption[], model: string | undefined): string {
+  return catalog.find((option) => option.id === model)?.provider ?? ONLY_PROVIDER;
+}
+
+/** A provider's own default model, or its first. */
+function ownDefault(catalog: ModelOption[], provider: string): ModelOption | null {
+  const models = catalog.filter((option) => (option.provider ?? ONLY_PROVIDER) === provider);
+  return models.find((option) => option.isDefault) ?? models[0] ?? null;
+}
 
 function blockedDetail(blocker: TurnBlocker, provider: string): string {
   switch (blocker) {
@@ -161,6 +196,8 @@ export interface OfficeOptions {
   platform?: Platform;
   /** Where services are reached. Left out, the runtime's own connectors, as in the fake office. */
   connectors?: ConnectorRuntime | null;
+  /** Where project tasks get their copies. A temporary folder, when left out. */
+  workDir?: string;
 }
 
 /**
@@ -183,6 +220,8 @@ export class Office {
   private catalog: { models: ModelOption[]; at: number } | null = null;
   private catalogLoading: Promise<ModelOption[]> | null = null;
   private lastRuntimeStatus: RuntimeStatus | null = null;
+  /** Sign-ins to model providers started from AiHub and not finished, by provider. */
+  private readonly accountSignIns = new Map<string, AccountSignIn>();
   /** Set by the daemon once it schedules routines. */
   scheduler: Scheduler | null = null;
   readonly platform: Platform;
@@ -192,6 +231,7 @@ export class Office {
   readonly staffReview: StaffReview;
   readonly services: Services;
   readonly meetings: Meetings;
+  readonly projects: Projects;
 
   constructor(options: OfficeOptions) {
     this.store = options.store;
@@ -208,12 +248,16 @@ export class Office {
     this.staffReview = new StaffReview(this);
     this.services = new Services(this, options.connectors !== undefined ? options.connectors : (options.runtime.connectors ?? null));
     this.meetings = new Meetings(this);
+    this.projects = new Projects(this, options.workDir ?? mkdtempSync(join(tmpdir(), "aihub-work-")));
     this.gateway = new Gateway(this.store, options.tools ?? OFFICE_TOOLS, (entry) => this.bus.publish({ type: "activity", entry }), {
       notebook: this.notebook,
       proposeSupervisor: (caller, proposal) => proposeSupervisor(this, caller, proposal),
+      proposeTeam: (caller, team) => proposeTeam(this, caller, team),
+      approveOnOwn: (_caller, proposalId) => approveOnOwn(this, proposalId),
       proposePolicy: (caller, input) => proposePolicy(this, caller, input),
       proposeStaffChange: (caller, input) => proposeStaffChange(this, caller, input),
       models: () => this.models(),
+      workerModel: () => this.workerModel(),
       delegation: this.delegation,
       toolsmith: this.toolsmith,
       views: this.views,
@@ -299,8 +343,8 @@ export class Office {
    */
   async providersInUse(): Promise<string[]> {
     const catalog = await this.models().catch(() => this.knownModels());
-    const providerOf = (model: string | undefined) => catalog.find((option) => option.id === model)?.provider ?? ONLY_PROVIDER;
-    const names = new Set([providerOf(defaultModel(catalog)?.id)]);
+    const providerOf = (model: string | undefined) => providerIn(catalog, model);
+    const names = new Set([this.officeDefault()?.provider ?? providerOf(defaultModel(catalog)?.id)]);
     for (const agent of this.store.listAgents()) {
       const setting = resolveModel(agent, catalog);
       if (setting) names.add(providerOf(setting.model));
@@ -345,10 +389,14 @@ export class Office {
     return (await this.checkRuntime()).status;
   }
 
-  /** Asks each provider staff run on who is signed in, publishes the answers, and says why if one didn't answer. */
+  /**
+   * Asks every provider who is signed in, publishes the answers, and says why if one staff run on didn't
+   * answer. Only the providers staff run on can hold work up; the rest show in the accounts panel.
+   */
   async checkRuntime(): Promise<{ status: RuntimeStatus; signedIn: boolean; unavailable: string | null; providers: ProviderStatus[] }> {
-    const providers = await Promise.all(
-      (await this.providersInUse()).map(async (provider): Promise<ProviderStatus> => {
+    const names = this.runtime.providers ?? (await this.providersInUse());
+    const answers = await Promise.all(
+      names.map(async (provider): Promise<ProviderStatus> => {
         try {
           const account = await this.runtime.account(provider);
           return { provider, signedIn: account.signedIn, unavailable: false, detail: account.detail, signIn: account.signIn ?? null };
@@ -357,19 +405,242 @@ export class Office {
         }
       }),
     );
+    await this.settleOfficeDefault(answers);
+    const inUse = await this.providersInUse();
+    // Staff on a provider AiHub doesn't list still count; it shows as unavailable.
+    const providers = inUse.map(
+      (provider) => answers.find((answer) => answer.provider === provider) ?? { provider, signedIn: false, unavailable: true, detail: `AiHub doesn't run ${provider}`, signIn: null },
+    );
     const status: RuntimeStatus = {
       signedIn: providers.every((provider) => provider.signedIn),
       detail: providers.length === 1 ? providers[0]!.detail : providers.map((provider) => `${provider.provider}: ${provider.detail}`).join("\n"),
       providers,
+      accounts: answers.map((answer) => this.accountStatus(answer, inUse)),
     };
     this.publishRuntimeStatus(status);
     return { status, signedIn: status.signedIn, unavailable: providers.find((provider) => provider.unavailable)?.detail ?? null, providers };
+  }
+
+  private accountStatus(answer: ProviderStatus, inUse: string[]): AccountStatus {
+    const pending = this.accountSignIns.get(answer.provider);
+    return {
+      ...answer,
+      inUse: inUse.includes(answer.provider),
+      manageable: Boolean(this.runtime.signIn && this.runtime.signOut),
+      signingIn: pending ? { url: pending.url, takesCode: pending.takesCode } : null,
+    };
   }
 
   private publishRuntimeStatus(status: RuntimeStatus) {
     this.lastRuntimeStatus = status;
     this.bus.publish({ type: "runtime", runtime: status });
     return status;
+  }
+
+  /** Publishes the last answers again with the sign-ins in progress now, without asking the providers. */
+  private republishAccounts() {
+    const last = this.lastRuntimeStatus;
+    if (!last?.accounts) return;
+    const inUse = last.accounts.filter((account) => account.inUse).map((account) => account.provider);
+    this.publishRuntimeStatus({ ...last, accounts: last.accounts.map((account) => this.accountStatus(account, inUse)) });
+  }
+
+  // Model accounts (DESIGN.md › Architecture). The operator signs in to each provider from AiHub; the
+  // provider's own page takes the password, so AiHub never sees it.
+
+  /** Starts signing in to a provider. A sign-in already waiting for it is dropped. */
+  async signIn(provider: string): Promise<AccountSignInResponse> {
+    const runtime = this.runtime;
+    if (!runtime.signIn) throw new ConflictError("AiHub can't sign in to model providers here.");
+    this.requireProvider(provider);
+    this.accountSignIns.get(provider)?.cancel();
+    this.accountSignIns.delete(provider);
+    let signIn: AccountSignIn;
+    try {
+      signIn = await runtime.signIn(provider);
+    } catch (error) {
+      throw new ConflictError(`${provider} couldn't start a sign-in: ${errorText(error)}`);
+    }
+    this.accountSignIns.set(provider, signIn);
+    this.republishAccounts();
+    void signIn.done.then(async (outcome) => {
+      if (this.accountSignIns.get(provider) === signIn) this.accountSignIns.delete(provider);
+      if (outcome.ok) {
+        // Another account may offer other models.
+        this.catalog = null;
+        this.activity(null, null, "account", `The operator signed in to ${provider}`);
+      } else {
+        this.activity(null, null, "account", `The sign-in to ${provider} didn't finish: ${outcome.error ?? "it failed"}`);
+      }
+      await this.refreshRuntimeStatus().catch(() => this.republishAccounts());
+    });
+    return { url: signIn.url, takesCode: signIn.takesCode };
+  }
+
+  /** Hands a provider's sign-in the code its page showed. */
+  submitSignInCode(provider: string, code: string): void {
+    const signIn = this.accountSignIns.get(provider);
+    if (!signIn?.submitCode) throw new ConflictError(`No sign-in to ${provider} is waiting for a code.`);
+    signIn.submitCode(code);
+  }
+
+  /** Stops a provider's sign-in that hasn't finished. */
+  cancelSignIn(provider: string): void {
+    const signIn = this.accountSignIns.get(provider);
+    if (!signIn) return;
+    this.accountSignIns.delete(provider);
+    signIn.cancel();
+    this.republishAccounts();
+  }
+
+  /** Signs out of a provider. Staff on it wait until someone signs in again or the operator moves them. */
+  async signOut(provider: string): Promise<RuntimeStatus> {
+    const runtime = this.runtime;
+    if (!runtime.signOut) throw new ConflictError("AiHub can't sign out of model providers here.");
+    this.requireProvider(provider);
+    this.cancelSignIn(provider);
+    try {
+      await runtime.signOut(provider);
+    } catch (error) {
+      throw new ConflictError(`${provider} couldn't sign out: ${errorText(error)}`);
+    }
+    this.activity(null, null, "account", `The operator signed out of ${provider}`);
+    return this.refreshRuntimeStatus();
+  }
+
+  private requireProvider(provider: string) {
+    const names = this.runtime.providers ?? [ONLY_PROVIDER];
+    if (!names.includes(provider)) throw new NotFoundError(`AiHub doesn't run ${provider}. It runs ${names.join(" and ")}.`);
+  }
+
+  /** The office default as the operator chose it, or as AiHub settled it on the first provider signed in. */
+  officeDefault(): OfficeDefault | null {
+    const raw = this.store.getSetting(OFFICE_DEFAULT_SETTING);
+    if (!raw) return null;
+    try {
+      const value = JSON.parse(raw) as Partial<OfficeDefault>;
+      if (typeof value.provider === "string") return { provider: value.provider, model: typeof value.model === "string" ? value.model : null };
+    } catch {
+      // A setting that doesn't read counts as none.
+    }
+    return null;
+  }
+
+  /** The operator picks what staff without a model of their own run on. */
+  async setOfficeDefault(choice: OfficeDefault): Promise<ModelOption[]> {
+    let catalog: ModelOption[];
+    try {
+      catalog = await this.models();
+    } catch (error) {
+      throw new ConflictError(`The list of models isn't available right now: ${errorText(error)}`);
+    }
+    const option = choice.model === null ? ownDefault(catalog, choice.provider) : catalog.find((model) => model.id === choice.model && providerIn(catalog, model.id) === choice.provider);
+    if (!option) {
+      throw new InvalidRequestError(choice.model === null ? `${choice.provider} offers no models right now.` : `${choice.provider} has no model "${choice.model}".`);
+    }
+    const before = providerIn(catalog, defaultModel(catalog)?.id);
+    this.store.setSetting(OFFICE_DEFAULT_SETTING, JSON.stringify(choice));
+    const what = choice.model === null ? `${choice.provider}'s own default, now ${option.name}` : option.name;
+    this.activity(null, null, "model", `The operator set the office default to ${what}`);
+    const models = await this.models();
+    // Staff on the default move with it: say who is signed in for the providers in use now.
+    if (choice.provider !== before) void this.refreshRuntimeStatus().catch(() => {});
+    return models;
+  }
+
+  /** What the Chief of Staff may do without asking. Each is off until the operator turns it on. */
+  chiefPermissions(): ChiefPermissions {
+    const raw = this.store.getSetting(CHIEF_PERMISSIONS_SETTING);
+    if (!raw) return NO_PERMISSIONS;
+    try {
+      const value = JSON.parse(raw) as Partial<ChiefPermissions>;
+      const setUpTeams = value.setUpTeams === true;
+      return { lookIntoAccounts: value.lookIntoAccounts === true, setUpTeams, unsafeGrants: setUpTeams && value.unsafeGrants === true };
+    } catch {
+      return NO_PERMISSIONS;
+    }
+  }
+
+  /** The operator decides what the Chief of Staff may do without asking. Unsafe grants come only with setting teams up. */
+  setChiefPermissions(permissions: ChiefPermissions): ChiefPermissions {
+    const before = this.chiefPermissions();
+    const next: ChiefPermissions = { ...permissions, unsafeGrants: permissions.setUpTeams && permissions.unsafeGrants };
+    this.store.setSetting(CHIEF_PERMISSIONS_SETTING, JSON.stringify(next));
+    const name = this.store.getAgent(CHIEF_OF_STAFF.id)?.name ?? "the Chief of Staff";
+    const words: Record<keyof ChiefPermissions, string> = {
+      lookIntoAccounts: "look into connected accounts",
+      setUpTeams: "hire staff and set teams up",
+      unsafeGrants: "grant what breaks the data boundary",
+    };
+    for (const key of Object.keys(words) as Array<keyof ChiefPermissions>) {
+      if (next[key] === before[key]) continue;
+      const summary = next[key] ? `The operator let ${name} ${words[key]} without asking` : `${name} asks again before she may ${words[key]}`;
+      this.activity(CHIEF_OF_STAFF.id, null, "access", key === "unsafeGrants" && next[key] ? `Unsafe: ${summary}` : summary);
+      this.notebook.journal(CHIEF_OF_STAFF.id, next[key] ? `The operator lets me ${words[key]} without asking.` : `I ask the operator again before I ${words[key]}.`);
+    }
+    this.bus.publish({ type: "chief_permissions", permissions: next });
+    return next;
+  }
+
+  /** What workers run on, as the operator chose it, or null for each to start on its supervisor's model. */
+  workerModel(): ModelChoice | null {
+    const raw = this.store.getSetting(WORKER_MODEL_SETTING);
+    if (!raw) return null;
+    try {
+      const value = JSON.parse(raw) as Partial<ModelChoice>;
+      if (typeof value.model === "string" || value.model === null) return { model: value.model ?? null, effort: typeof value.effort === "string" ? value.effort : null };
+    } catch {
+      // A setting that doesn't read counts as none.
+    }
+    return null;
+  }
+
+  /**
+   * The operator picks what workers run on, such as a stronger model for the work itself while
+   * supervisors plan on another. Null goes back to each worker starting on its supervisor's model.
+   * Workers already on staff keep what they run on; it applies to those recruited from now on.
+   */
+  async setWorkerModel(choice: ModelChoice | null): Promise<ModelChoice | null> {
+    if (choice) {
+      let catalog: ModelOption[];
+      try {
+        catalog = await this.models();
+      } catch (error) {
+        throw new ConflictError(`The list of models isn't available right now: ${errorText(error)}`);
+      }
+      const problem = modelChoiceProblem(catalog, choice);
+      if (problem) throw new InvalidRequestError(problem);
+      this.store.setSetting(WORKER_MODEL_SETTING, JSON.stringify(choice));
+      const setting = resolveModel(choice, catalog)!;
+      this.activity(null, null, "model", `The operator set workers to run on ${choice.model === null ? "the default model, " : ""}${describeModel(setting, catalog)}`);
+    } else {
+      this.store.setSetting(WORKER_MODEL_SETTING, "");
+      this.activity(null, null, "model", "The operator set workers to run on what their supervisor runs on");
+    }
+    return this.workerModel();
+  }
+
+  /**
+   * Before the operator picks an office default, AiHub settles it once on the first provider signed
+   * in, with that provider's own default model. It then stays put when that provider signs out, so
+   * staff on the default never move without the operator.
+   */
+  private async settleOfficeDefault(answers: ProviderStatus[]) {
+    if (this.officeDefault()) return;
+    const catalog = await this.models().catch(() => this.knownModels());
+    const first = answers.find((answer) => answer.signedIn && ownDefault(catalog, answer.provider));
+    if (first) this.store.setSetting(OFFICE_DEFAULT_SETTING, JSON.stringify({ provider: first.provider, model: null } satisfies OfficeDefault));
+  }
+
+  /** The catalog with the office default marked, and no other. */
+  private withOfficeDefault(catalog: ModelOption[]): ModelOption[] {
+    const setting = this.officeDefault();
+    const chosen =
+      (setting && (setting.model ? catalog.find((option) => option.id === setting.model && providerIn(catalog, option.id) === setting.provider) : null)) ??
+      (setting && ownDefault(catalog, setting.provider)) ??
+      catalog.find((option) => option.isDefault) ??
+      catalog[0];
+    return catalog.map((option) => (option.isDefault === (option === chosen) ? option : { ...option, isDefault: option === chosen }));
   }
 
   snapshot(): StateSnapshot {
@@ -396,6 +667,9 @@ export class Office {
       services: this.services.list(),
       serviceGrants: this.services.grants(),
       meetings: this.store.listMeetings(),
+      projects: this.projects.list(),
+      teams: this.store.listTeams(),
+      chiefPermissions: this.chiefPermissions(),
       briefing,
       office: this.officeStats(),
       runtime: this.runtimeStatus,
@@ -737,9 +1011,9 @@ export class Office {
     this.notebook.journal(agentId, `The operator took ${connection.label} away from me.`);
   }
 
-  /** The models staff can run on, from the runtime. Read again after an hour. */
+  /** The models staff can run on, from the runtime, with the office default marked. Read again after an hour. */
   async models(): Promise<ModelOption[]> {
-    if (this.catalog && Date.now() - this.catalog.at < MODEL_CATALOG_TTL_MS) return this.catalog.models;
+    if (this.catalog && Date.now() - this.catalog.at < MODEL_CATALOG_TTL_MS) return this.withOfficeDefault(this.catalog.models);
     this.catalogLoading ??= this.runtime
       .models()
       .then((models) => {
@@ -747,12 +1021,12 @@ export class Office {
         return models;
       })
       .finally(() => (this.catalogLoading = null));
-    return this.catalogLoading;
+    return this.withOfficeDefault(await this.catalogLoading);
   }
 
   /** The catalog as last read, for wording that can't wait for the runtime. */
   knownModels(): ModelOption[] {
-    return this.catalog?.models ?? [];
+    return this.withOfficeDefault(this.catalog?.models ?? []);
   }
 
   /** The operator picks what a staff member runs on. Null follows the default. */
@@ -767,7 +1041,7 @@ export class Office {
     }
     const problem = modelChoiceProblem(catalog, choice);
     if (problem) throw new InvalidRequestError(problem);
-    const providerOf = (model: string | undefined) => catalog.find((option) => option.id === model)?.provider ?? ONLY_PROVIDER;
+    const providerOf = (model: string | undefined) => providerIn(catalog, model);
     const before = providerOf(resolveModel(record, catalog)?.model);
     this.store.setAgentModel(agentId, choice);
     const agent = this.store.getAgent(agentId)!;
@@ -798,7 +1072,10 @@ export class Office {
 
   private async executeTask(runId: string, task: Task): Promise<TaskOutcome> {
     const agent = this.store.getAgentRecord(task.agentId)!;
-    const caller = { agentId: agent.id, runId, profile: agent.profile, sourceData: task.sourceData ?? agent.profile === "data" };
+    const workspace = task.workspace ?? null;
+    // A project task's run reaches the project's files and nothing of the office's (DESIGN.md › Projects).
+    const profile = workspace ? "workspace" : agent.profile;
+    const caller = { agentId: agent.id, runId, profile, sourceData: task.sourceData ?? agent.profile === "data" };
     this.setRunState(runId, "working");
     this.activity(agent.id, runId, "run_started", `${agent.name}: ${task.title}`);
     let text = "";
@@ -810,17 +1087,23 @@ export class Office {
         this.store.activeResponsibilityOf(agent.id) ?? (task.responsibilityId ? this.store.getResponsibility(task.responsibilityId) : null);
       const web = task.web === false ? null : this.store.webGrantOf(agent.id);
       const model = await this.modelFor(agent);
+      const policy = this.store.currentPolicy()?.body;
+      const identity = workspace
+        ? instructionsFor(agent, { responsibility, web, policy })
+        : instructionsFor(agent, { responsibility, sources: this.sourceNamesOf(agent.id), web, policy, operations: this.operationsOf(agent.id) });
       const contextId = await this.runtime.startContext({
-        profile: agent.profile,
-        instructions: `${instructionsFor(agent, { responsibility, sources: this.sourceNamesOf(agent.id), web, policy: this.store.currentPolicy()?.body, operations: this.operationsOf(agent.id) })}
+        profile,
+        instructions: `${identity}
 
 ${task.instructions}`,
         tools: this.gateway.specsFor(caller),
         ephemeral: true,
         web: webAccessOf(web),
         model,
+        ...(workspace && { cwd: workspace.cwd, projectAccess: workspace.access }),
       });
-      const memory = task.memory === false ? null : this.notebook.memoryFor(agent.id);
+      // Notes can hold what staff learned from personal sources, so a project run doesn't read them.
+      const memory = task.memory === false || workspace ? null : this.notebook.memoryFor(agent.id);
       const result = await this.runtime.runTurn(contextId, {
         input: memory ? `${memory}\n\n${task.input}` : task.input,
         model,

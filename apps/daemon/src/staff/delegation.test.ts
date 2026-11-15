@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
@@ -298,12 +299,15 @@ describe("Workers", () => {
       return "12 hours.";
     };
 
+    // The operator set what workers run on, apart from their supervisors.
+    assert.deepEqual(await office.setWorkerModel({ model: "fake-light", effort: "low" }), { model: "fake-light", effort: "low" });
     office.chat(CHAT, "How busy was October?");
     await settle();
 
     const task = store.listAssignments().find((assignment) => assignment.ownerName === "Rut")!;
     const work = store.childrenOf(task.id)[0]!;
     assert.deepEqual([task.status, task.runsUsed, task.result], ["delivered", 2, "12 hours in October."]);
+    assert.deepEqual([store.getAgentRecord("ivy")?.model, store.getAgentRecord("ivy")?.effort], ["fake-light", "low"]);
     assert.deepEqual([work.ownerName, work.status, work.result], ["Ivy", "accepted", "12 hours."]);
     assert.equal(store.recentMessages(1, CHAT)[0]?.body, "Rut says: 12 hours in October.");
 
@@ -388,5 +392,135 @@ describe("Workers", () => {
     // Recruiting needs a supervisor working on a task.
     const chat = { agentId: "nils", runId: store.createRun({ agentId: "nils", kind: "chat", title: "Chat" }).id, profile: "data" as const };
     assert.throws(() => office.delegation.recruit(chat, { ...IVY, name: "Bo" }), /Only a supervisor working on a task can recruit/);
+  });
+});
+
+describe("Project tasks", () => {
+  /** A repository with one commit, which the operator adds as the project App and lets Rut edit. */
+  async function withProject(office: Office) {
+    const repo = mkdtempSync(join(tmpdir(), "aihub-app-"));
+    dirs.push(repo);
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: repo, encoding: "utf8" });
+    git("init", "--quiet", "--initial-branch=main");
+    git("config", "user.name", "Operator");
+    git("config", "user.email", "operator@example.test");
+    git("config", "core.autocrlf", "false");
+    writeFileSync(join(repo, "app.js"), "console.log('hi');\n");
+    git("add", "app.js");
+    git("commit", "--quiet", "-m", "Start");
+    const project = await office.projects.add({ name: "App", path: repo });
+    office.projects.grant(project.id, "rut", "edit");
+    return { repo, project };
+  }
+
+  it("works a task in a copy of the project with nothing of the office, and hands the changes in for review", async () => {
+    const { store, runtime, office, scripts, settle, contextOf } = await setUp();
+    const { repo } = await withProject(office);
+    scripts.Vera = async (input, options) => {
+      if (input.endsWith("\nFix the greeting in my app.")) {
+        const assigned = await call(options, "aihub_assign_task", { colleague: "Rut", title: "Fix the greeting", deliverable: "Say hello.", project: "app" });
+        assert.equal(assigned.ok, true, assigned.text);
+        return "Rut is on it.";
+      }
+      assert.match(input, /Changed app\.js to say hello\.\n\n\(AiHub: 1 file changed in App\. The changes wait for the operator to review and merge on the task's card\.\)/);
+      return "Rut changed the greeting; it's ready for you to review.";
+    };
+    scripts.Rut = () => {
+      const context = [...runtime.contexts.values()].at(-1)!.options;
+      assert.equal(context.profile, "workspace");
+      assert.equal(context.projectAccess, "edit");
+      assert.deepEqual(context.tools.map((tool) => tool.name), ["aihub_recruit_worker"], "a project run gets no office tools but recruiting: no sources, notes, or services");
+      assert.doesNotMatch(context.instructions, /Your sources/);
+      assert.match(context.instructions, /This run works on a task in the operator's project App\. Your working folder is a copy/);
+      writeFileSync(join(context.cwd!, "app.js"), "console.log('hello');\n");
+      return "Changed app.js to say hello.";
+    };
+
+    office.chat(CHAT, "Fix the greeting in my app.");
+    await settle();
+
+    const task = store.listAssignments().find((assignment) => assignment.title === "Fix the greeting")!;
+    assert.equal(task.status, "delivered");
+    assert.equal(task.projectWork?.state, "review");
+    assert.deepEqual(task.projectWork?.files, [{ path: "app.js", added: 1, removed: 1 }]);
+    assert.equal(contextOf("Rut", "assignment").assignmentId, task.id);
+    assert.equal(readFileSync(join(repo, "app.js"), "utf8"), "console.log('hi');\n", "the project changes only on a merge");
+    await office.projects.merge(task.id);
+    assert.equal(readFileSync(join(repo, "app.js"), "utf8"), "console.log('hello');\n");
+  });
+
+  it("lets workers help in the supervisor's copy, without commands or sources, and follows up there", async () => {
+    const { store, runtime, office, scripts, settle } = await setUp();
+    const { repo, project } = await withProject(office);
+    office.projects.grant(project.id, "rut", "run");
+    await office.setWorkerModel({ model: "fake-light", effort: "medium" });
+    const latest = () => [...runtime.contexts.values()].at(-1)!.options;
+    let copy = "";
+    scripts.Vera = async (input, options) => {
+      if (input.endsWith("\nAdd tests to my app.")) {
+        const assigned = await call(options, "aihub_assign_task", { colleague: "Rut", title: "Add tests", deliverable: "Tests for app.js.", project: "app" });
+        assert.equal(assigned.ok, true, assigned.text);
+        return "Rut is on it.";
+      }
+      assert.match(input, /\(AiHub: 2 files changed in App\./);
+      return "Done.";
+    };
+    scripts.Rut = async (input, options) => {
+      const context = latest();
+      assert.equal(context.profile, "workspace");
+      if (input.includes("hands you a task")) {
+        copy = context.cwd!;
+        assert.match(context.instructions, /You may hand a bounded part of the work/);
+        const sourced = await call(options, "aihub_recruit_worker", { ...IVY, taskTitle: "Write the tests", task: "Write app.test.js." });
+        assert.equal(sourced.ok, false);
+        assert.match(sourced.text, /reads no sources/);
+        const recruited = await call(options, "aihub_recruit_worker", { ...IVY, taskTitle: "Write the tests", task: "Write app.test.js.", sources: [] });
+        assert.equal(recruited.ok, true, recruited.text);
+        writeFileSync(join(copy, "app.js"), "console.log('hello');\n");
+        return "Ivy writes the tests.";
+      }
+      // The follow-up is in the same copy, with Ivy's file in it, and reviews her work.
+      assert.equal(context.cwd, copy);
+      assert.equal(context.projectAccess, "run");
+      assert.match(context.instructions, /Your workers' changes are in it now/);
+      assert.ok(existsSync(join(copy, "app.test.js")));
+      const accepted = await call(options, "aihub_review_work", { worker: "Ivy", verdict: "accept" });
+      assert.equal(accepted.ok, true, accepted.text);
+      return "Added tests, written by Ivy.";
+    };
+    scripts.Ivy = () => {
+      const context = latest();
+      assert.equal(context.profile, "workspace");
+      assert.equal(context.cwd, copy, "the worker works in its supervisor's copy");
+      assert.equal(context.projectAccess, "edit", "a worker never runs commands");
+      assert.deepEqual(context.tools, []);
+      assert.match(context.instructions, /Your supervisor works in this same copy/);
+      writeFileSync(join(copy, "app.test.js"), "// a test\n");
+      return "Wrote app.test.js.";
+    };
+
+    office.chat(CHAT, "Add tests to my app.");
+    await settle();
+
+    const task = store.listAssignments().find((assignment) => assignment.title === "Add tests")!;
+    assert.equal(task.status, "delivered", task.result ?? "");
+    assert.deepEqual(task.projectWork?.files.map((file) => file.path).sort(), ["app.js", "app.test.js"]);
+    assert.equal(store.childrenOf(task.id)[0]?.status, "accepted");
+    assert.deepEqual([store.getAgentRecord("ivy")?.model, store.getAgentRecord("ivy")?.status], ["fake-light", "archived"]);
+    assert.ok(!existsSync(copy), "the copy closes once the task is delivered");
+    assert.equal(readFileSync(join(repo, "app.js"), "utf8"), "console.log('hi');\n");
+  });
+
+  it("refuses a project the supervisor wasn't let into", async () => {
+    const { scripts, settle, office } = await setUp();
+    await withProject(office);
+    let refusal = "";
+    scripts.Vera = async (_input, options) => {
+      refusal = (await call(options, "aihub_assign_task", { colleague: "Nils", title: "Fix it", deliverable: "Fix it.", project: "App" })).text;
+      return "Nils can't.";
+    };
+    office.chat(CHAT, "Have Nils fix my app.");
+    await settle();
+    assert.match(refusal, /Nils can't work in App: the operator hasn't let them in/);
   });
 });

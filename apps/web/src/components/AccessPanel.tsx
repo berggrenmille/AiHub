@@ -28,6 +28,11 @@ interface AccessPanelProps {
   onSignIn(serviceId: string): Promise<string>;
   onRefresh(serviceId: string): Promise<void>;
   onRemove(serviceId: string): Promise<void>;
+  /** Whether the Chief of Staff may look into a service to set staff up. */
+  onAnswerLook(serviceId: string, allowed: boolean): Promise<void>;
+  chiefName: string;
+  /** She may look into any account without asking, as the operator set on her profile. */
+  chiefLooksUnasked: boolean;
   onClose(): void;
 }
 
@@ -144,6 +149,9 @@ export function AccessPanel(props: AccessPanelProps) {
                     </p>
                     {service.detail && service.status !== "connected" && <p className="small">{service.detail}</p>}
                     <OperationList service={service} />
+                    {inUse(service) && (
+                      <ChiefLookSwitch service={service} chiefName={props.chiefName} unasked={props.chiefLooksUnasked} onAnswer={(allowed) => props.onAnswerLook(service.id, allowed)} />
+                    )}
                     <GrantList grants={grantsOn(service, props.grants).filter((grant) => mine(grant.agentId))} agentName={agentName} onSelect={props.onSelectAgent} onRevoke={props.onRevokeGrant} />
                     {props.connections
                       .filter((connection) => connection.service?.serviceId === service.id && holdersOf(connection, agents).length > 0)
@@ -419,5 +427,26 @@ function ActionButton({ label, busyLabel, confirm, small, onAct }: { label: stri
         </span>
       )}
     </span>
+  );
+}
+
+/** Whether the Chief of Staff may look into a service to set staff up, with what only reads. */
+function ChiefLookSwitch({ service, chiefName, unasked, onAnswer }: { service: Service; chiefName: string; unasked: boolean; onAnswer(allowed: boolean): Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const allowed = service.chiefLook === "allowed";
+  if (unasked && service.chiefLook !== "declined") return <p className="tiny muted">{chiefName} may look into it without asking, as set on her profile.</p>;
+  return (
+    <label className="small chief-look">
+      <input
+        type="checkbox"
+        checked={allowed}
+        disabled={busy}
+        onChange={(event) => {
+          setBusy(true);
+          void onAnswer(event.target.checked).finally(() => setBusy(false));
+        }}
+      />{" "}
+      {chiefName} may look into it, with what only reads, to set staff up
+    </label>
   );
 }

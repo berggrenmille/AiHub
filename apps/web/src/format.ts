@@ -66,6 +66,8 @@ const ACTIVITY_TONES: Record<ActivityKind, Tone> = {
   service: "working",
   access: "idle",
   meeting: "waiting",
+  account: "idle",
+  project: "idle",
 };
 
 export function activityTone(kind: ActivityKind): Tone {
@@ -188,3 +190,11 @@ export const RUN_KIND_LABELS: Record<RunKind, string> = {
   review: "Staff review",
   meeting: "Meeting",
 };
+
+/** An item's detail as plain text: staff are told to write no markdown, and a link they write out anyway reads as its words. */
+export function plainDetail(text: string): string {
+  return text
+    .replace(/\[([^\]]+)\]\((?:[^()]|\([^()]*\))*\)/g, "$1")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/`([^`]+)`/g, "$1");
+}

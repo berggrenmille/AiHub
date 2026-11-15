@@ -1,9 +1,9 @@
 // The runtime interface (DESIGN.md › Architecture). The staff engine talks only to AgentRuntime,
 // so Codex can be replaced for some or all runs without changing anything above this layer. The
 // mixed runtime runs each turn on Codex or Claude, by the model it runs on.
-import type { ModelOption, RunProfile } from "@aihub/shared";
+import type { ModelOption, ProjectAccess, RunProfile } from "@aihub/shared";
 
-export type { ModelOption, RunProfile };
+export type { ModelOption, ProjectAccess, RunProfile };
 
 /** The model and reasoning level for a turn. */
 export interface ModelSetting {
@@ -47,6 +47,11 @@ export interface ContextOptions {
   tools: ToolSpec[];
   /** Working directory. Only workspace runs choose one; other profiles get an empty directory. */
   cwd?: string;
+  /**
+   * For a workspace run: how far it may go in `cwd`, a copy of one of the operator's projects
+   * (DESIGN.md › Projects). read: read files. edit: also change them. run: also run commands.
+   */
+  projectAccess?: ProjectAccess;
   /** Web search, when the staff member holds it. Off when left out. */
   web?: WebAccess | null;
   /**
@@ -103,8 +108,24 @@ export interface RuntimeAccount {
   signedIn: boolean;
   /** Human-readable description, such as the account email and plan. */
   detail: string;
-  /** How the operator signs in, as a sentence, such as "Sign in with `npm run codex -- login`." */
+  /** How the operator signs in, as a sentence, such as "Sign in to Codex from Models in the side rail." */
   signIn?: string;
+}
+
+/**
+ * A sign-in to a provider's account, started from AiHub (DESIGN.md › Architecture). The operator
+ * finishes it on the provider's own page; AiHub never sees the password.
+ */
+export interface AccountSignIn {
+  /** The provider's sign-in page, for the operator's browser. */
+  url: string;
+  /** The provider's page may end by showing a code for the operator to paste back. */
+  takesCode: boolean;
+  /** Settles once the sign-in finished, failed, or was cancelled. */
+  done: Promise<{ ok: boolean; error: string | null }>;
+  /** Hands over the code the provider's page showed. */
+  submitCode?(code: string): void;
+  cancel(): void;
 }
 
 export interface UsageLimits {
@@ -204,6 +225,12 @@ export interface AgentRuntime {
   account(provider?: string): Promise<RuntimeAccount>;
   /** The plan's usage. A runtime with several providers answers for the one named, or its first. */
   usageLimits(provider?: string): Promise<UsageLimits | null>;
+  /** The providers a runtime with several runs, in the order AiHub lists them. */
+  readonly providers?: string[];
+  /** Starts signing in to the provider's account. A runtime with several providers signs in to the one named. */
+  signIn?(provider?: string): Promise<AccountSignIn>;
+  /** Signs out of the provider's account. Its runs stop until someone signs in again. */
+  signOut?(provider?: string): Promise<void>;
   close(): Promise<void>;
 }
 

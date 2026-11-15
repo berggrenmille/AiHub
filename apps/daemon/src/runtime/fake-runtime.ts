@@ -1,7 +1,10 @@
+import { appendFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { DASHBOARD_EXAMPLE, REPLY_EXAMPLE } from "@aihub/views";
 import { FAKE_MAIL_URL, FakeConnectors } from "./fake-connectors.ts";
 import {
   ContextUnavailableError,
+  type AccountSignIn,
   type AgentRuntime,
   type ContextOptions,
   type ModelOption,
@@ -294,6 +297,34 @@ async function delegate(input: string, options: RunTurnOptions): Promise<string 
       if (!/already called/.test(outcome.text)) return outcome.text;
     }
   }
+  // "Look into my mail": the Chief of Staff reads the account to set staff up, after asking once.
+  if (!composing && /\blook into (?:my )?mail\b/i.test(message)) {
+    const looked = await call("aihub_look_into_service", { service: "Fake mail", operation: "list_messages", arguments: { limit: 5 } });
+    return looked.ok ? `I had a look: ${looked.text.split("\n")[0]}` : looked.text;
+  }
+  // "Set up a team for my app at C:\code\app": an engineer and a reviewer, the project by its path, on one card.
+  const team = composing ? null : /\bset (?:me )?up a team\b(?:.*?\bat ([^\s,]+))?/i.exec(message);
+  if (team) {
+    const member = (name: string, title: string, description: string) => ({
+      profile: { name, title, description, workingStyle: "Brief." },
+      responsibility: { title, scope: description },
+      model: { id: "fake-standard", effort: "high", why: "Planning changes takes judgment." },
+      reason: "You asked for it.",
+    });
+    // The fake can't see the roster, so it tries pairs of names until one is free.
+    for (let at = 0; at + 1 < SUPERVISOR_NAMES.length; at += 2) {
+      const [engineer, reviewer] = [SUPERVISOR_NAMES[at]!, SUPERVISOR_NAMES[at + 1]!];
+      const proposed = await call("aihub_propose_team", {
+        members: [member(engineer, "Engineer", "Plans and carries out changes in your app."), member(reviewer, "Reviewer", "Reviews the changes before you see them.")],
+        projects: [{ name: "My app", ...(team[1] && { path: team[1] }), access: [{ member: engineer, access: "run" }, { member: reviewer, access: "read" }] }],
+        workerModel: { id: "fake-light", effort: "medium", why: "Helpers do bounded pieces." },
+        reason: "An engineer to do the work and a reviewer to check it.",
+      });
+      if (proposed.ok) return /so it.s done/.test(proposed.text) ? "Done: the team is set up, as the card shows." : "Here's the team I'd set up. Approve it on the card.";
+      if (!/already called/i.test(proposed.text)) return proposed.text;
+    }
+    return "Everyone I'd propose is already on staff.";
+  }
   // Mail: connect the fake mail service, then a supervisor that watches the inbox.
   if (!composing && /\b(inbox|e-?mail|mail)\b/i.test(message)) return mail(message, call);
   // "Watch my reading list": a supervisor for a folder, on the built-in reader its words suggest.
@@ -303,7 +334,7 @@ async function delegate(input: string, options: RunTurnOptions): Promise<string 
     const reader = /\bcsv\b/i.test(message) ? "csv" : /\bjson\b/i.test(message) ? "json" : /\btext\b/i.test(message) ? "text" : "markdown";
     for (const name of SUPERVISOR_NAMES) {
       const proposed = await call("aihub_propose_supervisor", {
-        profile: { name, title: `${label} Supervisor`, description: `Watches the ${label} folder and reports what's new.`, workingStyle: "Brief." },
+        profile: { name, title: "Watcher", description: `Watches the ${label} folder and reports what's new.`, workingStyle: "Brief." },
         responsibility: { title: label, scope: `Files in the ${label} folder.` },
         source: { kind: "folder", label, reader },
         model: { id: "fake-light", effort: "medium", why: "Watching a folder is light work." },
@@ -313,9 +344,14 @@ async function delegate(input: string, options: RunTurnOptions): Promise<string 
       if (!/already/i.test(proposed.text)) return proposed.text;
     }
   }
-  const assign = /\b(?:give|assign) (\w+) a task\b/i.exec(message);
+  const assign = /\b(?:give|assign) (\w+) a task\b(?: in ([\w.-]+))?/i.exec(message);
   if (assign) {
-    const outcome = await call("aihub_assign_task", { colleague: assign[1], title: "A task from the operator", deliverable: message });
+    const outcome = await call("aihub_assign_task", {
+      colleague: assign[1],
+      title: assign[2] ? `Notes for ${assign[2]}` : "A task from the operator",
+      deliverable: message,
+      ...(assign[2] && { project: assign[2] }),
+    });
     return outcome.ok ? `${assign[1]} is on it.` : outcome.text;
   }
   return null;
@@ -438,7 +474,10 @@ export class FakeRuntime implements AgentRuntime {
   /** What models() reports; tests change it. */
   catalog: ModelOption[] = FAKE_MODELS;
   /** How account() says to sign in. */
-  signIn = "Sign in with `npm run codex -- login`.";
+  signInHint = "Sign in to Codex from Models in the side rail.";
+  /** Whether a sign-in waits for a pasted code, as Claude's does. Otherwise it finishes after signInDelayMs, as in a browser. */
+  signInTakesCode = false;
+  signInDelayMs = 0;
   private nextContext = 1;
 
   constructor(private readonly prefix = "ctx") {}
@@ -463,6 +502,7 @@ export class FakeRuntime implements AgentRuntime {
     const context = this.contexts.get(contextId);
     if (!context) throw new ContextUnavailableError(contextId, "not loaded");
     context.inputs.push(options.input);
+    this.turnContext = context.options;
     const result = await this.respond(options.input, options);
     // Like Codex, a turn reports the model it ran on.
     return { ...result, model: result.model ?? options.model ?? { model: "fake-standard", effort: null } };
@@ -472,8 +512,11 @@ export class FakeRuntime implements AgentRuntime {
     return this.catalog;
   }
 
+  /** The context of the turn running now, for replies that depend on it, such as work in a project. */
+  turnContext: ContextOptions | null = null;
+
   async account(): Promise<RuntimeAccount> {
-    const { signIn } = this;
+    const signIn = this.signInHint;
     return this.signedIn ? { signedIn: true, detail: "operator@example.com, plan plus", signIn } : { signedIn: false, detail: `Not signed in. ${signIn}`, signIn };
   }
 
@@ -481,17 +524,66 @@ export class FakeRuntime implements AgentRuntime {
     return this.usage;
   }
 
+  async signIn(): Promise<AccountSignIn> {
+    this.calls.push("sign in");
+    let finish!: (outcome: { ok: boolean; error: string | null }) => void;
+    const done = new Promise<{ ok: boolean; error: string | null }>((resolve) => (finish = resolve));
+    const settle = (outcome: { ok: boolean; error: string | null }) => {
+      clearTimeout(timer);
+      if (outcome.ok) this.signedIn = true;
+      finish(outcome);
+    };
+    const timer = this.signInTakesCode ? undefined : setTimeout(() => settle({ ok: true, error: null }), this.signInDelayMs);
+    return {
+      url: "https://sign-in.example.test/fake",
+      takesCode: this.signInTakesCode,
+      done,
+      submitCode: (code) => settle(code.trim() ? { ok: true, error: null } : { ok: false, error: "That code didn't work." }),
+      cancel: () => settle({ ok: false, error: "The sign-in was cancelled." }),
+    };
+  }
+
+  async signOut(): Promise<void> {
+    this.calls.push("sign out");
+    this.signedIn = false;
+  }
+
   async close(): Promise<void> {}
+}
+
+/**
+ * A project task in the fake office: with edit access, the staff member adds a line to NOTES.md in
+ * its copy, so the operator has a change to review; with read access, it lists the files.
+ */
+function projectDemo(context: ContextOptions): TurnResult {
+  const cwd = context.cwd!;
+  let text: string;
+  if (context.projectAccess === "read") {
+    text = `I looked through the project: ${readdirSync(cwd).filter((name) => name !== ".git").join(", ") || "it's empty"}.`;
+  } else {
+    appendFileSync(join(cwd, "NOTES.md"), `- A note from AiHub's fake office, ${new Date().toISOString()}.\n`);
+    text = "I added a line to NOTES.md with a short note on the project.";
+  }
+  return { status: "completed", text, error: null, usage: { inputTokens: 40, cachedInputTokens: 0, outputTokens: 12 } };
+}
+
+/** Demo replies, or project work for a turn in a project copy. */
+function demoIn(runtime: FakeRuntime): FakeRuntime["respond"] {
+  return (input, options) => (runtime.turnContext?.profile === "workspace" ? Promise.resolve(projectDemo(runtime.turnContext)) : demo(input, options));
 }
 
 /** The fake office for working on the UI: demo replies, and a sign-in that takes a moment, as in a browser. */
 export function demoRuntime(): FakeRuntime {
-  const runtime = Object.assign(new FakeRuntime(), { respond: demo });
+  const runtime = new FakeRuntime();
+  runtime.respond = demoIn(runtime);
   runtime.connectors.signInDelayMs = 3_000;
+  runtime.signInDelayMs = 3_000;
   return runtime;
 }
 
 /** Claude in the fake office: its own models and sign-in, and the same demo replies. */
 export function demoClaudeRuntime(): FakeRuntime {
-  return Object.assign(new FakeRuntime("session"), { respond: demo, catalog: FAKE_CLAUDE_MODELS, signIn: "Sign in with `npm run claude -- auth login`." });
+  const runtime = Object.assign(new FakeRuntime("session"), { catalog: FAKE_CLAUDE_MODELS, signInHint: "Sign in to Claude from Models in the side rail.", signInTakesCode: true });
+  runtime.respond = demoIn(runtime);
+  return runtime;
 }

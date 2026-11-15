@@ -3,6 +3,8 @@ import type { Agent } from "@aihub/shared";
 import { ActivityLog, ActivityTicker, Toasts } from "./components/Activity.tsx";
 import { AssignmentsDrawer } from "./components/Assignments.tsx";
 import { AccessPanel } from "./components/AccessPanel.tsx";
+import { AccountsDrawer, accountsOf } from "./components/AccountsDrawer.tsx";
+import { ProjectsDrawer } from "./components/ProjectsDrawer.tsx";
 import { CallMeeting } from "./components/CallMeeting.tsx";
 import { ChatPanel } from "./components/ChatPanel.tsx";
 import { ChatsPage } from "./components/ChatsPage.tsx";
@@ -30,10 +32,10 @@ import { isActive, rosterOrder } from "./state.ts";
 import { useOffice } from "./useOffice.ts";
 import { useUnread } from "./useUnread.ts";
 
-type Drawer = "chat" | "activity" | "assignments" | "policy" | "access" | null;
+type Drawer = "chat" | "activity" | "assignments" | "policy" | "access" | "accounts" | "projects" | null;
 
 export function App() {
-  const { state, commands, models } = useOffice();
+  const { state, commands, models, officeDefault, workerModel } = useOffice();
   const now = useNow(1000);
   // The hiring card and the profile card name models, so ask for the list once the session has its
   // token, with the first snapshot. The profile card asks again if this fails.
@@ -104,9 +106,10 @@ export function App() {
   const clearPrefill = useCallback(() => setPrefill(null), []);
   const unsafeCount = useMemo(() => unsafeRows(state.services, state.serviceGrants, state.agents).length, [state.services, state.serviceGrants, state.agents]);
   const serviceActions = useMemo(
-    () => ({ approve: commands.approveService, decline: commands.declineService, signIn: commands.signInService, refresh: commands.refreshService }),
+    () => ({ approve: commands.approveService, decline: commands.declineService, signIn: commands.signInService, refresh: commands.refreshService, answerLook: commands.answerLook }),
     [commands],
   );
+  const teamActions = useMemo(() => ({ approve: commands.approveTeam, decline: commands.declineTeam }), [commands]);
   const toastContext = useMemo<ToastContext>(
     () => ({
       runKind: (runId) => state.runs[runId]?.kind,
@@ -287,6 +290,8 @@ export function App() {
           goTo("today");
         }}
         proposals={state.proposals}
+        teams={state.teams}
+        teamActions={teamActions}
         policies={state.policies}
         staffChanges={state.staffChanges}
         models={models}
@@ -346,6 +351,11 @@ export function App() {
         policyPending={pendingPolicy(state.policies) !== null}
         policyOpen={drawer === "policy"}
         onTogglePolicy={() => togglePanel("policy")}
+        accountsWaiting={accountsOf(state.runtime).filter((account) => account.inUse && !account.signedIn).length}
+        accountsOpen={drawer === "accounts"}
+        onToggleAccounts={() => togglePanel("accounts")}
+        projectsOpen={drawer === "projects"}
+        onToggleProjects={() => togglePanel("projects")}
         theme={theme}
         onTheme={setTheme}
         turnLimit={state.office?.dailyTurnLimit ?? null}
@@ -356,6 +366,7 @@ export function App() {
           office={state.office}
           floor={page === "office" ? { rosterOpen, onToggleRoster: () => setRosterOpen((open) => !open) } : null}
           runtime={state.runtime}
+          onOpenAccounts={() => setDrawer("accounts")}
           connection={state.connection}
           error={state.error}
           sources={state.connections}
@@ -497,6 +508,37 @@ export function App() {
               onSignIn={commands.signInService}
               onRefresh={commands.refreshService}
               onRemove={commands.removeService}
+              onAnswerLook={commands.answerLook}
+              chiefName={chief?.name ?? "The Chief of Staff"}
+              chiefLooksUnasked={state.chiefPermissions.lookIntoAccounts}
+              onClose={() => setDrawer(null)}
+            />
+          )}
+          {drawer === "projects" && (
+            <ProjectsDrawer
+              projects={state.projects}
+              agents={state.agents}
+              onAdd={commands.addProject}
+              onRemove={commands.removeProject}
+              onGrant={commands.grantProject}
+              onClose={() => setDrawer(null)}
+            />
+          )}
+          {drawer === "accounts" && (
+            <AccountsDrawer
+              runtime={state.runtime}
+              agents={state.agents}
+              models={models}
+              officeDefault={officeDefault}
+              workerModel={workerModel}
+              onLoadModels={commands.loadModels}
+              onSignIn={commands.signInAccount}
+              onSubmitCode={commands.submitAccountCode}
+              onCancel={commands.cancelAccountSignIn}
+              onSignOut={commands.signOutAccount}
+              onSetDefault={commands.setOfficeDefault}
+              onSetWorkerModel={commands.setWorkerModel}
+              onSetModel={(agentId, model) => commands.setModel(agentId, { model, effort: null })}
               onClose={() => setDrawer(null)}
             />
           )}
@@ -542,6 +584,7 @@ export function App() {
               ? { lastAt: state.office?.staffReviewAt ?? null, running: reviewRunning, onRun: commands.reviewStaff }
               : null
           }
+          chiefPermissions={profile.role === "chief_of_staff" ? { permissions: state.chiefPermissions, onChange: commands.setChiefPermissions } : null}
         />
       )}
     </div>

@@ -39,6 +39,7 @@ function service(id: string, overrides: Partial<Service> = {}): Service {
     proposedBy: "chief",
     unsafe: null,
     connectUrl: null,
+    chiefLook: null,
     checkedAt: null,
     createdAt: "2026-11-07T16:00:00.000Z",
     ...overrides,

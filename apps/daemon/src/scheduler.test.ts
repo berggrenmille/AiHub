@@ -294,7 +294,7 @@ describe("The scheduler when Codex can't run", () => {
     await at(MONDAY_0700);
     assert.deepEqual([store.getOccurrence(id)?.status, store.getOccurrence(id)?.retryAt], ["waiting", "2026-11-09T06:15:00.000Z"]);
     assert.deepEqual(notices(store), [
-      "The briefing is waiting. Codex isn't signed in. Sign in with `npm run codex -- login`. It tries again at 07:15, and until the end of the day.",
+      "The briefing is waiting. Codex isn't signed in. Sign in from Models in the side rail. It tries again at 07:15, and until the end of the day.",
     ]);
     assert.equal(platform.awake, true, "a short wait keeps the PC awake");
 
@@ -397,7 +397,7 @@ describe("The scheduler when Codex can't run", () => {
 
     await at("2026-11-09T05:10:00.000Z");
     const [notice] = notices(store);
-    assert.match(notice!, /^Before 07:00, 2 things need you:\n- Codex isn't signed in\. Sign in with `npm run codex -- login`\.\n/);
+    assert.match(notice!, /^Before 07:00, 2 things need you:\n- Codex isn't signed in\. Sign in to Codex from Models in the side rail\.\n/);
     assert.match(notice!, /\n- Work calendar: The export is 10 days old, so changes made since then are missing\. Export it again\.$/);
     assert.deepEqual([store.getConnection(connection.id)?.status, store.getConnection(connection.id)?.detail?.endsWith("Export it again.")], ["connected", true]);
     const [alert] = platform.notifications;
@@ -433,6 +433,6 @@ describe("The scheduler when Codex can't run", () => {
     const id = scheduler.runNow(routine.id);
     await scheduler.idle();
     assert.deepEqual([store.getOccurrence(id)?.status, store.getOccurrence(id)?.retryAt], ["failed", null]);
-    assert.equal(notices(store).at(-1), "The briefing can't run now. Codex isn't signed in. Sign in with `npm run codex -- login`.");
+    assert.equal(notices(store).at(-1), "The briefing can't run now. Codex isn't signed in. Sign in from Models in the side rail.");
   });
 });

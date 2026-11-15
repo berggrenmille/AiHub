@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
-import type { Agent, Briefing, ChatMessage, Conversation, Item, Meeting, ModelOption, PolicyVersion, Proposal, Run, Service, SourcePreview, StaffChange, StaffReader, View } from "@aihub/shared";
+import type { Agent, ApproveTeamRequest, Briefing, ChatMessage, Conversation, Item, Meeting, ModelOption, PolicyVersion, Proposal, Run, Service, SourcePreview, StaffChange, StaffReader, TeamProposal, View } from "@aihub/shared";
 import { errorText } from "../api.ts";
 import { lookFor } from "../lib/avatar.ts";
 import { chatName } from "../lib/chat.ts";
@@ -12,6 +12,8 @@ import { Markdown, type WikilinkTarget } from "./Markdown.tsx";
 import { Portrait } from "./office/Figure.tsx";
 import { ProposalCard } from "./ProposalCard.tsx";
 import { ServiceCard } from "./ServiceCard.tsx";
+import { LookCard } from "./LookCard.tsx";
+import { TeamCard } from "./TeamCard.tsx";
 import { PolicyCard } from "./PolicyCard.tsx";
 import { StaffChangeCard } from "./StaffChangeCard.tsx";
 import { baseOf } from "../lib/policy.ts";
@@ -29,6 +31,14 @@ export interface ServiceCardActions {
   decline(serviceId: string): Promise<void>;
   signIn(serviceId: string): Promise<string>;
   refresh(serviceId: string): Promise<void>;
+  /** Whether the Chief of Staff may look into the service to set staff up. */
+  answerLook(serviceId: string, allowed: boolean): Promise<void>;
+}
+
+/** What a team card in the chat can ask of the daemon. */
+export interface TeamCardActions {
+  approve(teamId: string, request: ApproveTeamRequest): Promise<void>;
+  decline(teamId: string): Promise<void>;
 }
 
 interface ChatPanelProps {
@@ -52,6 +62,8 @@ interface ChatPanelProps {
   meetings: Meeting[];
   onOpenMeeting(meetingId: string): void;
   proposals: Proposal[];
+  teams: TeamProposal[];
+  teamActions: TeamCardActions;
   policies: PolicyVersion[];
   staffChanges: StaffChange[];
   /** The models Codex offers, for naming the one a proposal picks. */
@@ -298,6 +310,9 @@ export function ChatPanel(props: ChatPanelProps) {
                 agentName={agent.name}
                 run={message.runId ? runs[message.runId] : undefined}
                 proposal={message.kind === "proposal" ? props.proposals.find((proposal) => proposal.id === message.refId) : undefined}
+                team={message.kind === "team" ? props.teams.find((team) => team.id === message.refId) : undefined}
+                proposals={props.proposals}
+                teamActions={props.teamActions}
                 policy={message.kind === "policy" ? props.policies.find((policy) => String(policy.id) === message.refId) : undefined}
                 policies={props.policies}
                 staffChange={message.kind === "staff_change" ? props.staffChanges.find((change) => String(change.id) === message.refId) : undefined}
@@ -460,6 +475,9 @@ interface MessageViewProps {
   agentName: string;
   run: Run | undefined;
   proposal: Proposal | undefined;
+  team: TeamProposal | undefined;
+  proposals: Proposal[];
+  teamActions: TeamCardActions;
   policy: PolicyVersion | undefined;
   policies: PolicyVersion[];
   staffChange: StaffChange | undefined;
@@ -521,6 +539,41 @@ function MessageView(props: MessageViewProps) {
           onPreview={(sourcePath) => onPreview(message.refId ?? "", sourcePath)}
           onApprove={(sourcePath, unsafe) => onApprove(message.refId ?? "", sourcePath, unsafe)}
           onDecline={() => onDecline(message.refId ?? "")}
+        />
+        <p className="message-meta">{time}</p>
+      </li>
+    );
+  }
+
+  if (message.kind === "team") {
+    const teamId = message.refId ?? "";
+    return (
+      <li className="message message-card">
+        <TeamCard
+          team={props.team}
+          intro={message.body}
+          proposals={props.proposals}
+          readers={readers}
+          services={props.services}
+          models={props.models}
+          onPreview={onPreview}
+          onApprove={(request) => props.teamActions.approve(teamId, request)}
+          onDecline={() => props.teamActions.decline(teamId)}
+        />
+        <p className="message-meta">{time}</p>
+      </li>
+    );
+  }
+
+  if (message.kind === "look") {
+    const serviceId = message.refId ?? "";
+    return (
+      <li className="message message-card">
+        <LookCard
+          service={props.services.find((service) => service.id === serviceId)}
+          intro={message.body}
+          chiefName={agentName}
+          onAnswer={(allowed) => props.serviceActions.answerLook(serviceId, allowed)}
         />
         <p className="message-meta">{time}</p>
       </li>

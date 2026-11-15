@@ -120,6 +120,46 @@ describe("Services", () => {
     assert.match(described.text, /Input: to \(string, required\)/);
   });
 
+  it("lets the Chief of Staff look into an account once the operator allows it, with operations that only read", async () => {
+    const { store, office, tool } = setUp();
+    const mail = await connectMail(office, tool);
+    const look = (operation: string, args: object = {}) => tool("aihub_look_into_service", { service: "Work mail", operation, arguments: args });
+
+    // The first time, AiHub asks the operator on a card, and she waits for the answer.
+    const asked = await look("list_messages", { limit: 2 });
+    assert.equal(asked.ok, true, asked.text);
+    assert.match(asked.text, /asked the operator on a card/);
+    assert.equal(store.getService(mail.id)?.chiefLook, "asked");
+    const card = store.recentMessages(5, CHIEF_OF_STAFF_CONVERSATION_ID).find((message) => message.kind === "look");
+    assert.equal(card?.refId, mail.id);
+    assert.match((await look("list_messages")).text, /the card waits for the operator/);
+
+    office.services.answerLook(mail.id, true);
+    const read = await look("list_messages", { limit: 2 });
+    assert.equal(read.ok, true, read.text);
+    assert.match(read.text, /BEGIN SOURCE DATA[\s\S]*END SOURCE DATA/);
+    // An operation that reaches others is never hers to look with.
+    const sent = await look("send_message", { to: "a@example.test", subject: "Hi", body: "Hi" });
+    assert.equal(sent.ok, false);
+    assert.match(sent.text, /only with operations that only read and reach no one else: list_messages, search_messages/);
+
+    // Not now stands until the operator changes it.
+    office.services.answerLook(mail.id, false);
+    assert.match((await look("list_messages")).text, /said not now/);
+  });
+
+  it("lets the Chief of Staff look without asking when the operator lets her", async () => {
+    const { store, office, tool } = setUp();
+    const mail = await connectMail(office, tool);
+    office.setChiefPermissions({ lookIntoAccounts: true, setUpTeams: false, unsafeGrants: true });
+    assert.deepEqual(office.chiefPermissions(), { lookIntoAccounts: true, setUpTeams: false, unsafeGrants: false }, "unsafe grants only come with setting teams up");
+    const read = await tool("aihub_look_into_service", { service: "Work mail", operation: "list_messages", arguments: { limit: 1 } });
+    assert.equal(read.ok, true, read.text);
+    assert.match(read.text, /BEGIN SOURCE DATA/);
+    assert.ok(!store.recentMessages(5, CHIEF_OF_STAFF_CONVERSATION_ID).some((message) => message.kind === "look"));
+    assert.equal(store.getService(mail.id)?.chiefLook, null);
+  });
+
   it("needs the operator's own tick for a program that runs on this PC", async () => {
     const { office, tool } = setUp();
     await tool("aihub_propose_service", { kind: "local_mcp", name: "Local files", command: "node", args: ["server.mjs"], reason: "To read notes." });
@@ -163,7 +203,25 @@ describe("Services", () => {
     assert.equal(store.listProposals().length, 0, "nor the operator");
 
     const right = await tool("aihub_propose_supervisor", INES);
-    assert.match(right.text, /^Proposal recorded\. AiHub read Inbox once to check it: 4 records in the latest read\. The operator sees/);
+    assert.match(right.text, /^Proposal recorded\. AiHub read Inbox once to check it: 4 records in the latest read. One grant breaks[^]*The operator sees/);
+  });
+
+  it("works out how to read a service source when the Chief of Staff gives no mapping, telling her field names only", async () => {
+    const { store, office, tool } = setUp();
+    await connectMail(office, tool);
+    const { mapping: _left, ...source } = INES.source;
+    const proposed = await tool("aihub_propose_supervisor", { ...INES, source });
+    assert.equal(proposed.ok, true, proposed.text);
+    assert.match(
+      proposed.text,
+      /^Proposal recorded\. AiHub found records in "messages", known by "id", titled by "subject", timed by "received_at", opened at "url"\. AiHub read Inbox once to check it: 4 records/,
+    );
+    assert.doesNotMatch(proposed.text, /Dinner|invoice/, "no record reaches the Chief of Staff");
+    assert.deepEqual(store.listProposals()[0]!.payload.source?.service?.mapping, { list: "messages", key: "id", title: "subject", time: "received_at", link: "url" });
+
+    const sending = await tool("aihub_propose_supervisor", { ...INES, source: { ...source, operation: "send_message" } });
+    assert.equal(sending.ok, false);
+    assert.match(sending.text, /says send_message changes things, so AiHub won't call it/);
   });
 
   it("marks what breaks the data boundary on a hiring card, and grants an unticked optional one never", async () => {

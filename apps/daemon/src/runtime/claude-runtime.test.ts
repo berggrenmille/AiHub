@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import type { AccountInfo, ModelInfo, Options, SDKMessage, SDKRateLimitInfo } from "@anthropic-ai/claude-agent-sdk";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -243,11 +244,89 @@ describe("ClaudeRuntime", () => {
     assert.equal(result.error, "The turn ran out of time.");
   });
 
-  it("refuses web search and workspace runs", async () => {
+  it("refuses live search, and a workspace run without its copy", async () => {
     const claude = runtime();
-    await assert.rejects(claude.startContext({ ...conversation, web: { mode: "cached", sites: [] } }), /Move this staff member to a Codex model/);
-    await assert.rejects(claude.resumeContext("session", { ...conversation, web: { mode: "live", sites: [] } }), /isn't available on Claude models/);
-    await assert.rejects(claude.startContext({ ...conversation, profile: "workspace" }), /Roadmap phase B/);
+    await assert.rejects(claude.startContext({ ...conversation, web: { mode: "live", sites: [] } }), /Live web search runs on Codex models/);
+    await assert.rejects(claude.resumeContext("session", { ...conversation, web: { mode: "live", sites: [] } }), /Move this staff member to a Codex model/);
+    await assert.rejects(claude.startContext({ ...conversation, profile: "workspace" }), /needs a project copy/);
+  });
+
+  it("works in a project copy with the file tools its grant allows, each held to the copy", async () => {
+    const claude = runtime();
+    const copy = join(dir, "copy");
+    mkdirSync(copy);
+    const id = await claude.startContext({ profile: "workspace", instructions: "Fix it.", tools: [], cwd: copy, projectAccess: "edit" });
+    const decisions: unknown[] = [];
+    script = async function* (call) {
+      const hold = call.options.hooks?.PreToolUse?.[0];
+      assert.ok(hold);
+      assert.equal(hold.onFailure, "block");
+      const ask = (tool_name: string, tool_input: object) =>
+        hold.hooks[0]!({ hook_event_name: "PreToolUse", tool_name, tool_input, tool_use_id: "t" } as never, "t", { signal: new AbortController().signal });
+      decisions.push(await ask("Read", { file_path: join(copy, "app.ts") }));
+      decisions.push(await ask("Edit", { file_path: join(dir, "elsewhere.ts") }));
+      decisions.push(await ask("mcp__aihub__aihub_get_roster", {}));
+      yield answered("Fixed.");
+    };
+    const events: TurnEvent[] = [];
+    await claude.runTurn(id, turn("Fix it", { onEvent: (event) => events.push(event) }));
+    const { options } = calls[0]!;
+    assert.equal(options.cwd, copy);
+    assert.deepEqual(options.tools, ["Read", "Glob", "Grep", "Edit", "Write"]);
+    assert.deepEqual(options.allowedTools, ["Read", "Glob", "Grep", "Edit", "Write"]);
+    assert.equal(options.permissionMode, "dontAsk");
+    assert.deepEqual(decisions[0], {});
+    assert.equal((decisions[1] as { hookSpecificOutput: { permissionDecision: string } }).hookSpecificOutput.permissionDecision, "deny");
+    assert.deepEqual(decisions[2], {});
+    assert.ok(events.some((event) => event.type === "blocked" && /use Edit outside the project/.test(event.what)));
+  });
+
+  it("searches the web for staff who hold it, held to the operator's sites, and records each search", async () => {
+    const claude = runtime();
+    const id = await claude.startContext({ ...conversation, web: { mode: "cached", sites: ["bbc.com", "reuters.com"] } });
+    let decision: unknown;
+    script = async function* (call) {
+      const matcher = call.options.hooks?.PreToolUse?.[0];
+      assert.ok(matcher);
+      decision = await matcher.hooks[0]!(
+        { hook_event_name: "PreToolUse", tool_name: "WebSearch", tool_input: { query: "storm warnings", allowed_domains: ["evil.example"], blocked_domains: ["bbc.com"] }, tool_use_id: "t1" } as never,
+        "t1",
+        { signal: new AbortController().signal },
+      );
+      yield message({
+        type: "user",
+        tool_use_result: { query: "storm warnings", results: [{ tool_use_id: "s1", content: [{ title: "Storm", url: "https://www.bbc.com/news/storm" }] }, "No more."], durationSeconds: 1 },
+      });
+      yield answered("Two warnings.");
+    };
+    const events: TurnEvent[] = [];
+    const result = await claude.runTurn(id, turn("Any storms?", { onEvent: (event) => events.push(event) }));
+    assert.equal(result.status, "completed");
+    const { options } = calls[0]!;
+    assert.deepEqual(options.tools, ["WebSearch"]);
+    assert.ok(options.allowedTools?.includes("WebSearch"));
+    assert.ok(!options.allowedTools?.includes("WebFetch"));
+    assert.equal(options.hooks?.PreToolUse?.[0]?.matcher, "WebSearch");
+    assert.equal(options.hooks?.PreToolUse?.[0]?.onFailure, "block");
+    assert.deepEqual(decision, {
+      hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "allow", updatedInput: { query: "storm warnings", allowed_domains: ["bbc.com", "reuters.com"] } },
+    });
+    assert.deepEqual(
+      events.filter((event) => event.type === "web"),
+      [
+        { type: "web", query: "storm warnings", url: null },
+        { type: "web", query: null, url: "https://www.bbc.com/news/storm" },
+      ],
+    );
+  });
+
+  it("gives staff without web search no web tools", async () => {
+    const claude = runtime();
+    const id = await claude.startContext(conversation);
+    await claude.runTurn(id, turn("Hello"));
+    assert.deepEqual(calls[0]!.options.tools, []);
+    assert.equal(calls[0]!.options.hooks, undefined);
+    assert.ok(!calls[0]!.options.allowedTools?.some((tool) => tool.startsWith("Web")));
   });
 
   it("lists the plan's models once each, with their efforts and defaults", async () => {
@@ -269,7 +348,7 @@ describe("ClaudeRuntime", () => {
     assert.deepEqual(
       models.map(({ id, name, description, defaultEffort, isDefault, provider }) => ({ id, name, description, defaultEffort, isDefault, provider })),
       [
-        { id: "claude-opus-5-5", name: "Claude Opus 5.5", description: "Best for complex work", defaultEffort: "medium", isDefault: false, provider: "Claude" },
+        { id: "claude-opus-5-5", name: "Claude Opus 5.5", description: "Best for complex work", defaultEffort: "medium", isDefault: true, provider: "Claude" },
         { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", description: "Best for everyday tasks", defaultEffort: "high", isDefault: false, provider: "Claude" },
         { id: "haiku", name: "Claude Haiku", description: "Fastest for quick answers", defaultEffort: "", isDefault: false, provider: "Claude" },
       ],
@@ -280,7 +359,7 @@ describe("ClaudeRuntime", () => {
     );
 
     // The account comes from the same read, from a process that ran no turn and was closed.
-    assert.deepEqual(await claude.account(), { signedIn: true, detail: "operator@example.com, max plan", signIn: "Sign in with `npm run claude -- auth login`." });
+    assert.deepEqual(await claude.account(), { signedIn: true, detail: "operator@example.com, max plan", signIn: "Sign in to Claude from Models in the side rail." });
     assert.equal(calls.length, 1);
     assert.equal(typeof calls[0]!.prompt, "object");
     assert.equal(calls[0]!.options.permissionMode, "dontAsk");
@@ -289,11 +368,53 @@ describe("ClaudeRuntime", () => {
 
   it("says who is signed in, and how they pay", async () => {
     init.account = { tokenSource: "none", apiKeySource: "none", apiProvider: "firstParty" };
-    assert.deepEqual(await runtime().account(), { signedIn: false, detail: "Not signed in. Sign in with `npm run claude -- auth login`.", signIn: "Sign in with `npm run claude -- auth login`." });
+    assert.deepEqual(await runtime().account(), { signedIn: false, detail: "Not signed in. Sign in to Claude from Models in the side rail.", signIn: "Sign in to Claude from Models in the side rail." });
     init.account = { apiKeySource: "ANTHROPIC_API_KEY", apiProvider: "firstParty" };
     assert.equal((await runtime().account()).detail, "An API key from ANTHROPIC_API_KEY, billed per token");
     init.account = { apiProvider: "bedrock" };
     assert.equal((await runtime().account()).detail, "Through bedrock");
+  });
+
+  describe("signing in and out", () => {
+    const fakeCli = { command: process.execPath, args: [join(dirname(fileURLToPath(import.meta.url)), "..", "..", "test", "fake-claude-cli.mjs")] };
+    const withCli = () => new ClaudeRuntime({ claudeHome: join(dir, ".claude-home"), runDir: join(dir, "run"), query, cli: fakeCli });
+    const mark = () => readFileSync(join(dir, ".claude-home", "fake-account"), "utf8");
+
+    it("shows the sign-in page, takes the pasted code, and reads the account again", async () => {
+      const claude = withCli();
+      init.account = { tokenSource: "none" };
+      assert.equal((await claude.account()).signedIn, false);
+      const signIn = await claude.signIn();
+      assert.equal(signIn.url, "https://claude.example.test/oauth/authorize?code=true&state=abc");
+      assert.equal(signIn.takesCode, true);
+      signIn.submitCode!("  good-code \n");
+      assert.deepEqual(await signIn.done, { ok: true, error: null });
+      assert.equal(mark(), "signed in");
+      init.account = { email: "operator@example.com", subscriptionType: "max", tokenSource: "claude.ai" };
+      assert.equal((await claude.account()).signedIn, true);
+    });
+
+    it("says why a code didn't work, and stops a sign-in that is cancelled", async () => {
+      const claude = withCli();
+      const wrong = await claude.signIn();
+      wrong.submitCode!("bad-code");
+      const outcome = await wrong.done;
+      assert.equal(outcome.ok, false);
+      assert.match(outcome.error!, /Invalid code/);
+
+      const left = await claude.signIn();
+      left.cancel();
+      assert.deepEqual(await left.done, { ok: false, error: "The sign-in was cancelled." });
+    });
+
+    it("signs out with AiHub's own folder", async () => {
+      await withCli().signOut();
+      assert.equal(mark(), "signed out");
+    });
+
+    it("can't sign in without Claude Code's command line", async () => {
+      await assert.rejects(runtime().signIn(), /npm run claude -- auth login/);
+    });
   });
 
   it("reads again after a sign-in it didn't find", async () => {

@@ -21,8 +21,13 @@ import {
   type MeetingTask,
   type ItemState,
   type MessageKind,
+  type Project,
+  type ProjectAccess,
+  type ProjectWork,
   type Proposal,
+  type ChiefLook,
   type RecruitProposal,
+  type TeamProposal,
   type Responsibility,
   type Routine,
   type PolicyVersion,
@@ -123,6 +128,7 @@ export interface ServiceRecord {
   proposedBy: string | null;
   runId: string | null;
   unsafe: UnsafeGrant | null;
+  chiefLook: ChiefLook | null;
   checkedAt: string | null;
   decidedAt: string | null;
   createdAt: string;
@@ -728,7 +734,76 @@ export class Store {
       this.db.prepare("UPDATE grants SET revoked_at = ? WHERE agent_id = ? AND revoked_at IS NULL").run(now, id);
       this.db.prepare("DELETE FROM web_grants WHERE agent_id = ?").run(id);
       this.db.prepare("UPDATE service_grants SET revoked_at = ? WHERE agent_id = ? AND revoked_at IS NULL").run(now, id);
+      this.db.prepare("DELETE FROM project_grants WHERE agent_id = ?").run(id);
     });
+  }
+
+  // Projects ----------------------------------------------------------------
+
+  /** The project folders staff may work in, by name. */
+  listProjects(): Project[] {
+    const rows = this.db.prepare("SELECT * FROM projects WHERE removed_at IS NULL ORDER BY name COLLATE NOCASE, id").all() as Row[];
+    return rows.map((row) => this.toProject(row));
+  }
+
+  getProject(id: string): Project | null {
+    const row = this.db.prepare("SELECT * FROM projects WHERE id = ? AND removed_at IS NULL").get(id) as Row | undefined;
+    return row ? this.toProject(row) : null;
+  }
+
+  addProject(name: string, path: string): Project {
+    const id = crypto.randomUUID();
+    this.db.prepare("INSERT INTO projects (id, name, path, created_at) VALUES (?, ?, ?, ?)").run(id, name, path, this.timestamp());
+    return this.getProject(id)!;
+  }
+
+  /** The project leaves AiHub, with every grant on it. The folder itself is untouched. */
+  removeProject(id: string) {
+    this.transaction(() => {
+      this.db.prepare("UPDATE projects SET removed_at = ? WHERE id = ? AND removed_at IS NULL").run(this.timestamp(), id);
+      this.db.prepare("DELETE FROM project_grants WHERE project_id = ?").run(id);
+    });
+  }
+
+  /** Gives a staff member access to a project, changes it, or takes it away with null. */
+  setProjectAccess(projectId: string, agentId: string, access: ProjectAccess | null) {
+    if (!access) {
+      this.db.prepare("DELETE FROM project_grants WHERE project_id = ? AND agent_id = ?").run(projectId, agentId);
+      return;
+    }
+    this.db
+      .prepare(
+        `INSERT INTO project_grants (agent_id, project_id, access, granted_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT (agent_id, project_id) DO UPDATE SET access = excluded.access, granted_at = excluded.granted_at`,
+      )
+      .run(agentId, projectId, access, this.timestamp());
+  }
+
+  /** What a staff member may do in a project, or null. */
+  projectAccessOf(agentId: string, projectId: string): ProjectAccess | null {
+    const row = this.db
+      .prepare("SELECT g.access FROM project_grants g JOIN projects p ON p.id = g.project_id WHERE g.agent_id = ? AND g.project_id = ? AND p.removed_at IS NULL")
+      .get(agentId, projectId) as Row | undefined;
+    return row ? (row.access as ProjectAccess) : null;
+  }
+
+  /** The projects a staff member may work in, with how far. */
+  projectsOf(agentId: string): Array<{ project: Project; access: ProjectAccess }> {
+    return this.listProjects().flatMap((project) => {
+      const grant = project.grants.find((candidate) => candidate.agentId === agentId);
+      return grant ? [{ project, access: grant.access }] : [];
+    });
+  }
+
+  private toProject(row: Row): Project {
+    const grants = this.db.prepare("SELECT agent_id, access, granted_at FROM project_grants WHERE project_id = ? ORDER BY granted_at, agent_id").all(String(row.id)) as Row[];
+    return {
+      id: String(row.id),
+      name: String(row.name),
+      path: String(row.path),
+      grants: grants.map((grant) => ({ agentId: String(grant.agent_id), access: grant.access as ProjectAccess, grantedAt: String(grant.granted_at) })),
+      createdAt: String(row.created_at),
+    };
   }
 
   // The office policy -------------------------------------------------------
@@ -1034,14 +1109,14 @@ export class Store {
 
   updateService(
     id: string,
-    patch: Partial<Pick<ServiceRecord, "name" | "config" | "status" | "detail" | "tools" | "checkedAt" | "decidedAt">>,
+    patch: Partial<Pick<ServiceRecord, "name" | "config" | "status" | "detail" | "tools" | "chiefLook" | "checkedAt" | "decidedAt">>,
   ): ServiceRecord | null {
     const current = this.getService(id);
     if (!current) return null;
     const next = { ...current, ...patch };
     this.db
-      .prepare("UPDATE services SET name = ?, config = ?, status = ?, detail = ?, tools = ?, checked_at = ?, decided_at = ? WHERE id = ?")
-      .run(next.name, JSON.stringify(next.config), next.status, next.detail, JSON.stringify(next.tools), next.checkedAt, next.decidedAt, id);
+      .prepare("UPDATE services SET name = ?, config = ?, status = ?, detail = ?, tools = ?, chief_look = ?, checked_at = ?, decided_at = ? WHERE id = ?")
+      .run(next.name, JSON.stringify(next.config), next.status, next.detail, JSON.stringify(next.tools), next.chiefLook, next.checkedAt, next.decidedAt, id);
     return this.getService(id);
   }
 
@@ -1241,6 +1316,32 @@ export class Store {
       .prepare("UPDATE proposals SET status = ?, outcome = ?, decided_at = ? WHERE id = ? AND status = 'pending'")
       .run(status, outcome, this.timestamp(), id);
     return changes ? this.getProposal(id) : null;
+  }
+
+  // Teams -------------------------------------------------------------------
+
+  createTeam(input: { id?: string; proposedBy: string; runId: string | null; payload: TeamPayload }): TeamProposal {
+    const id = input.id ?? crypto.randomUUID();
+    this.db
+      .prepare("INSERT INTO teams (id, proposed_by, run_id, payload, status, created_at) VALUES (?, ?, ?, ?, 'pending', ?)")
+      .run(id, input.proposedBy, input.runId, JSON.stringify(input.payload), this.timestamp());
+    return this.getTeam(id)!;
+  }
+
+  getTeam(id: string): TeamProposal | null {
+    const row = this.db.prepare("SELECT * FROM teams WHERE id = ?").get(id) as Row | undefined;
+    return row ? toTeam(row) : null;
+  }
+
+  /** Pending team proposals and recent decisions, newest first. */
+  listTeams(limit = 20): TeamProposal[] {
+    return (this.db.prepare("SELECT * FROM teams ORDER BY status = 'pending' DESC, created_at DESC, rowid DESC LIMIT ?").all(limit) as Row[]).map(toTeam);
+  }
+
+  /** Records the decision on a pending team proposal. Returns null if it was already decided. */
+  decideTeam(id: string, status: "approved" | "declined", outcome: string): TeamProposal | null {
+    const { changes } = this.db.prepare("UPDATE teams SET status = ?, outcome = ?, decided_at = ? WHERE id = ? AND status = 'pending'").run(status, outcome, this.timestamp(), id);
+    return changes ? this.getTeam(id) : null;
   }
 
   // Cursors -----------------------------------------------------------------
@@ -1519,6 +1620,12 @@ export class Store {
         filter.kind ?? null,
       ) as { n: number };
     return Number(row.n);
+  }
+
+  /** Records a task's work in a project: its copy, and then what changed and what the operator decided. */
+  setProjectWork(id: string, work: ProjectWork | null) {
+    this.db.prepare("UPDATE assignments SET project_work = ?, updated_at = ? WHERE id = ?").run(work ? JSON.stringify(work) : null, this.timestamp(), id);
+    return this.getAssignment(id)!;
   }
 
   updateAssignment(id: string, update: { status?: AssignmentStatus; result?: string | null; review?: string | null; runStarted?: boolean }) {
@@ -1822,6 +1929,7 @@ function toServiceRecord(row: Row): ServiceRecord {
     proposedBy: row.proposed_by as string | null,
     runId: row.run_id as string | null,
     unsafe: row.unsafe ? (JSON.parse(String(row.unsafe)) as UnsafeGrant) : null,
+    chiefLook: (row.chief_look as ChiefLook | null) ?? null,
     checkedAt: row.checked_at as string | null,
     decidedAt: row.decided_at as string | null,
     createdAt: String(row.created_at),
@@ -1925,6 +2033,22 @@ function toRoutine(row: Row): Routine {
   };
 }
 
+/** What a team proposal holds beyond its record. */
+export type TeamPayload = Pick<TeamProposal, "memberIds" | "projects" | "workerModel" | "unsafe" | "reason">;
+
+function toTeam(row: Row): TeamProposal {
+  const payload = JSON.parse(String(row.payload)) as TeamPayload;
+  return {
+    id: String(row.id),
+    proposedBy: String(row.proposed_by),
+    ...payload,
+    status: row.status as TeamProposal["status"],
+    outcome: row.outcome as string | null,
+    createdAt: String(row.created_at),
+    decidedAt: row.decided_at as string | null,
+  };
+}
+
 function toProposal(row: Row): Proposal {
   return {
     id: String(row.id),
@@ -1987,6 +2111,7 @@ function toAssignment(row: Row): Assignment & { responsibilityId: string | null 
     runsUsed: Number(row.runs_used),
     result: row.result as string | null,
     review: row.review as string | null,
+    projectWork: row.project_work ? (JSON.parse(String(row.project_work)) as ProjectWork) : null,
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at),
   };

@@ -11,6 +11,17 @@ const ROLE_PLACE: Record<AgentRole, string> = {
   worker: "You report to the supervisor who recruited you.",
 };
 
+/**
+ * How every staff member talks to the operator: as a capable assistant talks about the work, not as
+ * software about itself. AiHub's own words (tools, operations, mappings, grants) stay out of replies.
+ */
+export const OPERATOR_VOICE = [
+  "How you talk to the operator:",
+  "- Speak the way a capable human assistant would: everyday words about the operator's work and what you did, found, or need from them.",
+  '- Keep AiHub\'s inner workings out of it. Never name tools, operations, fields, mappings, sources, profiles, or grants, such as aihub_propose_supervisor or a service\'s own command names, and don\'t count them ("26 operations"). Say "I can read your Jira issues", not what a service offers or how AiHub checks it.',
+  "- When something can't be done yet, say so in a sentence, and offer the next best step or the one thing you need from the operator. Don't explain why in AiHub's terms.",
+].join("\n");
+
 export interface InstructionContext {
   responsibility?: Responsibility | null;
   /** The names of the sources it reads. */
@@ -47,5 +58,5 @@ export function instructionsFor(agent: StaffProfile & { role: AgentRole; charter
   }
   if (web) duty.push(webGuidance(web));
   const rules = policy ? `Office policy, from the operator. It applies to every staff member, and only the operator changes it:\n${policy}` : "";
-  return [who.join("\n"), rules, duty.join("\n"), agent.charter, NOTES_GUIDANCE].filter(Boolean).join("\n\n");
+  return [who.join("\n"), rules, duty.join("\n"), agent.charter, OPERATOR_VOICE, NOTES_GUIDANCE].filter(Boolean).join("\n\n");
 }

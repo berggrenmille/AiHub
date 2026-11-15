@@ -8,12 +8,14 @@ import type {
   ChatResponse,
   HealthResponse,
   Meeting,
+  AccountSignInResponse,
   ModelsResponse,
   Note,
   NoteSummary,
   OpenChatResponse,
   PolicyVersion,
   Service,
+  TeamProposal,
   ServiceSignInResponse,
   SourcePreview,
   StaffChange,
@@ -27,6 +29,7 @@ import { checkNotePath } from "./notes/vault.ts";
 import { ConflictError, InvalidRequestError, NotFoundError } from "./errors.ts";
 import type { Office } from "./office.ts";
 import { approveProposal, declineProposal, previewProposal } from "./staff/proposals.ts";
+import { approveTeam, declineTeam } from "./staff/teams.ts";
 import { approvePolicy, declinePolicy, writePolicy } from "./staff/policy.ts";
 import { approveStaffChange, declineStaffChange, withdrawStaffChanges } from "./staff/staff-changes.ts";
 import { registerLoopbackGuards } from "./security.ts";
@@ -82,7 +85,24 @@ const RoutineBody = z
   .refine((body) => body.weekends !== undefined || body.paused !== undefined, "Say what to change: weekends or paused.");
 const PolicyBody = z.object({ body: z.string().max(20_000) }).strict();
 const TurnLimitBody = z.object({ dailyTurnLimit: z.number() }).strict();
+const OfficeDefaultBody = z.object({ officeDefault: z.object({ provider: z.string().trim().min(1).max(40), model: z.string().trim().min(1).max(80).nullable() }).strict() }).strict();
+/** A code a provider's sign-in page showed: one line, as the page shows it. */
+const AccountCodeBody = z.object({ code: z.string().trim().min(1).max(500).regex(/^[^\r\n]+$/, "The code is one line.") }).strict();
+const AddProjectBody = z.object({ name: z.string().trim().min(1).max(60), path: z.string().trim().min(1).max(500) }).strict();
+/** "run" lets staff run commands in the project, which is unsafe, so the operator ticks it in so many words. */
+const GrantProjectBody = z.object({ access: z.enum(["read", "edit", "run"]).nullable(), unsafe: z.boolean().optional() }).strict();
 const ModelBody = z.object({ model: z.string().trim().min(1).max(80).nullable(), effort: z.string().trim().min(1).max(20).nullable() }).strict();
+const ApproveTeamBody = z
+  .object({
+    members: z.record(z.string(), z.object({ sourcePath: z.string().max(1_000).optional(), unsafe: z.array(z.string().max(300)).max(50).optional() }).strict()).default({}),
+    leaveOut: z.array(z.string().max(80)).max(20).optional(),
+    folders: z.record(z.string(), z.string().max(1_000)).optional(),
+    unsafe: z.array(z.string().max(300)).max(50).optional(),
+  })
+  .strict();
+const ChiefLookBody = z.object({ allowed: z.boolean() }).strict();
+const ChiefPermissionsBody = z.object({ lookIntoAccounts: z.boolean(), setUpTeams: z.boolean(), unsafeGrants: z.boolean() }).strict();
+const WorkerModelBody = z.object({ workerModel: ModelBody.nullable() }).strict();
 const UnsafeTicks = z.array(z.string().max(300)).max(40).optional();
 const ApproveBody = z.object({ sourcePath: z.string().max(1_000).optional(), unsafe: UnsafeTicks }).strict();
 const PreviewBody = z.object({ sourcePath: z.string().max(1_000).default("") }).strict();
@@ -276,10 +296,128 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   // What staff run on (DESIGN.md › Staff and work model).
   app.get("/api/models", async (_request, reply) => {
     try {
-      const response: ModelsResponse = { models: await office.models() };
+      const response: ModelsResponse = { models: await office.models(), officeDefault: office.officeDefault(), workerModel: office.workerModel() };
       return response;
     } catch (error) {
-      return sendError(reply, new ConflictError(`Codex's list of models isn't available right now: ${error instanceof Error ? error.message : String(error)}`));
+      return sendError(reply, new ConflictError(`The list of models isn't available right now: ${error instanceof Error ? error.message : String(error)}`));
+    }
+  });
+
+  // Project folders staff work in (DESIGN.md › Projects).
+  app.get("/api/projects", async () => office.projects.list());
+
+  app.post("/api/projects", async (request, reply) => {
+    const body = bodyOf(AddProjectBody, request.body);
+    if (!body.ok) return reply.code(400).send({ error: body.error });
+    try {
+      return await office.projects.add(body.data);
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
+  app.delete<{ Params: { id: string } }>("/api/projects/:id", async (request, reply) => {
+    try {
+      office.projects.remove(request.params.id);
+      return reply.code(204).send();
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
+  app.put<{ Params: { id: string; agentId: string } }>("/api/projects/:id/grants/:agentId", async (request, reply) => {
+    const body = bodyOf(GrantProjectBody, request.body);
+    if (!body.ok) return reply.code(400).send({ error: body.error });
+    if (body.data.access === "run" && body.data.unsafe !== true) {
+      return reply.code(400).send({ error: "Running commands is unsafe: tick it to give it." });
+    }
+    try {
+      office.projects.grant(request.params.id, request.params.agentId, body.data.access);
+      return office.projects.list().find((project) => project.id === request.params.id);
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
+  app.get<{ Params: { id: string } }>("/api/assignments/:id/diff", async (request, reply) => {
+    try {
+      return await office.projects.diff(request.params.id);
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
+  app.post<{ Params: { id: string } }>("/api/assignments/:id/merge", async (request, reply) => {
+    try {
+      return await office.projects.merge(request.params.id);
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
+  app.post<{ Params: { id: string } }>("/api/assignments/:id/discard", async (request, reply) => {
+    try {
+      return await office.projects.discard(request.params.id);
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
+  app.put("/api/settings/office-default", async (request, reply) => {
+    const body = bodyOf(OfficeDefaultBody, request.body);
+    if (!body.ok) return reply.code(400).send({ error: body.error });
+    try {
+      const response: ModelsResponse = { models: await office.setOfficeDefault(body.data.officeDefault), officeDefault: office.officeDefault(), workerModel: office.workerModel() };
+      return response;
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
+  // What workers run on (DESIGN.md › Staff and work model): null for each to start on its supervisor's model.
+  app.put("/api/settings/worker-model", async (request, reply) => {
+    const body = bodyOf(WorkerModelBody, request.body);
+    if (!body.ok) return reply.code(400).send({ error: body.error });
+    try {
+      await office.setWorkerModel(body.data.workerModel);
+      const response: ModelsResponse = { models: await office.models(), officeDefault: office.officeDefault(), workerModel: office.workerModel() };
+      return response;
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
+  // Model accounts: the operator signs in to and out of each provider from AiHub.
+  app.post<{ Params: { provider: string } }>("/api/accounts/:provider/sign-in", async (request, reply) => {
+    try {
+      const response: AccountSignInResponse = await office.signIn(request.params.provider);
+      return response;
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
+  app.post<{ Params: { provider: string } }>("/api/accounts/:provider/code", async (request, reply) => {
+    const body = bodyOf(AccountCodeBody, request.body);
+    if (!body.ok) return reply.code(400).send({ error: body.error });
+    try {
+      office.submitSignInCode(request.params.provider, body.data.code);
+      return reply.code(204).send();
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
+  app.post<{ Params: { provider: string } }>("/api/accounts/:provider/cancel", async (request, reply) => {
+    office.cancelSignIn(request.params.provider);
+    return reply.code(204).send();
+  });
+
+  app.post<{ Params: { provider: string } }>("/api/accounts/:provider/sign-out", async (request, reply) => {
+    try {
+      return await office.signOut(request.params.provider);
+    } catch (error) {
+      return sendError(reply, error);
     }
   });
 
@@ -385,6 +523,48 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
       ? [`Signed in${target}`, "AiHub keeps the sign-in. You can close this tab and go back to AiHub."]
       : [`The sign-in${target} didn't finish`, `${error ?? "No reason given."} Try again from the service's card in AiHub.`];
     return reply.code(ok ? 200 : 400).type("text/html; charset=utf-8").send(signInPage(title, text));
+  });
+
+  // A whole team on one card (DESIGN.md › Recruitment and delegation).
+  app.post<{ Params: { id: string } }>("/api/teams/:id/approve", async (request, reply) => {
+    const body = bodyOf(ApproveTeamBody, request.body);
+    if (!body.ok) return reply.code(400).send({ error: body.error });
+    try {
+      const team: TeamProposal = await approveTeam(office, request.params.id, body.data);
+      return team;
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
+  app.post<{ Params: { id: string } }>("/api/teams/:id/decline", async (request, reply) => {
+    const body = bodyOf(ReasonBody, request.body);
+    if (!body.ok) return reply.code(400).send({ error: body.error });
+    try {
+      const team: TeamProposal = declineTeam(office, request.params.id, body.data.reason);
+      return team;
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
+  // What the Chief of Staff may do without asking (DESIGN.md › Authority and data boundaries).
+  app.put("/api/settings/chief-permissions", async (request, reply) => {
+    const body = bodyOf(ChiefPermissionsBody, request.body);
+    if (!body.ok) return reply.code(400).send({ error: body.error });
+    return office.setChiefPermissions(body.data);
+  });
+
+  // Whether the Chief of Staff may look into the account to set staff up: the operator's answer to her card, or a change on the service's.
+  app.put<{ Params: { id: string } }>("/api/services/:id/chief-look", async (request, reply) => {
+    const body = bodyOf(ChiefLookBody, request.body);
+    if (!body.ok) return reply.code(400).send({ error: body.error });
+    try {
+      const service: Service = office.services.answerLook(request.params.id, body.data.allowed);
+      return service;
+    } catch (error) {
+      return sendError(reply, error);
+    }
   });
 
   app.post<{ Params: { id: string } }>("/api/services/:id/refresh", async (request, reply) => {

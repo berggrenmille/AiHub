@@ -1,4 +1,5 @@
-import { RUN_KINDS, type AgentRole, type Assignment, type Meeting, type ModelOption, type PolicyVersion, type Proposal, type RecruitProposal, type RunKind, type RunProfile, type StaffChange, type StaffReader } from "@aihub/shared";
+import type { TeamInput } from "../staff/teams.ts";
+import { RUN_KINDS, type AgentRole, type Assignment, type Meeting, type ModelChoice, type ModelOption, type PolicyVersion, type Proposal, type RecruitProposal, type RunKind, type RunProfile, type StaffChange, type StaffReader } from "@aihub/shared";
 import type { StaffChangeRequest } from "../staff/staff-changes.ts";
 import type { ReaderFile } from "../sources/reader.ts";
 import { z } from "zod";
@@ -20,7 +21,7 @@ export interface Caller {
 /** Questions and tasks between staff. Each records an assignment; the asking turn then ends. */
 export interface DelegationService {
   ask(caller: Caller, input: { colleague: string; question: string }): Assignment;
-  assign(caller: Caller, input: { colleague: string; title: string; deliverable: string; runBudget?: number }): Assignment;
+  assign(caller: Caller, input: { colleague: string; title: string; deliverable: string; runBudget?: number; project?: string }): Assignment;
   recruit(caller: Caller, input: { name: string; title: string; description: string; taskTitle: string; task: string; sources: string[] }): Assignment;
   review(caller: Caller, input: { worker: string; verdict: "accept" | "revise"; feedback?: string }): Assignment;
 }
@@ -58,12 +59,18 @@ export interface OfficeServices {
   notebook: Notebook | null;
   /** Records a recruitment proposal and shows it to the operator as an approval card. */
   proposeSupervisor: ((caller: Caller, proposal: RecruitProposal) => Proposal) | null;
+  /** Records a team proposal on one card, or sets the team up when the operator lets the Chief of Staff. Returns what she is told. */
+  proposeTeam?: ((caller: Caller, team: TeamInput) => Promise<string>) | null;
+  /** Approves a proposal the Chief of Staff made, when the operator lets her set teams up without asking. Returns what she is told, or null when it waits for the operator. */
+  approveOnOwn?: ((caller: Caller, proposalId: string) => Promise<string | null>) | null;
   /** Records a proposed office policy and shows it to the operator as an approval card. */
   proposePolicy: ((caller: Caller, input: { body: string; reason: string }) => PolicyVersion) | null;
   /** Records a proposed change to a supervisor and shows it to the operator as an approval card. */
   proposeStaffChange: ((caller: Caller, input: { supervisor: string; change: StaffChangeRequest; reason: string }) => Promise<StaffChange>) | null;
   /** The models staff can run on. */
   models: (() => Promise<ModelOption[]>) | null;
+  /** What workers run on, when the operator chose it: null for each to start on its supervisor's model. */
+  workerModel?: (() => ModelChoice | null) | null;
   delegation: DelegationService | null;
   toolsmith: ToolsmithService | null;
   views: ViewService | null;
@@ -158,9 +165,12 @@ export class Gateway {
       const services = {
         notebook: this.services.notebook ?? null,
         proposeSupervisor: this.services.proposeSupervisor ?? null,
+        proposeTeam: this.services.proposeTeam ?? null,
+        approveOnOwn: this.services.approveOnOwn ?? null,
         proposePolicy: this.services.proposePolicy ?? null,
         proposeStaffChange: this.services.proposeStaffChange ?? null,
         models: this.services.models ?? null,
+        workerModel: this.services.workerModel ?? null,
         delegation: this.services.delegation ?? null,
         toolsmith: this.services.toolsmith ?? null,
         views: this.services.views ?? null,

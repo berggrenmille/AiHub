@@ -27,7 +27,7 @@ function office() {
 }
 
 describe("MixedRuntime", () => {
-  it("starts a context with the provider that runs its model, and marks the secondary's", async () => {
+  it("starts a context with the provider that runs its model, and marks every provider's but the first", async () => {
     const { codex, claude, runtime } = office();
     assert.equal(await runtime.startContext(conversation), "thread-1");
     assert.equal(await runtime.startContext({ ...conversation, model: gpt }), "thread-2");
@@ -67,7 +67,7 @@ describe("MixedRuntime", () => {
     assert.deepEqual(claude.calls, ["start session-1"]);
   });
 
-  it("places a model by the secondary's catalog once read, and by its prefix before", async () => {
+  it("places a model by its provider's catalog once read, and by its prefix before", async () => {
     const { runtime } = office();
     assert.equal(await runtime.startContext({ ...conversation, model: { model: "claude-sonnet-5-5", effort: "high" } }), "claude:session-1");
     assert.equal(await runtime.startContext({ ...conversation, model: { model: "opus-legacy", effort: "high" } }), "thread-1");
@@ -75,20 +75,20 @@ describe("MixedRuntime", () => {
     assert.equal(await runtime.startContext({ ...conversation, model: { model: "opus-legacy", effort: "high" } }), "claude:session-2");
   });
 
-  it("lists both catalogs with their providers, the primary's first and its default the office's", async () => {
+  it("lists every catalog with its provider, each provider's own default kept", async () => {
     const { runtime } = office();
     const models = await runtime.models();
     assert.deepEqual(
       models.map(({ id, provider, isDefault }) => ({ id, provider, isDefault })),
       [
         { id: "gpt-fake", provider: "Codex", isDefault: true },
-        { id: "claude-opus-5-5", provider: "Claude", isDefault: false },
+        { id: "claude-opus-5-5", provider: "Claude", isDefault: true },
         { id: "opus-legacy", provider: "Claude", isDefault: false },
       ],
     );
   });
 
-  it("keeps the secondary's last list when a read fails, and fails with the primary", async () => {
+  it("keeps a provider's last list when its read fails, and fails only when none answers", async () => {
     const { codex, claude, runtime } = office();
     await runtime.models();
     claude.models = async () => {
@@ -101,10 +101,42 @@ describe("MixedRuntime", () => {
     codex.models = async () => {
       throw new Error("Codex is unavailable");
     };
-    await assert.rejects(runtime.models(), /Codex is unavailable/);
+    assert.deepEqual(
+      (await runtime.models()).map((model) => model.id),
+      ["gpt-fake", "claude-opus-5-5", "opus-legacy"],
+    );
   });
 
-  it("answers for the provider named, or the primary, and closes both", async () => {
+  it("runs on Claude alone when Codex has never answered", async () => {
+    const { codex, runtime } = office();
+    codex.models = async () => {
+      throw new Error("Codex is unavailable");
+    };
+    assert.deepEqual(
+      (await runtime.models()).map(({ id, provider }) => `${provider}:${id}`),
+      ["Claude:claude-opus-5-5", "Claude:opus-legacy"],
+    );
+    const fresh = office();
+    fresh.codex.models = codex.models;
+    fresh.claude.models = codex.models;
+    await assert.rejects(fresh.runtime.models(), /Codex is unavailable/);
+  });
+
+  it("signs in to and out of the provider named", async () => {
+    const { codex, claude, runtime } = office();
+    claude.signedIn = false;
+    claude.signInTakesCode = true;
+    const signIn = await runtime.signIn("Claude");
+    assert.equal(signIn.takesCode, true);
+    signIn.submitCode?.("code-123");
+    assert.deepEqual(await signIn.done, { ok: true, error: null });
+    assert.equal(claude.signedIn, true);
+    await runtime.signOut("Codex");
+    assert.equal(codex.signedIn, false);
+    assert.equal(claude.signedIn, true);
+  });
+
+  it("answers for the provider named, or the first, and closes them all", async () => {
     const { codex, claude, runtime } = office();
     claude.signedIn = false;
     claude.usage = { usedPercent: 80, resetsAt: null };

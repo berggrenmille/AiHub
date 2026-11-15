@@ -154,3 +154,102 @@ function cut(text: string, max: number): string {
 function hash(text: string): string {
   return createHash("sha256").update(text).digest("hex").slice(0, 16);
 }
+
+// Finding a mapping in code -------------------------------------------------------------------------
+// Most services declare no output, so AiHub reads the operation once and finds the mapping itself:
+// the longest list of objects, and fields named the way services usually name a record's id, title,
+// time, and address. Only field names come back to the Chief of Staff, never a value.
+
+const KEY_NAMES = ["id", "key", "uuid", "guid", "number", "slug", "identifier"];
+const TITLE_NAMES = ["title", "summary", "subject", "name", "displayname", "headline", "label", "description", "text"];
+const TIME_NAMES = [
+  "updated",
+  "updated_at",
+  "updatedat",
+  "modified",
+  "modified_at",
+  "modifiedat",
+  "lastmodified",
+  "last_modified",
+  "lastupdated",
+  "last_updated",
+  "lastmodifieddatetime",
+  "date",
+  "timestamp",
+  "time",
+  "created",
+  "created_at",
+  "createdat",
+  "createddatetime",
+  "received",
+  "receiveddatetime",
+  "sent",
+  "sent_at",
+];
+const CHANGE_NAMES = new Set(TIME_NAMES.slice(0, 11));
+const LINK_NAMES = ["html_url", "htmlurl", "web_url", "weburl", "weblink", "permalink", "browseurl", "url", "link", "href", "self"];
+const SEARCH = { depth: 3, entryDepth: 2 } as const;
+
+/** A mapping for an output, found from its field names, or null when it holds no list of records with an id. */
+export function suggestMapping(output: unknown): RecordMapping | null {
+  const lists = listsIn(output, "", 0).filter((list) => list.size > 0);
+  // The longest list, the shallowest on a tie: a page of results beside a short list of, say, warnings.
+  lists.sort((a, b) => b.size - a.size || a.path.split(".").length - b.path.split(".").length);
+  for (const list of lists) {
+    const fields = scalarFields(list.sample, "", 0);
+    const key = pick(fields, KEY_NAMES, (value) => typeof value === "string" || typeof value === "number");
+    if (!key) continue;
+    const title = pick(fields, TITLE_NAMES, (value) => typeof value === "string") ?? key;
+    const isTime = (value: unknown) => (typeof value === "string" && !Number.isNaN(Date.parse(value))) || typeof value === "number";
+    // A field named like a time, such as received_at, when none has a usual name.
+    const time = pick(fields, TIME_NAMES, isTime) ?? fields.find((field) => /(_at|at|date|time)$/i.test(leaf(field.path)) && typeof field.value === "string" && isTime(field.value))?.path;
+    const link = pick(fields, LINK_NAMES, (value) => typeof value === "string" && /^https?:\/\//i.test(value));
+    const changes = time && CHANGE_NAMES.has(leaf(time)) ? time : undefined;
+    return { list: list.path, key, title, ...(changes && { version: changes }), ...(time && { time }), ...(link && { link }) };
+  }
+  return null;
+}
+
+/** A mapping in words, field names only, for whoever checks it. */
+export function describeMapping(mapping: RecordMapping): string {
+  const parts = [`records ${mapping.list ? `in "${mapping.list}"` : "at the top of the output"}`, `known by "${mapping.key}"`, `titled by "${mapping.title}"`];
+  if (mapping.time) parts.push(`timed by "${mapping.time}"`);
+  if (mapping.link) parts.push(`opened at "${mapping.link}"`);
+  return parts.join(", ");
+}
+
+function listsIn(value: unknown, path: string, depth: number): Array<{ path: string; size: number; sample: Record<string, unknown> }> {
+  if (Array.isArray(value)) {
+    const sample = sampleOf(value);
+    return typeof sample === "object" && sample !== null && !Array.isArray(sample) ? [{ path, size: value.length, sample: sample as Record<string, unknown> }] : [];
+  }
+  if (typeof value !== "object" || value === null || depth >= SEARCH.depth) return [];
+  return Object.entries(value).flatMap(([name, inner]) => (FIELD_NAME.test(name) ? listsIn(inner, path ? `${path}.${name}` : name, depth + 1) : []));
+}
+
+/** Each field with a plain value, by its dotted path, nested a little: Jira keeps an issue's summary in "fields.summary". */
+function scalarFields(entry: Record<string, unknown>, path: string, depth: number): Array<{ path: string; value: unknown }> {
+  const found: Array<{ path: string; value: unknown }> = [];
+  const nested: Array<[string, Record<string, unknown>]> = [];
+  for (const [name, value] of Object.entries(entry)) {
+    if (!FIELD_NAME.test(name)) continue;
+    const at = path ? `${path}.${name}` : name;
+    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") found.push({ path: at, value });
+    else if (typeof value === "object" && value !== null && !Array.isArray(value) && depth < SEARCH.entryDepth) nested.push([at, value as Record<string, unknown>]);
+  }
+  // Shallower fields first, so an entry's own id wins over its author's.
+  for (const [at, value] of nested) found.push(...scalarFields(value, at, depth + 1));
+  return found;
+}
+
+function pick(fields: Array<{ path: string; value: unknown }>, names: string[], fits: (value: unknown) => boolean): string | undefined {
+  for (const name of names) {
+    const match = fields.find((field) => leaf(field.path) === name && fits(field.value));
+    if (match) return match.path;
+  }
+  return undefined;
+}
+
+function leaf(path: string): string {
+  return path.slice(path.lastIndexOf(".") + 1).toLowerCase();
+}

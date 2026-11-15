@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import type { Agent, Briefing, BriefingItem, BriefingSectionRecord, Item, Responsibility, Routine, View } from "@aihub/shared";
 import { errorText } from "../api.ts";
-import { formatAgo, formatClock, formatDateTime, formatLongDate, isSameDay, URGENCY_LABELS } from "../format.ts";
+import { formatAgo, formatClock, formatDateTime, formatLongDate, isSameDay, plainDetail, URGENCY_LABELS } from "../format.ts";
 import { lookFor } from "../lib/avatar.ts";
 import { closedItems } from "../lib/inbox.ts";
 import { needsLine, SECTION_STATUS_LABELS, sectionAsks, sectionsInOrder, toldState, type Decision } from "../lib/today.ts";
@@ -344,7 +344,7 @@ function ToldItem({ told, byId, onDiscuss }: { told: BriefingItem; byId: Readonl
           {state === "waiting" && <span className="pill new-pill">Needs you</span>}
           {(state === "resolved" || state === "dismissed") && <span className={`pill state-${state}`}>{state === "resolved" ? "Resolved" : "Dismissed"}</span>}
         </p>
-        {told.detail && <p className="item-detail">{told.detail}</p>}
+        {told.detail && <p className="item-detail">{plainDetail(told.detail)}</p>}
       </div>
       <span className="today-told-actions">
         {link && (
@@ -413,7 +413,7 @@ function ItemCard({ item, now, focused, from, onDiscuss, onDismiss, onResolve }:
         </time>
       </div>
       <p className="item-title">{item.title}</p>
-      {item.detail && <p className="item-detail">{item.detail}</p>}
+      {item.detail && <p className="item-detail">{plainDetail(item.detail)}</p>}
       {closing ? (
         <form className="resolve-form" onSubmit={submit}>
           <label htmlFor={noteId} className="small">

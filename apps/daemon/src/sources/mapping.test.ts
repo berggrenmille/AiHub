@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { MappingProblem, mapRecords, outputOf, valueAt } from "./mapping.ts";
+import { describeMapping, MappingProblem, mapRecords, outputOf, suggestMapping, valueAt } from "./mapping.ts";
 
 const output = {
   data: {
@@ -70,5 +70,44 @@ describe("Mapping a service's output", () => {
     assert.deepEqual(outputOf({ text: "ignored", structured: { a: 1 } }), { a: 1 });
     assert.deepEqual(outputOf({ text: '{"a":2}', structured: null }), { a: 2 });
     assert.throws(() => outputOf({ text: "Here are your messages.", structured: null }), MappingProblem);
+  });
+});
+
+describe("Finding a mapping from field names", () => {
+  it("finds a mailbox's messages", () => {
+    assert.deepEqual(suggestMapping(output), { list: "data.items", key: "id", title: "subject", time: "received", link: "url" });
+  });
+
+  it("finds Jira's issues, with their summary and update time nested under fields", () => {
+    const jira = {
+      startAt: 0,
+      total: 2,
+      warningMessages: [],
+      issues: [
+        { id: "10001", key: "OPS-1", self: "https://example.atlassian.net/rest/api/3/issue/10001", fields: { summary: "Fix the login page", updated: "2026-11-14T09:00:00.000+0100", status: { name: "To Do", id: "1" }, assignee: { displayName: "Anna", accountId: "a-1" } } },
+        { id: "10002", key: "OPS-2", self: "https://example.atlassian.net/rest/api/3/issue/10002", fields: { summary: "Rotate the keys", updated: "2026-11-15T09:00:00.000+0100" } },
+      ],
+    };
+    const mapping = suggestMapping(jira);
+    assert.deepEqual(mapping, { list: "issues", key: "id", title: "fields.summary", version: "fields.updated", time: "fields.updated", link: "self" });
+    assert.deepEqual(
+      mapRecords(jira, mapping!).map((record) => [record.key, record.title]),
+      [
+        ["10001", "Fix the login page"],
+        ["10002", "Rotate the keys"],
+      ],
+    );
+    assert.equal(describeMapping(mapping!), 'records in "issues", known by "id", titled by "fields.summary", timed by "fields.updated", opened at "self"');
+  });
+
+  it("takes a list at the top, and falls back to the key for a title", () => {
+    assert.deepEqual(suggestMapping([{ uuid: "u-1", amount: 3 }]), { list: "", key: "uuid", title: "uuid" });
+  });
+
+  it("finds nothing without a list of records that have an id", () => {
+    assert.equal(suggestMapping({ count: 3 }), null);
+    assert.equal(suggestMapping({ items: [] }), null);
+    assert.equal(suggestMapping({ items: [{ subject: "No id" }] }), null);
+    assert.equal(suggestMapping(["a", "b"]), null);
   });
 });

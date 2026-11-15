@@ -1,5 +1,9 @@
 import type {
+  ApproveTeamRequest,
+  ChiefPermissions,
+  TeamProposal,
   AccessResponse,
+  AccountSignInResponse,
   Agent,
   ApproveProposalRequest,
   ApproveServiceRequest,
@@ -13,10 +17,12 @@ import type {
   ModelChoice,
   ModelsResponse,
   Note,
+  OfficeDefault,
   NoteSummary,
   OfficeStats,
   OpenChatResponse,
   PolicyVersion,
+  RuntimeStatus,
   Proposal,
   Routine,
   RunRoutineResponse,
@@ -30,6 +36,11 @@ import type {
   ViewDataRequest,
   WebGrant,
   WriteNoteRequest,
+  AddProjectRequest,
+  Project,
+  ProjectAccess,
+  ProjectDiffResponse,
+  ProjectWork,
 } from "@aihub/shared";
 import type { ConnectionStatus } from "./state.ts";
 
@@ -124,9 +135,61 @@ export function listModels(): Promise<ModelsResponse> {
   return request<ModelsResponse>("/api/models");
 }
 
+export function setOfficeDefault(officeDefault: OfficeDefault): Promise<ModelsResponse> {
+  return request<ModelsResponse>("/api/settings/office-default", json("PUT", { officeDefault }));
+}
+
+/** What workers run on. Null for each to start on what its supervisor runs on. */
+export function setWorkerModel(workerModel: ModelChoice | null): Promise<ModelsResponse> {
+  return request<ModelsResponse>("/api/settings/worker-model", json("PUT", { workerModel }));
+}
+
+const accountPath = (provider: string, action: string) => `/api/accounts/${encodeURIComponent(provider)}/${action}`;
+
+export function signInAccount(provider: string): Promise<AccountSignInResponse> {
+  return request<AccountSignInResponse>(accountPath(provider, "sign-in"), { method: "POST" });
+}
+
+export function submitAccountCode(provider: string, code: string): Promise<void> {
+  return request<void>(accountPath(provider, "code"), json("POST", { code }));
+}
+
+export function cancelAccountSignIn(provider: string): Promise<void> {
+  return request<void>(accountPath(provider, "cancel"), { method: "POST" });
+}
+
+export function signOutAccount(provider: string): Promise<RuntimeStatus> {
+  return request<RuntimeStatus>(accountPath(provider, "sign-out"), { method: "POST" });
+}
+
 /** Sets what a staff member runs on. Null follows the default; a model or level Codex doesn't offer answers 400. */
 export function setAgentModel(agentId: string, choice: ModelChoice): Promise<Agent> {
   return request<Agent>(`/api/agents/${encodeURIComponent(agentId)}/model`, json("PUT", choice));
+}
+
+export function addProject(body: AddProjectRequest): Promise<Project> {
+  return request<Project>("/api/projects", json("POST", body));
+}
+
+export function removeProject(projectId: string): Promise<void> {
+  return request<void>(`/api/projects/${encodeURIComponent(projectId)}`, { method: "DELETE" });
+}
+
+/** Gives a supervisor access to a project, or takes it away with null. Running commands needs `unsafe`. */
+export function grantProject(projectId: string, agentId: string, access: ProjectAccess | null, unsafe = false): Promise<Project> {
+  return request<Project>(`/api/projects/${encodeURIComponent(projectId)}/grants/${encodeURIComponent(agentId)}`, json("PUT", { access, ...(unsafe && { unsafe }) }));
+}
+
+export function projectDiff(assignmentId: string): Promise<ProjectDiffResponse> {
+  return request<ProjectDiffResponse>(`/api/assignments/${encodeURIComponent(assignmentId)}/diff`);
+}
+
+export function mergeProjectWork(assignmentId: string): Promise<ProjectWork> {
+  return request<ProjectWork>(`/api/assignments/${encodeURIComponent(assignmentId)}/merge`, { method: "POST" });
+}
+
+export function discardProjectWork(assignmentId: string): Promise<ProjectWork> {
+  return request<ProjectWork>(`/api/assignments/${encodeURIComponent(assignmentId)}/discard`, { method: "POST" });
 }
 
 /** The URL of a note: its vault path, each segment encoded. */
@@ -375,4 +438,23 @@ export function connectOffice(handlers: OfficeConnectionHandlers): () => void {
     clearTimeout(retryTimer);
     closeStream();
   };
+}
+
+/** Approves a whole team on one card. */
+export function approveTeam(teamId: string, body: ApproveTeamRequest): Promise<TeamProposal> {
+  return request<TeamProposal>(`/api/teams/${encodeURIComponent(teamId)}/approve`, json("POST", body));
+}
+
+export function declineTeam(teamId: string): Promise<TeamProposal> {
+  return request<TeamProposal>(`/api/teams/${encodeURIComponent(teamId)}/decline`, json("POST", {}));
+}
+
+/** Whether the Chief of Staff may look into a service to set staff up. */
+export function answerChiefLook(serviceId: string, allowed: boolean): Promise<Service> {
+  return request<Service>(`/api/services/${encodeURIComponent(serviceId)}/chief-look`, json("PUT", { allowed }));
+}
+
+/** What the Chief of Staff may do without asking. */
+export function setChiefPermissions(permissions: ChiefPermissions): Promise<ChiefPermissions> {
+  return request<ChiefPermissions>("/api/settings/chief-permissions", json("PUT", permissions));
 }

@@ -2,9 +2,9 @@ import type { WebGrant } from "@aihub/shared";
 import { InvalidRequestError } from "../errors.ts";
 import type { WebAccess } from "../runtime/types.ts";
 
-// Web search as a grant (DESIGN.md › Authority and data boundaries). Staff search in Codex's cached
-// mode, which answers from OpenAI's index and fetches nothing from the sites themselves, so no site
-// sees what a run looks up. The operator can limit it to some sites.
+// Web search as a grant (DESIGN.md › Authority and data boundaries). Staff search with their
+// provider's own search, which opens no page on a site: Codex's cached mode, or Claude Code's
+// WebSearch. So no site sees what a run looks up. The operator can limit it to some sites.
 
 export const MAX_SITES = 20;
 

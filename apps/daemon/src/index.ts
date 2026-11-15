@@ -8,7 +8,7 @@ import { askHealth } from "./instance.ts";
 import { LogFile, sendOutputTo } from "./log-file.ts";
 import { officeStatus } from "./office-status.ts";
 import { NO_PLATFORM } from "./platform.ts";
-import { CLAUDE, ClaudeRuntime } from "./runtime/claude-runtime.ts";
+import { CLAUDE, ClaudeRuntime, pinnedClaudeCommand } from "./runtime/claude-runtime.ts";
 import { CODEX, CodexRuntime, pinnedCodexCommand } from "./runtime/codex-runtime.ts";
 import { MixedRuntime } from "./runtime/mixed-runtime.ts";
 import { Scheduler } from "./scheduler.ts";
@@ -34,7 +34,7 @@ const token = installToken(store);
 // the office default. The fake office has both, as fakes.
 const codex = config.fakeRuntime ? null : new CodexRuntime({ command: pinnedCodexCommand(config.root), codexHome: config.codexHome });
 const runtime = codex
-  ? new MixedRuntime({ name: CODEX, runtime: codex }, { name: CLAUDE, runtime: new ClaudeRuntime({ claudeHome: config.claudeHome }), modelPrefix: "claude-" })
+  ? new MixedRuntime({ name: CODEX, runtime: codex }, { name: CLAUDE, runtime: new ClaudeRuntime({ claudeHome: config.claudeHome, cli: pinnedClaudeCommand(config.root) }), modelPrefix: "claude-" })
   : new MixedRuntime({ name: CODEX, runtime: demoRuntime() }, { name: CLAUDE, runtime: demoClaudeRuntime(), modelPrefix: "claude-" });
 // AiHub reaches MCP servers itself, with sign-ins sealed for the operator's Windows account; ChatGPT
 // apps stay with Codex. The fake office keeps its fake services.
@@ -58,7 +58,7 @@ const platform = config.osIntegration
       wake: config.background,
     })
   : NO_PLATFORM;
-const office = new Office({ store, runtime, vaultDir: config.vaultDir, platform, connectors });
+const office = new Office({ store, runtime, vaultDir: config.vaultDir, platform, connectors, workDir: join(config.dataDir, "worktrees") });
 
 // The daemon only listens on loopback (DESIGN.md › Architecture).
 const webRoot = join(config.root, "apps", "web", "dist");

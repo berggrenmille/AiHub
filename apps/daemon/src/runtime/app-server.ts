@@ -12,6 +12,7 @@ import type {
   McpServerToolCallResponse,
   GetAccountRateLimitsResponse,
   GetAccountResponse,
+  LoginAccountResponse,
   Model,
   ModelListResponse,
   ThreadItem,
@@ -92,6 +93,8 @@ export class AppServerProcess {
   private exitReason: string | null = null;
   /** Sign-ins in progress, by service name. */
   private readonly signIns = new Map<string, (outcome: { ok: boolean; error: string | null }) => void>();
+  /** Sign-ins to the ChatGPT account in progress, by login ID. */
+  private readonly accountSignIns = new Map<string, (outcome: { ok: boolean; error: string | null }) => void>();
 
   private constructor(
     command: AppServerCommand,
@@ -215,6 +218,39 @@ export class AppServerProcess {
 
   account(): Promise<GetAccountResponse> {
     return this.connection.request("account/read", { refreshToken: false }) as Promise<GetAccountResponse>;
+  }
+
+  /**
+   * Starts signing in to ChatGPT in the browser. Codex listens on this PC for the browser's return;
+   * `done` settles when Codex says the sign-in finished, or after the timeout.
+   */
+  async accountLogin(timeoutSecs: number): Promise<{ loginId: string; url: string; done: Promise<{ ok: boolean; error: string | null }> }> {
+    const response = (await this.connection.request("account/login/start", { type: "chatgpt" })) as LoginAccountResponse;
+    if (response.type !== "chatgpt") throw new Error(`Codex started a ${response.type} sign-in instead of a ChatGPT one`);
+    const { loginId, authUrl } = response;
+    let settle!: (outcome: { ok: boolean; error: string | null }) => void;
+    const done = new Promise<{ ok: boolean; error: string | null }>((resolve) => (settle = resolve));
+    const timer = setTimeout(() => {
+      settle({ ok: false, error: "The sign-in wasn't finished in time." });
+      void this.accountLoginCancel(loginId).catch(() => undefined);
+    }, timeoutSecs * 1000);
+    timer.unref?.();
+    this.accountSignIns.set(loginId, (outcome) => {
+      clearTimeout(timer);
+      settle(outcome);
+    });
+    return { loginId, url: authUrl, done: done.finally(() => this.accountSignIns.delete(loginId)) };
+  }
+
+  /** Stops a sign-in to ChatGPT that hasn't finished. */
+  async accountLoginCancel(loginId: string): Promise<void> {
+    this.accountSignIns.get(loginId)?.({ ok: false, error: "The sign-in was cancelled." });
+    if (this.running) await this.connection.request("account/login/cancel", { loginId });
+  }
+
+  /** Signs out of ChatGPT, removing the sign-in from CODEX_HOME. */
+  async logout(): Promise<void> {
+    await this.connection.request("account/logout", undefined);
   }
 
   // Services (DESIGN.md › Connectors and capabilities). These run only in the connector process,
@@ -359,6 +395,12 @@ export class AppServerProcess {
       case "turn/completed":
         this.activeTurns.get(notification.params.threadId)?.finish(notification.params.turn);
         return;
+      case "account/login/completed": {
+        const { loginId, success, error } = notification.params;
+        const listeners = loginId ? [this.accountSignIns.get(loginId)] : [...this.accountSignIns.values()];
+        for (const listener of listeners) listener?.({ ok: success, error: success ? null : (error ?? "The sign-in failed.") });
+        return;
+      }
       case "mcpServer/oauthLogin/completed": {
         const { name, success, error } = notification.params;
         this.signIns.get(name)?.({ ok: success, error: success ? null : (error ?? "The sign-in failed.") });
@@ -369,6 +411,7 @@ export class AppServerProcess {
 
   private handleClose(reason: string) {
     this.exitReason = reason;
+    for (const listener of this.accountSignIns.values()) listener({ ok: false, error: `Codex stopped before the sign-in finished: ${reason}` });
     const message = `Codex App Server ${reason}${this.logTail()}`;
     for (const active of this.activeTurns.values()) active.finish({ status: "failed", error: turnError(message) });
     this.onExit(reason);

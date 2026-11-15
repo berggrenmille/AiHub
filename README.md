@@ -24,26 +24,26 @@ Requires Node.js 22.13 or later.
 npm install
 ```
 
-Codex is pinned in `package.json` and runs from `node_modules`, not from a global install. AiHub keeps its Codex sign-in, config, and sessions in `.codex-home/` (ignored by git), separate from your personal `~/.codex`. Sign in once:
+Staff run on your ChatGPT plan through Codex, your Claude plan through Claude Code, or both. Neither is required: sign in to one or both under **Models** in the side rail, where you can also switch account, sign out, pick the office default, and pick what workers run on, such as a stronger model for the work itself than their supervisors plan on. Each provider's own page takes your password in your browser; Claude's page may end with a code to paste back into AiHub.
+
+Codex is pinned in `package.json` and runs from `node_modules`, not from a global install, and Claude Code comes with the pinned Claude Agent SDK. AiHub keeps their sign-ins and sessions in `.codex-home/` and `.claude-home/` (both ignored by git), separate from your personal `~/.codex` and `~/.claude`. You can also sign in from a terminal:
 
 ```bash
 npm run codex -- login
 ```
 
-Staff can also run on Claude models with your Claude plan. Claude Code comes with the pinned Claude Agent SDK, and AiHub keeps its Claude sign-in and sessions in `.claude-home/` (ignored by git), separate from your personal `~/.claude`. To use it, sign in once:
-
 ```bash
 npm run claude -- auth login
 ```
 
-Codex is still needed: it runs the office default, web search, and ChatGPT apps. The plan covers your own use of AiHub on your PC; a build you share with others would need API keys instead.
+Web search works on both; live search and ChatGPT apps need Codex for now. A plan covers your own use of AiHub on your PC; a build you share with others would need API keys instead.
 
 ## Commands
 
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Starts the daemon and the UI at http://127.0.0.1:5173. |
-| `npm run dev:fake` | Same, with fake Codex and Claude runtimes: no sign-in, no usage, and its own state in `data/fake/`. |
+| `npm run dev:fake` | Same, with fake Codex and Claude runtimes: made-up sign-ins and usage, and its own state in `data/fake/`. |
 | `npm run typecheck` | Typechecks every workspace and the spike. |
 | `npm test` | Runs the tests. They use a fake Codex App Server, so they need no sign-in. |
 | `npm run build` | Builds the UI. |
@@ -58,13 +58,13 @@ Codex is still needed: it runs the office default, web search, and ChatGPT apps.
 
 ## The morning briefing
 
-Ask the Chief of Staff in chat to look after something, such as your work calendar. She proposes a supervisor on a card in the chat; approve it and pick the `.ics` export it should read. On weekdays at 07:00 Stockholm time the supervisors check their sources and the Chief of Staff posts one briefing in her chat. To have it on weekends too, tick Weekends too under the briefing on the Chief of Staff's profile card. Findings that need you to do or decide something, such as a meeting clash, land in the Inbox, where you resolve or dismiss them, saying how or why if you like. What is only worth knowing, such as a moved meeting, is in the briefing and doesn't wait in the Inbox. An hour earlier a health check posts a notice if Codex, or Claude when staff run on it, is signed out, a source can't be read, or usage is nearly spent. Run now on the Chief of Staff's profile card briefs you on request. The daemon has to be running at 07:00; a briefing it missed runs when it starts later that day.
+A supervisor can also take tasks only, with nothing to watch, such as one who plans implementation work in your projects or one who reviews it; they don't report in the briefing. Ask the Chief of Staff in chat to look after something, such as your work calendar. She proposes a supervisor on a card in the chat; approve it and pick the `.ics` export it should read. On weekdays at 07:00 Stockholm time the supervisors check their sources and the Chief of Staff posts one briefing in her chat. To have it on weekends too, tick Weekends too under the briefing on the Chief of Staff's profile card. Findings that need you to do or decide something, such as a meeting clash, land in the Inbox, where you resolve or dismiss them, saying how or why if you like. What is only worth knowing, such as a moved meeting, is in the briefing and doesn't wait in the Inbox. An hour earlier a health check posts a notice if Codex, or Claude when staff run on it, is signed out, a source can't be read, or usage is nearly spent. Run now on the Chief of Staff's profile card briefs you on request. The daemon has to be running at 07:00; a briefing it missed runs when it starts later that day.
 
 ### Web search
 
-Some staff look things up instead of reading a file, such as a supervisor who summarizes the news. Give a staff member web search on their profile card, optionally limited to some sites, or approve it on the Chief of Staff's proposal card. It is Codex's cached web search: it answers from OpenAI's search index and opens no live pages, so no site sees what your staff look up. What it finds is treated like source data, and every search shows in the activity log. Web search runs on Codex only for now, so a staff member who holds it stays on a Codex model.
+Some staff look things up instead of reading a file, such as a supervisor who summarizes the news. Give a staff member web search on their profile card, optionally limited to some sites, or approve it on the Chief of Staff's proposal card. It is the search of the model they run on, and it opens no pages: on Codex, OpenAI's cached search index; on Claude, Claude Code's own web search, held to the sites you listed. So no site sees what your staff look up. What it finds is treated like source data, and every search shows in the activity log.
 
-A supervisor with web search and no source researches what is new since the last briefing and gives each story's address. The same story isn't new twice. Stories are only for reading, so they never go in the Inbox, and dashboards can list them for two days. Live search, which opens pages on the sites themselves, is an unsafe grant: tick Live search on the profile card or the proposal card to allow it (below, Accounts and services).
+A supervisor with web search and no source researches what is new since the last briefing and gives each story's address. The same story isn't new twice. Stories are only for reading, so they never go in the Inbox, and dashboards can list them for two days. Live search, which opens pages on the sites themselves, is an unsafe grant: tick Live search on the profile card or the proposal card to allow it (below, Accounts and services). It runs on Codex models only for now.
 
 ## In the background
 
@@ -79,6 +79,14 @@ If Codex or Claude is signed out, offline, busy, or out of usage, the briefing w
 `npm run windows -- uninstall` stops AiHub and removes the tasks, the Start menu entry, and the notification registration. Your office's data stays in `data/`.
 
 `npm run dev:fake` opens a furnished sample office with the same flow, reading `apps/daemon/test/fixtures/work.ics`.
+
+## Setting up with the Chief of Staff
+
+Tell the Chief of Staff in your own words what you want looked after, such as "watch Jira for my two projects, and I want an engineer and a reviewer for my app at C:\code\app". She looks into the accounts you connected for what she needs, asking you once per account on a card first, and puts the whole team on one card: who joins, what each watches and runs on, the projects they work in and how far, and what workers run on. Untick anyone you don't want, pick any folder it asks for, tick the unsafe grants you allow, and approve once. Supervisors bring in workers themselves when a task needs them, so the card doesn't list any.
+
+To have her do more on her own, turn it on under Without asking you on her profile card: looking into connected accounts, hiring staff and setting teams up, and, if you also want it, granting what breaks the data boundary. Each is off until you turn it on, and she tells you in chat what she did. Whether she may look into a service is also on its card in Access.
+
+In the fake office, try "set up a team for my app at <a git folder>" in the Chief of Staff's chat.
 
 ## Teams and delegation
 
@@ -97,6 +105,14 @@ For a format none of them fits, such as a bank statement with its own layout, pa
 Chat with any staff member from their profile card. A supervisor answers from its own sources and notes, and can't read another supervisor's.
 
 In the fake office, try "watch my reading list" or "write a reader for my bank export" in the Chief of Staff's chat.
+
+## Projects
+
+Supervisors can work in your own projects, such as an app's code. Give the Chief of Staff the project's folder in chat and approve it on her team card, or open **Projects** in the side rail, add the project's folder (the top folder of a git repository with at least one commit), and let a supervisor in: to read the files, to read and change them, or also to run commands such as the tests. Running commands is unsafe, since commands reach this PC and the internet, so it takes its own tick.
+
+Then ask the Chief of Staff, such as "have Elin fix the login page in my-app". Each task works in a copy of the project on a branch of its own, so your folder doesn't change while staff work. When the task is done, its card shows which files changed; Show changes opens the diff, Merge merges it into the branch your folder is on (when the folder has nothing uncommitted), and Discard throws it away. A supervisor may hand a bounded part to a worker, who works in the same copy, can change files but not run commands, and gets nothing else of the office; the supervisor then reviews the worker's changes before the task is done. A project task reaches the project's files and nothing else: no mail, notes, or other sources. Project work runs on Claude models for now.
+
+In the fake office, add any git folder under Projects, let a supervisor in to change files, and ask the Chief of Staff to "give <name> a task in <project>". The fake supervisor adds a line to NOTES.md for you to review.
 
 ## Accounts and services
 

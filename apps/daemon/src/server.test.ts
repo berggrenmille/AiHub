@@ -403,6 +403,46 @@ describe("HTTP server: profiles and notes", () => {
     assert.deepEqual([reset.json().model, reset.json().effort], [null, null]);
   });
 
+  it("signs in to and out of a model provider, and sets the office default", async () => {
+    let office: Office;
+    ({ app, office } = await server());
+    const post = (path: string, payload?: object, headers = PAGE) => app!.inject({ method: "POST", url: `/api/accounts/${path}`, headers, ...(payload && { payload }) });
+
+    const started = await post("Codex/sign-in");
+    assert.equal(started.statusCode, 200);
+    assert.deepEqual(started.json(), { url: "https://sign-in.example.test/fake", takesCode: false });
+    assert.equal((await post("Codex/code", { code: "one\ntwo" })).statusCode, 400, "a code is one line");
+    assert.equal((await post("Codex/code", { code: "x".repeat(501) })).statusCode, 400);
+    assert.equal((await post("Codex/cancel")).statusCode, 204);
+    assert.equal((await post("Codex/code", { code: "abc" })).statusCode, 409, "no sign-in is waiting");
+    assert.equal((await post("Gemini/sign-in")).statusCode, 404);
+    assert.equal((await post("Codex/sign-out", undefined, { ...PAGE, origin: "http://evil.example" })).statusCode, 403);
+    const signedOut = await post("Codex/sign-out");
+    assert.equal(signedOut.statusCode, 200);
+    assert.equal(signedOut.json().signedIn, false);
+
+    const put = (payload: object) => app!.inject({ method: "PUT", url: "/api/settings/office-default", headers: PAGE, payload });
+    const set = await put({ officeDefault: { provider: "Codex", model: "fake-light" } });
+    assert.equal(set.statusCode, 200);
+    assert.deepEqual(set.json().officeDefault, { provider: "Codex", model: "fake-light" });
+    assert.deepEqual(set.json().models.filter((model: { isDefault: boolean }) => model.isDefault).map((model: { id: string }) => model.id), ["fake-light"]);
+    assert.deepEqual((await app.inject({ url: "/api/models", headers: PAGE })).json().officeDefault, { provider: "Codex", model: "fake-light" });
+    assert.equal((await put({ officeDefault: { provider: "Codex", model: "nope" } })).statusCode, 400);
+    assert.equal((await put({ officeDefault: { provider: "Codex" } })).statusCode, 400);
+    assert.equal(office.officeDefault()?.model, "fake-light");
+
+    const workers = (payload: object) => app!.inject({ method: "PUT", url: "/api/settings/worker-model", headers: PAGE, payload });
+    const chosen = await workers({ workerModel: { model: "fake-standard", effort: "high" } });
+    assert.equal(chosen.statusCode, 200, chosen.body);
+    assert.deepEqual(chosen.json().workerModel, { model: "fake-standard", effort: "high" });
+    assert.deepEqual((await app.inject({ url: "/api/models", headers: PAGE })).json().workerModel, { model: "fake-standard", effort: "high" });
+    assert.equal((await workers({ workerModel: { model: "nope", effort: null } })).statusCode, 400);
+    assert.equal((await workers({ workerModel: { model: "fake-standard", effort: "enormous" } })).statusCode, 400);
+    const cleared = await workers({ workerModel: null });
+    assert.equal(cleared.statusCode, 200);
+    assert.equal(cleared.json().workerModel, null);
+  });
+
   it("reads and writes notes by their vault path", async () => {
     ({ app } = await server());
     const url = `/api/notes/${encodeURIComponent("Office/Operator preferences.md")}`;

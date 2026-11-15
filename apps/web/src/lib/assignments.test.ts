@@ -22,6 +22,7 @@ function assignment(id: string, overrides: Partial<Assignment> = {}): Assignment
     runsUsed: 0,
     result: null,
     review: null,
+    projectWork: null,
     createdAt: "2026-11-07T16:00:00.000Z",
     updatedAt: "2026-11-07T16:00:00.000Z",
     ...overrides,

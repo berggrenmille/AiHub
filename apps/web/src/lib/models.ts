@@ -1,10 +1,10 @@
 import type { ModelChoice, ModelOption } from "@aihub/shared";
 
 // What staff run on (DESIGN.md › Staff and work model), resolved the way the daemon resolves it: a
-// staff member's choice where Codex still offers it, otherwise the office default, and the model's
+// staff member's choice where a provider still offers it, otherwise the office default, and the model's
 // default reasoning in place of a level it lacks.
 
-/** The office default: the model Codex marks as its default, or its first. */
+/** The office default: the model the daemon marks as the default, or the first. */
 export function defaultModel(models: ModelOption[]): ModelOption | null {
   return models.find((option) => option.isDefault) ?? models[0] ?? null;
 }

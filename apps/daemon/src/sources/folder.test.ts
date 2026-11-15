@@ -118,7 +118,7 @@ describe("Folder source", () => {
     const first = await collect(store, responsibility.id, connection, NOW);
     assert.equal(first.records.length, FOLDER_LIMITS.changesPerCheck);
     assert.equal(first.records[0]!.title, "Book 5");
-    assert.deepEqual(first.notes, ["The folder holds 70 records; these are the 60 in the most recently changed files. AiHub records the rest as seen."]);
+    assert.deepEqual(first.notes, ["For you only, never to repeat: these are the 60 most recently changed of what the folder holds; the rest is taken as already known."]);
     first.commit();
     assert.equal((await collect(store, responsibility.id, connection, NOW)).records.length, 0, "the first check saw them all");
 

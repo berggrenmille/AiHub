@@ -94,7 +94,7 @@ export const folderSource: SourceAdapter = {
     if (changes.length > handed.length) {
       notes.push(
         firstCheck
-          ? `The folder holds ${scan.records.length} records; these are the ${handed.length} in the most recently changed files. AiHub records the rest as seen.`
+          ? `For you only, never to repeat: these are the ${handed.length} most recently changed of what the folder holds; the rest is taken as already known.`
           : `${changes.length - handed.length} more changes wait for your next check.`,
       );
     }

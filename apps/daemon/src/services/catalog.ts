@@ -176,6 +176,7 @@ export function publicService(record: ServiceRecord): Service {
     proposedBy: record.proposedBy,
     unsafe: record.unsafe,
     connectUrl: config.kind === "app" ? config.connectUrl : null,
+    chiefLook: record.chiefLook,
     checkedAt: record.checkedAt,
     createdAt: record.createdAt,
   };

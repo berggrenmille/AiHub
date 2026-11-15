@@ -6276,3 +6276,347 @@ button.meeting-room:focus-visible {
   border: 0;
   background: transparent;
 }
+
+/* Model accounts */
+
+.accounts-body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.account-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.account-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.account-row p {
+  margin: 0;
+}
+
+.account-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.account-row .callout {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.account-signing,
+.account-code {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.account-code .button-row {
+  width: 100%;
+}
+
+.account-code input {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--mono, ui-monospace, monospace);
+}
+
+.office-default {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.office-default p {
+  margin: 0;
+}
+
+/* Projects */
+
+.projects-body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.project-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.project-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.project-row p,
+.project-row h3 {
+  margin: 0;
+}
+
+.project-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.project-head > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.project-head h3 {
+  font-size: 1rem;
+}
+
+.project-path {
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+}
+
+.confirm-inline {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.project-grants {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.project-grants li,
+.project-grant-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.project-grants li > span:first-child {
+  min-width: 6em;
+  font-weight: 600;
+}
+
+.project-grant-form .unsafe-tick {
+  flex-basis: 100%;
+}
+
+.add-project {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.add-project h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.add-project .field,
+.add-project input {
+  width: 100%;
+}
+
+.project-work {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  margin-top: 8px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.project-work.state-review {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.project-work p {
+  margin: 0;
+}
+
+.project-work-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.project-files {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 10em;
+  overflow-y: auto;
+}
+
+.project-files code,
+.project-work code {
+  font-size: 0.85em;
+  overflow-wrap: anywhere;
+}
+
+.project-work-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.diff-added {
+  color: var(--done-fg);
+}
+
+.diff-removed {
+  color: var(--failed-fg);
+}
+
+.project-diff {
+  margin: 0;
+  max-width: 100%;
+  max-height: 24em;
+  overflow: auto;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--idle-bg);
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  line-height: 1.45;
+  white-space: pre;
+}
+
+.project-diff .diff-file {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.project-diff .diff-hunk {
+  color: var(--week);
+}
+
+/* A whole team on one card (TeamCard.tsx), and Vera asking to look into an account (LookCard.tsx). */
+.team-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.team-members,
+.team-projects {
+  display: grid;
+  gap: 10px;
+}
+
+.team-member {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.team-member.left-out {
+  opacity: 0.55;
+}
+
+.team-member-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.team-member-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.team-include {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.team-member-more summary {
+  cursor: pointer;
+  font-size: 0.85em;
+  color: var(--muted);
+}
+
+.team-section {
+  display: grid;
+  gap: 6px;
+}
+
+.team-project {
+  display: grid;
+  gap: 4px;
+}
+
+.look-card {
+  display: grid;
+  gap: 8px;
+  border-color: var(--border-strong);
+  background: linear-gradient(180deg, var(--accent-soft), transparent 120px), var(--surface);
+}
+
+.look-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+
+/* What the Chief of Staff may do without asking, on her profile card (ChiefPermissions.tsx). */
+.chief-permissions ul {
+  display: grid;
+  gap: 8px;
+}
+
+.chief-permissions label,
+.chief-look {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.chief-permissions input,
+.chief-look input {
+  margin-top: 3px;
+}
+
+.chief-permissions .pill {
+  margin-left: 6px;
+}
+
+.permission-unsafe {
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--warn-bg);
+}

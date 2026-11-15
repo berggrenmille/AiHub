@@ -24,7 +24,7 @@ export function resolveModel(choice: ModelChoice, catalog: ModelOption[]): Model
 
 /** Why a choice doesn't fit the catalog, or null when it does. A null model means the default. */
 export function modelChoiceProblem(catalog: ModelOption[], choice: ModelChoice): string | null {
-  if (!catalog.length) return "Codex offers no models right now.";
+  if (!catalog.length) return "No provider offers models right now. Sign in to one from Models in the side rail.";
   const option = choice.model === null ? defaultModel(catalog) : catalog.find((model) => model.id === choice.model);
   if (!option) return `There is no model "${choice.model}". The models: ${catalog.map((model) => model.id).join(", ")}.`;
   if (choice.effort !== null && !option.efforts.some((level) => level.effort === choice.effort)) {

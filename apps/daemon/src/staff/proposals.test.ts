@@ -145,7 +145,25 @@ describe("Recruitment", () => {
     );
   });
 
-  it("hires a researcher with web search and no source, and needs one or the other", async () => {
+  it("hires a supervisor with nothing to watch for tasks only, with no briefing section", async () => {
+    const { store, office, propose } = setUp();
+    const erik = {
+      profile: { name: "Erik", title: "Engineer", description: "Plans and carries out implementation work.", workingStyle: "" },
+      responsibility: { title: "Implementation", scope: "Code changes in the operator's projects.", standingInstructions: "" },
+      source: null,
+      model: { id: "fake-standard", effort: "high", why: "Planning implementation takes judgment." },
+      reason: "You asked for someone to handle implementation work.",
+    };
+    const outcome = await propose(erik);
+    assert.equal(outcome.ok, true, outcome.text);
+    await approveProposal(office, store.listProposals()[0]!.id);
+    assert.equal(store.getAgent("erik")?.role, "supervisor");
+    assert.ok(store.activeResponsibilityOf("erik"));
+    assert.ok(!store.listRoutines().some((routine) => routine.ownerId === "erik"), "a task-only supervisor has no briefing section");
+    assert.match(store.recentMessages(1, CHIEF_OF_STAFF_CONVERSATION_ID)[0]!.body, /Erik joined as Engineer, and takes tasks from you through me\./);
+  });
+
+  it("hires a researcher with web search and no source", async () => {
     const { store, office, runtime, propose } = setUp();
     const nora = {
       profile: { name: "Nora", title: "News Supervisor", description: "Briefs the operator on world news.", workingStyle: "" },
@@ -154,7 +172,6 @@ describe("Recruitment", () => {
       model: { id: "fake-standard", effort: "medium", why: "Weighing the news takes some judgment." },
       reason: "You asked for a daily news summary.",
     };
-    assert.match((await propose(nora)).text, /needs something to check: a source on this PC, or web search/);
     assert.match((await propose({ ...nora, web: { sites: ["a site"] } })).text, /isn't a site/);
     const outcome = await propose({ ...nora, web: { sites: ["https://www.Reuters.com/world"] } });
     assert.equal(outcome.ok, true, outcome.text);

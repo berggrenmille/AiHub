@@ -16,7 +16,9 @@ import {
   type NoteSummary,
   type OfficeStats,
   type PolicyVersion,
+  type ChiefPermissions,
   type Proposal,
+  type TeamProposal,
   type StaffChange,
   type Responsibility,
   type Routine,
@@ -28,6 +30,7 @@ import {
   type StaffReader,
   type StateSnapshot,
   type View,
+  type Project,
 } from "@aihub/shared";
 import { compareAssignments, isOpenAssignment } from "./lib/assignments.ts";
 
@@ -61,6 +64,10 @@ export interface OfficeState {
   routines: Routine[];
   /** Newest first. */
   proposals: Proposal[];
+  /** Team proposals, newest first. */
+  teams: TeamProposal[];
+  /** What the Chief of Staff may do without asking. */
+  chiefPermissions: ChiefPermissions;
   items: Item[];
   /** Open and waiting assignments first, newest first, then settled ones, most recently settled first. */
   assignments: Assignment[];
@@ -87,6 +94,8 @@ export interface OfficeState {
   serviceGrants: ServiceGrant[];
   /** Newest first. */
   meetings: Meeting[];
+  /** The project folders staff may work in, by name. */
+  projects: Project[];
   /** The latest delivered briefing, which the Today page shows. */
   briefing: Briefing | null;
 }
@@ -120,6 +129,8 @@ export const initialOfficeState: OfficeState = {
   connections: [],
   routines: [],
   proposals: [],
+  teams: [],
+  chiefPermissions: { lookIntoAccounts: false, setUpTeams: false, unsafeGrants: false },
   items: [],
   assignments: [],
   readers: [],
@@ -132,6 +143,7 @@ export const initialOfficeState: OfficeState = {
   services: [],
   serviceGrants: [],
   meetings: [],
+  projects: [],
   briefing: null,
 };
 
@@ -199,6 +211,8 @@ function applySnapshot(state: OfficeState, snapshot: StateSnapshot): OfficeState
     connections: snapshot.connections ?? [],
     routines: snapshot.routines ?? [],
     proposals: [...(snapshot.proposals ?? [])].sort(newestFirst),
+    teams: [...(snapshot.teams ?? [])].sort(newestFirst),
+    chiefPermissions: snapshot.chiefPermissions ?? initialOfficeState.chiefPermissions,
     items: snapshot.items ?? [],
     assignments: keepAssignments(snapshot.assignments ?? []),
     readers: [...(snapshot.readers ?? [])].sort(newestFirst),
@@ -211,6 +225,7 @@ function applySnapshot(state: OfficeState, snapshot: StateSnapshot): OfficeState
     services: [...(snapshot.services ?? [])].sort(newestFirst),
     serviceGrants: snapshot.serviceGrants ?? [],
     meetings: [...(snapshot.meetings ?? [])].sort(newestMeetingFirst),
+    projects: snapshot.projects ?? [],
     briefing: snapshot.briefing ?? null,
   };
 }
@@ -264,6 +279,13 @@ function applyEvent(state: OfficeState, event: DaemonEvent): OfficeState {
       if (existing && existing.status !== "pending" && event.proposal.status === "pending") return state;
       return { ...state, proposals: upsert(state.proposals, event.proposal, (p) => p.id).sort(newestFirst) };
     }
+    case "team": {
+      const existing = state.teams.find((team) => team.id === event.team.id);
+      if (existing && existing.status !== "pending" && event.team.status === "pending") return state;
+      return { ...state, teams: upsert(state.teams, event.team, (team) => team.id).sort(newestFirst) };
+    }
+    case "chief_permissions":
+      return { ...state, chiefPermissions: event.permissions };
     case "item": {
       const existing = state.items.find((item) => item.id === event.item.id);
       if (existing && existing.updatedAt > event.item.updatedAt) return state;
@@ -307,6 +329,8 @@ function applyEvent(state: OfficeState, event: DaemonEvent): OfficeState {
       return { ...state, services: upsert(state.services, event.service, (service) => service.id).sort(newestFirst) };
     case "service_grants":
       return { ...state, serviceGrants: event.grants };
+    case "projects":
+      return { ...state, projects: event.projects };
     case "meeting": {
       // An ended meeting stays ended: an older copy, such as a late HTTP response, can't reopen it.
       const existing = state.meetings.find((meeting) => meeting.id === event.meeting.id);

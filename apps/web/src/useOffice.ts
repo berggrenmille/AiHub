@@ -1,8 +1,21 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import type { Conversation, DaemonEvent, Meeting, ModelChoice, ModelOption, SourcePreview, UpdateAgentRequest, WebGrant } from "@aihub/shared";
+import type { ApproveTeamRequest, ChiefPermissions, AccountSignInResponse, Conversation, DaemonEvent, Meeting, ModelChoice, ModelOption, OfficeDefault, ProjectAccess, SourcePreview, UpdateAgentRequest, WebGrant } from "@aihub/shared";
 import {
+  addProject,
+  grantProject,
+  removeProject,
   approvePolicy,
   approveProposal,
+  cancelAccountSignIn,
+  setOfficeDefault,
+  approveTeam,
+  declineTeam,
+  answerChiefLook,
+  setChiefPermissions,
+  setWorkerModel,
+  signInAccount,
+  signOutAccount,
+  submitAccountCode,
   approveService,
   approveStaffChange,
   approveMeeting,
@@ -56,8 +69,22 @@ export interface OfficeCommands {
   endMeeting(meetingId: string): Promise<void>;
   updateAgent(agentId: string, changes: UpdateAgentRequest): Promise<void>;
   setWeb(agentId: string, web: WebGrant | null): Promise<void>;
-  /** Loads the models Codex offers into `models`. */
+  /** Loads every provider's models into `models`, and the office default into `officeDefault`. */
   loadModels(): Promise<ModelOption[]>;
+  /** Sets what staff without a model of their own run on. */
+  setOfficeDefault(choice: OfficeDefault): Promise<void>;
+  /** Sets what workers run on, or null for each to start on its supervisor's model. */
+  setWorkerModel(choice: ModelChoice | null): Promise<void>;
+  /** Starts signing in to a model provider, and returns its page for the browser. */
+  signInAccount(provider: string): Promise<AccountSignInResponse>;
+  /** Hands a provider's sign-in the code its page showed. */
+  submitAccountCode(provider: string, code: string): Promise<void>;
+  cancelAccountSignIn(provider: string): Promise<void>;
+  signOutAccount(provider: string): Promise<void>;
+  addProject(name: string, path: string): Promise<void>;
+  removeProject(projectId: string): Promise<void>;
+  /** Gives a supervisor access to a project, or takes it away with null. Running commands needs `unsafe`. */
+  grantProject(projectId: string, agentId: string, access: ProjectAccess | null, unsafe: boolean): Promise<void>;
   setModel(agentId: string, choice: ModelChoice): Promise<void>;
   setWeekends(routineId: string, weekends: boolean): Promise<void>;
   /** Turns the standup on or off. */
@@ -77,6 +104,11 @@ export interface OfficeCommands {
   /** `unsafe` holds the keys of the unsafe grants the operator ticked. */
   approve(proposalId: string, sourcePath?: string, unsafe?: string[]): Promise<void>;
   decline(proposalId: string): Promise<void>;
+  approveTeam(teamId: string, request: ApproveTeamRequest): Promise<void>;
+  declineTeam(teamId: string): Promise<void>;
+  /** Whether the Chief of Staff may look into a service to set staff up. */
+  answerLook(serviceId: string, allowed: boolean): Promise<void>;
+  setChiefPermissions(permissions: ChiefPermissions): Promise<void>;
   approveService(serviceId: string, unsafe: string[]): Promise<void>;
   declineService(serviceId: string): Promise<void>;
   /** Starts a sign-in and returns the address to open in the browser. */
@@ -98,8 +130,10 @@ export interface OfficeCommands {
 export function useOffice() {
   const [state, dispatch] = useReducer(officeReducer, initialOfficeState);
   const sendQueue = useRef<Promise<unknown>>(Promise.resolve());
-  // Not part of the office's state: the daemon asks Codex for them on request.
+  // Not part of the office's state: the daemon asks the providers for them on request.
   const [models, setModels] = useState<ModelOption[] | null>(null);
+  const [officeDefault, setOfficeDefaultState] = useState<OfficeDefault | null>(null);
+  const [workerModel, setWorkerModelState] = useState<ModelChoice | null>(null);
 
   useEffect(
     () =>
@@ -147,10 +181,30 @@ export function useOffice() {
       updateAgent: async (agentId, changes) => apply({ type: "agent", agent: await updateAgent(agentId, changes) }),
       setWeb: async (agentId, web) => apply({ type: "agent", agent: await setWebGrant(agentId, web) }),
       loadModels: async () => {
-        const { models } = await listModels();
+        const { models, officeDefault, workerModel } = await listModels();
         setModels(models);
+        setOfficeDefaultState(officeDefault ?? null);
+        setWorkerModelState(workerModel ?? null);
         return models;
       },
+      setOfficeDefault: async (choice) => {
+        const { models, officeDefault } = await setOfficeDefault(choice);
+        setModels(models);
+        setOfficeDefaultState(officeDefault ?? null);
+      },
+      setWorkerModel: async (choice) => {
+        const { models, workerModel } = await setWorkerModel(choice);
+        setModels(models);
+        setWorkerModelState(workerModel ?? null);
+      },
+      signInAccount: (provider) => signInAccount(provider),
+      submitAccountCode: (provider, code) => submitAccountCode(provider, code),
+      cancelAccountSignIn: (provider) => cancelAccountSignIn(provider),
+      signOutAccount: async (provider) => apply({ type: "runtime", runtime: await signOutAccount(provider) }),
+      // The event stream brings the projects back, with the change.
+      addProject: async (name, path) => void (await addProject({ name, path })),
+      removeProject: async (projectId) => removeProject(projectId),
+      grantProject: async (projectId, agentId, access, unsafe) => void (await grantProject(projectId, agentId, access, unsafe)),
       setModel: async (agentId, choice) => apply({ type: "agent", agent: await setAgentModel(agentId, choice) }),
       setWeekends: async (routineId, weekends) => apply({ type: "routine", routine: await updateRoutine(routineId, { weekends }) }),
       setRoutineOn: async (routineId, on) => apply({ type: "routine", routine: await updateRoutine(routineId, { paused: !on }) }),
@@ -165,6 +219,10 @@ export function useOffice() {
       approve: async (proposalId, sourcePath, unsafe) =>
         apply({ type: "proposal", proposal: await approveProposal(proposalId, { ...(sourcePath && { sourcePath }), ...(unsafe?.length && { unsafe }) }) }),
       decline: async (proposalId) => apply({ type: "proposal", proposal: await declineProposal(proposalId) }),
+      approveTeam: async (teamId, request) => apply({ type: "team", team: await approveTeam(teamId, request) }),
+      declineTeam: async (teamId) => apply({ type: "team", team: await declineTeam(teamId) }),
+      answerLook: async (serviceId, allowed) => apply({ type: "service", service: await answerChiefLook(serviceId, allowed) }),
+      setChiefPermissions: async (permissions) => apply({ type: "chief_permissions", permissions: await setChiefPermissions(permissions) }),
       approveService: async (serviceId, unsafe) => apply({ type: "service", service: await approveService(serviceId, unsafe.length ? { unsafe } : {}) }),
       declineService: async (serviceId) => apply({ type: "service", service: await declineService(serviceId) }),
       signInService: async (serviceId) => (await signInService(serviceId)).url,
@@ -186,5 +244,18 @@ export function useOffice() {
     };
   }, [send]);
 
-  return { state, commands, models };
+  // Signing in to another account can bring other models: read them again when who is signed in changes.
+  const signedIn = (state.runtime?.accounts ?? [])
+    .filter((account) => account.signedIn)
+    .map((account) => account.provider)
+    .join(",");
+  const loaded = models !== null;
+  const { loadModels } = commands;
+  useEffect(() => {
+    if (loaded) void loadModels().catch(() => undefined);
+    // Only a change in who is signed in reads them again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signedIn]);
+
+  return { state, commands, models, officeDefault, workerModel };
 }

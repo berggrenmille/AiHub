@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { DaemonEvent } from "@aihub/shared";
+import type { AccountStatus, DaemonEvent } from "@aihub/shared";
+import { ConflictError, InvalidRequestError, NotFoundError } from "./errors.ts";
 import { FakeRuntime } from "./runtime/fake-runtime.ts";
 import { MixedRuntime } from "./runtime/mixed-runtime.ts";
 import type { AgentRuntime } from "./runtime/types.ts";
@@ -121,6 +122,7 @@ describe("Office", () => {
       "aihub_list_activity",
       "aihub_list_models",
       "aihub_propose_supervisor",
+      "aihub_propose_team",
       "aihub_propose_policy",
       "aihub_propose_staff_change",
       "aihub_ask_colleague",
@@ -128,6 +130,7 @@ describe("Office", () => {
       "aihub_commission_reader",
       "aihub_list_services",
       "aihub_propose_service",
+      "aihub_look_into_service",
       ...NOTE_TOOLS,
       ...VIEW_TOOLS,
       "aihub_call_meeting",
@@ -216,14 +219,19 @@ describe("Office", () => {
 
     await office.refreshRuntimeStatus();
 
-    const codex = { provider: "Codex", signedIn: true, unavailable: false, detail: "operator@example.com, plan plus", signIn: "Sign in with `npm run codex -- login`." };
-    assert.deepEqual(office.snapshot().runtime, { signedIn: true, detail: "operator@example.com, plan plus", providers: [codex] });
+    const codex = { provider: "Codex", signedIn: true, unavailable: false, detail: "operator@example.com, plan plus", signIn: "Sign in to Codex from Models in the side rail." };
+    assert.deepEqual(office.snapshot().runtime, {
+      signedIn: true,
+      detail: "operator@example.com, plan plus",
+      providers: [codex],
+      accounts: [{ ...codex, inUse: true, manageable: true, signingIn: null }],
+    });
     assert.equal(events.at(-1)?.type, "runtime");
   });
 });
 
 describe("Staff on Codex and Claude", () => {
-  const CLAUDE_SIGN_IN = "Sign in with `npm run claude -- auth login`.";
+  const CLAUDE_SIGN_IN = "Sign in to Claude from Models in the side rail.";
 
   /** An office whose default runs on Codex, with Claude's models beside it, both fakes. */
   function mixedOffice() {
@@ -286,7 +294,7 @@ describe("Staff on Codex and Claude", () => {
     assert.deepEqual(
       status.providers?.map(({ provider, signedIn, signIn }) => ({ provider, signedIn, signIn })),
       [
-        { provider: "Codex", signedIn: true, signIn: "Sign in with `npm run codex -- login`." },
+        { provider: "Codex", signedIn: true, signIn: "Sign in to Codex from Models in the side rail." },
         { provider: "Claude", signedIn: false, signIn: CLAUDE_SIGN_IN },
       ],
     );
@@ -302,6 +310,102 @@ describe("Staff on Codex and Claude", () => {
     // Nobody on Claude any more: its plan no longer holds the office back.
     await office.setModel(CHIEF_OF_STAFF_ID, { model: null, effort: null });
     assert.equal(await office.readiness(), null);
+  });
+
+  /** Waits for the last published status to show what a test expects. */
+  async function published(events: DaemonEvent[], until: (accounts: AccountStatus[]) => boolean): Promise<AccountStatus[]> {
+    const last = () => events.filter((event) => event.type === "runtime").at(-1)?.runtime.accounts ?? [];
+    for (let tries = 0; !until(last()) && tries < 100; tries++) await new Promise((resolve) => setTimeout(resolve, 5));
+    return last();
+  }
+
+  it("runs on Claude alone: the office default settles on the first provider signed in, and stays there", async () => {
+    const { office, codex } = mixedOffice();
+    codex.signedIn = false;
+    const { status } = await office.checkRuntime();
+    assert.deepEqual(office.officeDefault(), { provider: "Claude", model: null });
+    assert.equal((await office.models()).find((option) => option.isDefault)?.id, "claude-opus-5-5");
+    // Codex holds nothing up while no one runs on it, but the accounts panel still shows it.
+    assert.deepEqual(await office.providersInUse(), ["Claude"]);
+    assert.equal(status.signedIn, true);
+    assert.deepEqual(
+      status.accounts?.map(({ provider, signedIn, inUse }) => ({ provider, signedIn, inUse })),
+      [
+        { provider: "Codex", signedIn: false, inUse: false },
+        { provider: "Claude", signedIn: true, inUse: true },
+      ],
+    );
+    assert.equal(await office.readiness(), null);
+    const run = await say(office, "Good morning");
+    assert.deepEqual([run.state, run.model], ["done", "claude-opus-5-5"]);
+
+    // Signing in to Codex later doesn't move anyone.
+    codex.signedIn = true;
+    await office.checkRuntime();
+    assert.deepEqual(office.officeDefault(), { provider: "Claude", model: null });
+  });
+
+  it("sets the office default to a provider's own default or one model, and staff on it move with it", async () => {
+    const { office, store } = mixedOffice();
+    await office.checkRuntime();
+    assert.deepEqual(office.officeDefault(), { provider: "Codex", model: null });
+
+    const models = await office.setOfficeDefault({ provider: "Claude", model: "claude-opus-5-5" });
+    assert.deepEqual(models.filter((option) => option.isDefault).map((option) => option.id), ["claude-opus-5-5"]);
+    assert.deepEqual(await office.providersInUse(), ["Claude"]);
+    assert.match(store.recentActivity(5).find((entry) => entry.kind === "model")!.summary, /set the office default to Claude Opus 5\.5/);
+    assert.equal((await say(office, "Hello")).model, "claude-opus-5-5");
+
+    await assert.rejects(office.setOfficeDefault({ provider: "Claude", model: "gpt-fake" }), (error: Error) => error instanceof InvalidRequestError && /Claude has no model "gpt-fake"/.test(error.message));
+    await assert.rejects(office.setOfficeDefault({ provider: "Gemini", model: null }), /Gemini offers no models/);
+  });
+
+  it("signs in from AiHub, showing the sign-in until the provider says it finished, and signs out", async () => {
+    const { office, claude, store, events } = mixedOffice();
+    claude.signedIn = false;
+    claude.signInTakesCode = true;
+    await office.checkRuntime();
+
+    const started = await office.signIn("Claude");
+    assert.deepEqual(started, { url: "https://sign-in.example.test/fake", takesCode: true });
+    let accounts = await published(events, (all) => all.some((account) => account.signingIn));
+    assert.deepEqual(accounts.find((account) => account.provider === "Claude")?.signingIn, started);
+
+    office.submitSignInCode("Claude", "code-123");
+    accounts = await published(events, (all) => all.find((account) => account.provider === "Claude")?.signedIn === true);
+    assert.deepEqual(
+      accounts.map(({ provider, signedIn, signingIn, manageable }) => ({ provider, signedIn, signingIn, manageable })),
+      [
+        { provider: "Codex", signedIn: true, signingIn: null, manageable: true },
+        { provider: "Claude", signedIn: true, signingIn: null, manageable: true },
+      ],
+    );
+    assert.throws(() => office.submitSignInCode("Claude", "again"), (error: Error) => error instanceof ConflictError);
+
+    const status = await office.signOut("Codex");
+    assert.equal(status.accounts?.find((account) => account.provider === "Codex")?.signedIn, false);
+    assert.deepEqual(
+      store
+        .recentActivity(10)
+        .filter((entry) => entry.kind === "account")
+        .map((entry) => entry.summary)
+        .reverse(),
+      ["The operator signed in to Claude", "The operator signed out of Codex"],
+    );
+    await assert.rejects(office.signIn("Gemini"), (error: Error) => error instanceof NotFoundError);
+  });
+
+  it("drops a sign-in the operator cancels", async () => {
+    const { office, claude, store, events } = mixedOffice();
+    claude.signedIn = false;
+    claude.signInTakesCode = true;
+    await office.checkRuntime();
+    await office.signIn("Claude");
+    office.cancelSignIn("Claude");
+    const accounts = await published(events, (all) => all.find((account) => account.provider === "Claude")?.signingIn === null);
+    assert.equal(accounts.find((account) => account.provider === "Claude")?.signedIn, false);
+    for (let tries = 0; !store.recentActivity(5).some((entry) => entry.kind === "account") && tries < 100; tries++) await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.match(store.recentActivity(5).find((entry) => entry.kind === "account")!.summary, /sign-in to Claude didn't finish: The sign-in was cancelled/);
   });
 });
 

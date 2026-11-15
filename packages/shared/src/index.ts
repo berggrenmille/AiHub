@@ -80,7 +80,42 @@ export interface ModelChoice {
 }
 
 export interface ModelsResponse {
+  /** Every provider's models. The one marked isDefault is the office default. */
   models: ModelOption[];
+  /** The office default as the operator chose it, or null before anyone did. */
+  officeDefault: OfficeDefault | null;
+  /** What workers run on, or null when each starts on what its supervisor runs on. */
+  workerModel?: ModelChoice | null;
+}
+
+export interface SetWorkerModelRequest {
+  /** Null for each worker to start on what its supervisor runs on. */
+  workerModel: ModelChoice | null;
+}
+
+/**
+ * What staff without a model of their own run on: a provider's own default model, which follows the
+ * provider when it changes its default, or one model the operator named.
+ */
+export interface OfficeDefault {
+  provider: string;
+  /** Null for the provider's own default. */
+  model: string | null;
+}
+
+export interface SetOfficeDefaultRequest {
+  officeDefault: OfficeDefault;
+}
+
+/** A sign-in to a model provider's account, for the operator's browser. */
+export interface AccountSignInResponse {
+  url: string;
+  /** The provider's page may end by showing a code to paste back into AiHub. */
+  takesCode: boolean;
+}
+
+export interface AccountCodeRequest {
+  code: string;
 }
 
 /** The model and reasoning level the Chief of Staff picked for a supervisor she proposes. */
@@ -143,8 +178,28 @@ export interface Service {
   unsafe: UnsafeGrant | null;
   /** For an app not connected yet: where the operator connects it at ChatGPT. */
   connectUrl: string | null;
+  /**
+   * Whether the Chief of Staff may look into the account to set staff up, with operations that only
+   * read: she asked and waits, the operator allowed it, or said not now. Null before she asked.
+   */
+  chiefLook: ChiefLook | null;
   checkedAt: string | null;
   createdAt: string;
+}
+
+export type ChiefLook = "asked" | "allowed" | "declined";
+
+/**
+ * What the Chief of Staff may do without asking (DESIGN.md › Authority and data boundaries). All off
+ * by default: she asks on a card. The operator turns each on, knowing what it lets her do.
+ */
+export interface ChiefPermissions {
+  /** Look into any account the operator connected, with operations that only read. */
+  lookIntoAccounts: boolean;
+  /** Hire supervisors and set teams up: what they watch, the projects they work in and their access, and what workers run on. */
+  setUpTeams: boolean;
+  /** With setUpTeams: also grant what breaks the data boundary, such as running commands in a project or operations that change things. */
+  unsafeGrants: boolean;
 }
 
 /** An operation a staff member may call on a service. */
@@ -265,7 +320,7 @@ export interface Run {
  * review. pass: a staff member passing its turn in a meeting. meeting: a meeting's outcome, for the
  * outcome `refId`.
  */
-export type MessageKind = "chat" | "briefing" | "proposal" | "notice" | "policy" | "review" | "staff_change" | "service" | "pass" | "meeting";
+export type MessageKind = "chat" | "briefing" | "proposal" | "notice" | "policy" | "review" | "staff_change" | "service" | "pass" | "meeting" | "look" | "team";
 
 export interface ChatMessage {
   id: number;
@@ -396,7 +451,11 @@ export type ActivityKind =
   | "service"
   /** The operator took access away, such as a source from a staff member. */
   | "access"
-  | "meeting";
+  | "meeting"
+  /** The operator signed in to or out of a model provider. */
+  | "account"
+  /** A project: added, removed, access given or taken, or work merged or discarded. */
+  | "project";
 
 export interface ActivityEntry {
   id: number;
@@ -440,8 +499,79 @@ export interface Assignment {
   result: string | null;
   /** The requester's review of a worker's result: what to revise, or a note on acceptance. */
   review: string | null;
+  /** Work in one of the operator's projects, done in a copy of it of its own. */
+  projectWork: ProjectWork | null;
   createdAt: string;
   updatedAt: string;
+}
+
+/**
+ * How far a staff member may go in a project folder (DESIGN.md › Projects). read: look at the files.
+ * edit: also change them, in a copy the operator reviews. run: also run commands there, which is unsafe.
+ */
+export type ProjectAccess = "read" | "edit" | "run";
+
+/** A folder on this PC, in git, that the operator lets staff work in. */
+export interface Project {
+  id: string;
+  name: string;
+  /** The folder, as the operator gave it. */
+  path: string;
+  grants: ProjectGrant[];
+  createdAt: string;
+}
+
+export interface ProjectGrant {
+  agentId: string;
+  access: ProjectAccess;
+  grantedAt: string;
+}
+
+/**
+ * starting: AiHub is making the copy. working: the owner is on it. review: changes wait for the operator. no_changes: nothing changed.
+ * merged and discarded: the operator decided. failed: AiHub couldn't set up or save the copy.
+ */
+export type ProjectWorkState = "starting" | "working" | "review" | "no_changes" | "merged" | "discarded" | "failed";
+
+export interface ProjectWork {
+  projectId: string;
+  /** Kept on the record, so it reads well after the project is removed. */
+  projectName: string;
+  access: ProjectAccess;
+  /** The branch the copy works on, such as "aihub/fix-the-login-3f2a"; empty until it starts. */
+  branch: string;
+  /** The commit the copy started from; empty until it starts. */
+  base: string;
+  state: ProjectWorkState;
+  /** What changed, once the work is in. */
+  files: ProjectFileChange[];
+  /** Why the copy failed, or why a merge didn't go through. */
+  problem: string | null;
+}
+
+export interface ProjectFileChange {
+  path: string;
+  /** Lines added and removed; null for a binary file. */
+  added: number | null;
+  removed: number | null;
+}
+
+/** `POST /api/projects`. */
+export interface AddProjectRequest {
+  name: string;
+  path: string;
+}
+
+/** `PUT /api/projects/:id/grants/:agentId`. Null takes the access away. */
+export interface GrantProjectRequest {
+  access: ProjectAccess | null;
+}
+
+/** `GET /api/assignments/:id/diff`. */
+export interface ProjectDiffResponse {
+  diff: string;
+  /** The diff was longer than AiHub shows. */
+  truncated: boolean;
 }
 
 /** An ongoing or time-bounded outcome. One with an expiry is a mandate (DESIGN.md › Autonomy and knowledge). */
@@ -563,6 +693,52 @@ export interface RecruitProposal {
   /** The grants in this proposal that break the data boundary, each for the operator to tick. */
   unsafe?: UnsafeGrant[];
   reason: string;
+  /** The team proposal it is part of, approved on that card rather than its own. */
+  teamId?: string;
+}
+
+/** A project on a team proposal, and who on the team, or already on staff, may work in it. */
+export interface TeamProject {
+  /** What the operator calls it, such as "W Identity". */
+  name: string;
+  /** A project AiHub already has, or null for one AiHub adds on approval. */
+  projectId: string | null;
+  /** For a new project: its folder, as the operator told the Chief of Staff. Null for the operator to pick it on the card. */
+  path?: string | null;
+  access: Array<{ member: string; access: ProjectAccess }>;
+}
+
+/**
+ * A whole team at once (DESIGN.md › Recruitment and delegation): the supervisors to hire, the projects
+ * they work in, and what workers run on, approved on one card.
+ */
+export interface TeamProposal {
+  id: string;
+  proposedBy: string;
+  /** The proposal for each new supervisor, in the order the card shows them. */
+  memberIds: string[];
+  projects: TeamProject[];
+  /** What workers run on from now on, or null to leave it. */
+  workerModel: ProposedModel | null;
+  /** Project access that breaks the data boundary, such as running commands, each for the operator to tick. */
+  unsafe: UnsafeGrant[];
+  reason: string;
+  status: "pending" | "approved" | "declined";
+  /** What approval did, or why it was declined. */
+  outcome: string | null;
+  createdAt: string;
+  decidedAt: string | null;
+}
+
+export interface ApproveTeamRequest {
+  /** For each member's proposal, by id: the file or folder picked for its source, and its unsafe ticks. */
+  members: Record<string, { sourcePath?: string; unsafe?: string[] }>;
+  /** Members the operator left out, by proposal id. */
+  leaveOut?: string[];
+  /** For each project AiHub doesn't have yet, by name: its folder. */
+  folders?: Record<string, string>;
+  /** The team's own unsafe grants the operator ticked. */
+  unsafe?: string[];
 }
 
 export interface Proposal {
@@ -738,6 +914,18 @@ export interface RuntimeStatus {
   detail: string;
   /** Each provider staff run on, first the one that runs the office default. */
   providers?: ProviderStatus[];
+  /** Every provider AiHub can run on, whether staff use it or not, in the order AiHub lists them. */
+  accounts?: AccountStatus[];
+}
+
+/** A model provider's account, for the panel where the operator signs in and out. */
+export interface AccountStatus extends ProviderStatus {
+  /** Staff run on it, or the office default does. */
+  inUse: boolean;
+  /** AiHub can sign in to and out of it itself. */
+  manageable: boolean;
+  /** A sign-in started from AiHub that hasn't finished. */
+  signingIn: AccountSignInResponse | null;
 }
 
 /** Whether one model provider, such as Codex or Claude, can run turns. */
@@ -773,6 +961,10 @@ export interface StateSnapshot {
   routines: Routine[];
   /** Pending proposals and recent decisions, newest first. */
   proposals: Proposal[];
+  /** Team proposals, pending and recent, newest first. */
+  teams?: TeamProposal[];
+  /** What the Chief of Staff may do without asking. */
+  chiefPermissions?: ChiefPermissions;
   /** New and open items, then recently resolved or dismissed ones. */
   items: Item[];
   /** Open and waiting assignments, then the most recent settled ones, newest first. */
@@ -792,6 +984,8 @@ export interface StateSnapshot {
   serviceGrants: ServiceGrant[];
   /** Meetings under way or waiting, then the most recent closed ones, newest first. */
   meetings: Meeting[];
+  /** The project folders staff may work in. */
+  projects: Project[];
   /** The latest delivered briefing, which the Today page shows. Its views are in `views`. */
   briefing: Briefing | null;
   office: OfficeStats;
@@ -812,6 +1006,8 @@ export type DaemonEvent =
   | { type: "connection"; connection: SourceConnection }
   | { type: "routine"; routine: Routine }
   | { type: "proposal"; proposal: Proposal }
+  | { type: "team"; team: TeamProposal }
+  | { type: "chief_permissions"; permissions: ChiefPermissions }
   | { type: "item"; item: Item }
   | { type: "note"; note: NoteSummary }
   | { type: "office"; office: OfficeStats }
@@ -828,6 +1024,8 @@ export type DaemonEvent =
   /** A conversation was opened, such as the operator's first chat with a supervisor. */
   | { type: "conversation"; conversation: Conversation }
   | { type: "meeting"; meeting: Meeting }
+  /** Every project, after any change to one. */
+  | { type: "projects"; projects: Project[] }
   /** A briefing was delivered. */
   | { type: "briefing"; briefing: Briefing }
   /** A staff member left the office, such as a worker whose task is accepted. Its records stay. */

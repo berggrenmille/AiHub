@@ -6,6 +6,7 @@ import { ASSIGNMENT_KIND_LABELS, ASSIGNMENT_STATUS_LABELS, assignmentTone, forma
 import { Icon } from "./Icon.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { Portrait } from "./office/Figure.tsx";
+import { ProjectWorkReview } from "./ProjectWorkReview.tsx";
 
 // Questions and tasks between staff (DESIGN.md › Recruitment and delegation, Asking colleagues):
 // one card per assignment, a list for a profile, and the office-wide tree in a drawer.
@@ -68,6 +69,7 @@ export function AssignmentCard({ assignment, agents, now, viewerId, withOwner = 
           {open ? (assignment.kind === "question" ? "Asked" : "Assigned") : ASSIGNMENT_STATUS_LABELS[assignment.status]} {formatAgo(since, now)}
         </time>
       </p>
+      <ProjectWorkReview assignment={assignment} />
       <details className="assignment-more">
         <summary>{detailsLabel(assignment)}</summary>
         <div className="assignment-body">

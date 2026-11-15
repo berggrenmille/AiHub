@@ -9,11 +9,13 @@
 // Every client request is appended to FAKE_CODEX_LOG as JSON, with this process's ID and arguments.
 // Non-ephemeral threads are saved in CODEX_HOME, so a restarted fake can resume them.
 import { randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 
 const savedThreadsPath = join(process.env.CODEX_HOME ?? ".", "fake-threads.json");
+// Signed in unless a sign-out left this file behind, so every process sees the same sign-in.
+const signedOutPath = join(process.env.CODEX_HOME ?? ".", "fake-signed-out");
 const savedThreads = existsSync(savedThreadsPath) ? JSON.parse(readFileSync(savedThreadsPath, "utf8")) : {};
 const threads = new Map(); // threadId → { total }
 const hangingTurns = new Map(); // turnId → threadId
@@ -207,11 +209,23 @@ function handle(message) {
       return send({
         id,
         result: {
-          account: { type: "chatgpt", email: "operator@example.com", planType: "plus", workspaceName: null },
+          account: existsSync(signedOutPath) ? null : { type: "chatgpt", email: "operator@example.com", planType: "plus", workspaceName: null },
           requiresOpenaiAuth: true,
           workspaceRouting: null,
         },
       });
+    case "account/login/start": {
+      const loginId = randomUUID();
+      send({ id, result: { type: "chatgpt", loginId, authUrl: `https://auth.example.test/codex?login=${loginId}` } });
+      // The operator finishes in the browser a moment later.
+      return setTimeout(() => {
+        rmSync(signedOutPath, { force: true });
+        notify("account/login/completed", { loginId, success: true, error: null, onboardingEntrypoint: null });
+      }, 20);
+    }
+    case "account/logout":
+      writeFileSync(signedOutPath, "");
+      return send({ id, result: {} });
     case "account/rateLimits/read":
       return send({ id, result: { rateLimits: { primary: { usedPercent: 12, windowDurationMins: 300, resetsAt: 1_900_000_000 }, secondary: null } } });
     case "thread/start": {

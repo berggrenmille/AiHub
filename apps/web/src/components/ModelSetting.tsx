@@ -89,9 +89,9 @@ export function ModelSetting({ agent, models, lastRun, now, onLoad, onSet }: Mod
             )}
           </select>
           {chosen && <p className="tiny muted">{chosen.description}</p>}
-          {chosen && agent.web && webStaysOn(models) !== null && chosen.provider !== webStaysOn(models) && (
+          {chosen && agent.web?.live && chosen.provider !== undefined && chosen.provider !== LIVE_SEARCH_PROVIDER && (
             <p className="form-error small">
-              {agent.name} holds web search, which runs on {webStaysOn(models)} only for now. On {chosen.name}, {agent.name}'s runs will fail until the model goes back.
+              {agent.name} holds live web search, which runs on {LIVE_SEARCH_PROVIDER} models only for now. On {chosen.name}, {agent.name}'s runs will fail until the model goes back.
             </p>
           )}
         </div>
@@ -177,8 +177,5 @@ function byProvider(models: ModelOption[]): Array<[string | null, ModelOption[]]
   return groups.size <= 1 ? [[null, models]] : [...groups].map(([provider, options]) => [provider || null, options]);
 }
 
-/** Web search runs on the office default's provider, when the office has more than one. */
-function webStaysOn(models: ModelOption[]): string | null {
-  const providers = new Set(models.map((option) => option.provider));
-  return providers.size > 1 ? (defaultModel(models)?.provider ?? null) : null;
-}
+/** Web search runs on every provider; live search, which opens pages, only on this one for now. */
+const LIVE_SEARCH_PROVIDER = "Codex";

@@ -4,7 +4,8 @@ import { Icon, type IconName } from "./Icon.tsx";
 import { Popover } from "./Popover.tsx";
 
 // The office's navigation, down the left edge: the pages first, then the panels that open beside
-// them, and the settings at the bottom: the theme, and the day's turn budget for the whole office.
+// them, the model accounts, and the settings at the bottom: the theme, and the day's turn budget for
+// the whole office.
 
 export type Page = "office" | "today" | "chats" | "notes" | "dashboards";
 export type Theme = "dark" | "light";
@@ -28,6 +29,12 @@ interface RailProps {
   policyPending: boolean;
   policyOpen: boolean;
   onTogglePolicy(): void;
+  /** Providers staff run on that aren't signed in. */
+  accountsWaiting: number;
+  accountsOpen: boolean;
+  onToggleAccounts(): void;
+  projectsOpen: boolean;
+  onToggleProjects(): void;
   theme: Theme;
   onTheme(theme: Theme): void;
   /** The day's turn budget, or null before the office loads. */
@@ -84,6 +91,12 @@ export function Rail(props: RailProps) {
           count: props.policyPending ? 1 : 0,
           tone: "open",
           label: "a proposed change waits for you",
+        })}
+        {panel(props.projectsOpen, props.onToggleProjects, "code", "Projects", "Projects: folders on this PC your supervisors may work in")}
+        {panel(props.accountsOpen, props.onToggleAccounts, "user", "Models", "Model accounts: sign in to Codex or Claude, and the office default", {
+          count: props.accountsWaiting,
+          tone: "urgent",
+          label: `${props.accountsWaiting} signed out`,
         })}
         <li>
           <Popover

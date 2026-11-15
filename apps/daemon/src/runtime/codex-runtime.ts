@@ -5,6 +5,7 @@ import type { RateLimitSnapshot } from "@aihub/codex-protocol/v2";
 import { AppServerProcess, LOCKED_DOWN_FEATURES, type AppServerCommand } from "./app-server.ts";
 import {
   ContextUnavailableError,
+  type AccountSignIn,
   type AgentRuntime,
   type ConnectorRuntime,
   type ContextOptions,
@@ -48,7 +49,7 @@ type ProcessGroup = "data" | "conversation" | "connector";
 
 /** The provider name AiHub shows for these models. */
 export const CODEX = "Codex";
-const CODEX_SIGN_IN = "Sign in with `npm run codex -- login`.";
+export const CODEX_SIGN_IN = "Sign in to Codex from Models in the side rail.";
 
 /** The server Codex gives ChatGPT apps under. */
 const APPS_SERVER = "codex_apps";
@@ -89,7 +90,7 @@ export class CodexRuntime implements AgentRuntime {
     this.connectors = {
       apps: () => this.apps(),
       inspect: (endpoint) => this.inspect(endpoint),
-      signIn: (endpoint) => this.signIn(endpoint),
+      signIn: (endpoint) => this.serviceSignIn(endpoint),
       call: (endpoint, tool, args) => this.callService(endpoint, tool, args),
     };
   }
@@ -139,6 +140,26 @@ export class CodexRuntime implements AgentRuntime {
     return usageFrom(rateLimits);
   }
 
+  /**
+   * Signs in to ChatGPT in the operator's browser. Codex takes the browser's return on this PC, then
+   * every process restarts so each reads the new sign-in.
+   */
+  async signIn(): Promise<AccountSignIn> {
+    const server = await this.process("conversation");
+    const login = await server.accountLogin(SIGN_IN_TIMEOUT_SECS);
+    const done = login.done.then((outcome) => {
+      if (outcome.ok) this.restart();
+      return outcome;
+    });
+    return { url: login.url, takesCode: false, done, cancel: () => void server.accountLoginCancel(login.loginId).catch(() => undefined) };
+  }
+
+  /** Signs out of ChatGPT, and restarts every process so none keeps the old sign-in. */
+  async signOut(): Promise<void> {
+    await (await this.process("conversation")).logout();
+    this.restart();
+  }
+
   async close(): Promise<void> {
     this.closed = true;
     const servers = await Promise.allSettled(this.processes.values());
@@ -165,7 +186,7 @@ export class CodexRuntime implements AgentRuntime {
     return { signedIn, tools: tools.map(toServiceTool), accounts, error };
   }
 
-  private async signIn(endpoint: ServiceEndpoint) {
+  private async serviceSignIn(endpoint: ServiceEndpoint) {
     if (endpoint.kind === "app") throw new Error("An app is connected at ChatGPT, not signed in to here.");
     const { server, threadId } = await this.serviceThread(endpoint);
     return server.oauthLogin(endpoint.server, threadId, SIGN_IN_TIMEOUT_SECS);
@@ -201,6 +222,14 @@ export class CodexRuntime implements AgentRuntime {
     return { server, threadId: await known.threadId };
   }
 
+  /** Stops every process; each starts again on next use, and threads resume there. */
+  private restart() {
+    const running = [...this.processes.values()];
+    this.processes.clear();
+    this.serviceThreads.clear();
+    for (const started of running) void started.then((server) => server.kill(), () => undefined);
+  }
+
   private process(group: ProcessGroup): Promise<AppServerProcess> {
     if (this.closed) return Promise.reject(new Error("The Codex runtime is closed"));
     const running = this.processes.get(group);
@@ -221,7 +250,8 @@ export class CodexRuntime implements AgentRuntime {
    * finds no project instructions or config to load. The sandbox is read-only, so it stays empty.
    */
   private threadSettings(options: ContextOptions) {
-    if (options.profile === "workspace") throw new Error("Workspace runs arrive in Roadmap phase B");
+    // Codex reads files through its shell, which AiHub keeps off until its sandbox is checked on Windows.
+    if (options.profile === "workspace") throw new Error("Project work runs on Claude models for now. Move this staff member to a Claude model to work in projects.");
     this.emptyDir ??= mkdtempSync(join(tmpdir(), "aihub-run-"));
     return { cwd: this.emptyDir, developerInstructions: options.instructions, web: options.web ?? null };
   }

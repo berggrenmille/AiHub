@@ -1,3 +1,5 @@
+import type { ChiefPermissions as ChiefPermissionsValue } from "@aihub/shared";
+import { ChiefPermissions } from "./ChiefPermissions.tsx";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import type {
   ActivityEntry,
@@ -75,6 +77,8 @@ interface ProfileCardProps {
   onSetRoutineOn(routineId: string, on: boolean): Promise<void>;
   /** For the Chief of Staff: her review of the staff, and asking for one now. */
   staffReview: { lastAt: string | null; running: boolean; onRun(): Promise<void> } | null;
+  /** For the Chief of Staff: what she may do without asking. */
+  chiefPermissions: { permissions: ChiefPermissionsValue; onChange(permissions: ChiefPermissionsValue): Promise<void> } | null;
 }
 
 export function ProfileCard(props: ProfileCardProps) {
@@ -315,6 +319,8 @@ export function ProfileCard(props: ProfileCardProps) {
               </button>
             </p>
           </section>
+
+          {props.chiefPermissions && <ChiefPermissions name={agent.name} permissions={props.chiefPermissions.permissions} onChange={props.chiefPermissions.onChange} />}
 
           <section className="profile-section" aria-label="Model">
             <h3>Model</h3>

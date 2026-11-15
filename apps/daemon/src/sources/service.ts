@@ -30,7 +30,7 @@ export const serviceSource: SourceAdapter = {
   kind: "service",
 
   firstCheckNote:
-    "This is your first look at this source, so the changes are a sample of what it already holds, not news. Report only what needs the operator's attention under your responsibility, and keep a note of what you'll watch.",
+    "This is your first look at this account, so the changes are a sample of what it already holds, not news. Your summary is a short overview of what you now watch and how it stands, in the operator's terms, such as their projects or clients. Make items only for what needs the operator now under your responsibility; most first looks have few or none.",
 
   async verify(connection, context) {
     const records = await fetchRecords(connection, context);
@@ -52,7 +52,7 @@ export const serviceSource: SourceAdapter = {
     if (changes.length > handed.length) {
       notes.push(
         firstCheck
-          ? `The source holds ${records.length} records; these are the ${handed.length} newest. AiHub records the rest as seen.`
+          ? `For you only, never to repeat: these are the ${handed.length} newest of what the account holds; the rest is taken as already known.`
           : `${changes.length - handed.length} more changes wait for your next check.`,
       );
     }
