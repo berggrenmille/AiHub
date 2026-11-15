@@ -4,14 +4,18 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./dashboard-library": "./src/dashboard-library.ts"
   },
   "scripts": {
     "typecheck": "tsc -p .",
-    "test": "node --import tsx --test --test-reporter=spec \"src/**/*.test.ts\""
+    "test": "node --import tsx --test --test-reporter=spec \"src/**/*.test.ts\"",
+    "dashboard-spec": "tsx scripts/dashboard-spec.ts"
   },
   "dependencies": {
-    "@openuidev/lang-core": "1.1.0",
+    "@openuidev/dashboard-library": "1.0.1",
+    "@openuidev/lang-core": "1.1.1",
+    "@openuidev/react-lang": "1.1.1",
     "zod": "^4.6.7"
   }
 }

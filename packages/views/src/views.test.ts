@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { checkView, DASHBOARD_EXAMPLE, formatTime, REPLY_EXAMPLE, viewGuide, VIEW_PROGRAM_LIMIT } from "./index.ts";
+import { readFileSync } from "node:fs";
+import { checkView, DASHBOARD_EXAMPLE, formatTime, REPLY_EXAMPLE, viewGuide, viewLanguage, VIEW_PROGRAM_LIMIT } from "./index.ts";
 
 describe("Checking a view", () => {
   it("passes the guide's own examples", () => {
@@ -54,6 +55,48 @@ describe("Checking a view", () => {
   });
 });
 
+describe("Checking a dashboard written with the dashboard library", () => {
+  const card = (content: string) => `root = Dashboard([s])\ns = Section("Work", [Row([Card("Runs", [${content}])])])\nruns = Query("office_runs", {}, {rows: []})`;
+
+  it("reads a program by its root: Dashboard for the library, Stack for AiHub's own components", () => {
+    assert.equal(viewLanguage(DASHBOARD_EXAMPLE), "dashboard");
+    assert.equal(viewLanguage(`$x = 1\nroot = Dashboard([])`), "dashboard");
+    assert.equal(viewLanguage(REPLY_EXAMPLE), "view");
+  });
+
+  it("checks it against the library's components", () => {
+    assert.deepEqual(checkView(card(`Stat(@Count(runs.rows))`), { fetches: true }), { problems: [], notes: [] });
+    assert.match(checkView(card(`Button("Refresh")`), { fetches: true }).problems.join("\n"), /Button/);
+    // AiHub's own components aren't in it, nor the other way round.
+    assert.match(checkView(card(`Text("hi")`), { fetches: true }).problems.join("\n"), /Text/);
+    assert.match(checkView(`root = Stack([k])\nk = Kpis([Kpi("Runs", 3)])`, { fetches: true }).problems.join("\n"), /Kpis/);
+  });
+
+  it("checks its queries as in any dashboard, and refuses writing", () => {
+    const tool = (name: string) => checkView(`root = Dashboard([s])\ns = Section("", [Kpis([Kpi("n", @Count(q.rows))])])\nq = Query("${name}", {}, {rows: []})`, { fetches: true }).problems;
+    assert.deepEqual(tool("office_items"), []);
+    assert.match(tool("run_sql").join("\n"), /no data tool "run_sql"/);
+    const writing = `root = Dashboard([s])\ns = Section("", [Kpis([Kpi("n", 1)])])\nsave = Mutation("office_items", {})`;
+    assert.ok(checkView(writing, { fetches: true }).problems.some((problem) => /Mutation/.test(problem)));
+  });
+
+  it("keeps it to saved dashboards", () => {
+    assert.match(checkView(card(`Stat(3)`).replace(/\nruns = .*/, ""), { fetches: false }).problems[0]!, /for saved dashboards/);
+  });
+
+  it("still passes a dashboard written with AiHub's own components, as older ones are", () => {
+    const older = `root = Stack([title, table])\ntitle = Heading("Open items", 1)\nitems = Query("office_items", {needsOperator: true}, {rows: []})\ntable = Table([Col("Item", items.rows.title), Col("First seen", @Each(items.rows, "row", @Time(row.firstSeenAt, "ago")))])`;
+    assert.deepEqual(checkView(older, { fetches: true }), { problems: [], notes: [] });
+  });
+
+  it("checks against the library AiHub installed: dashboard-spec.json is written from it", async () => {
+    // Loading the library takes a while: it brings React and its charts.
+    const { dashboardSpecText } = await import("../scripts/dashboard-spec.ts");
+    const written = readFileSync(new URL("./dashboard-spec.json", import.meta.url), "utf8");
+    assert.ok(written === dashboardSpecText(), "dashboard-spec.json is out of date: run npm run dashboard-spec -w @aihub/views");
+  });
+});
+
 describe("The language guide", () => {
   it("explains views in AiHub's terms, without the parts that don't apply", () => {
     const guide = viewGuide("reply");
@@ -64,12 +107,17 @@ describe("The language guide", () => {
     assert.doesNotMatch(guide, /office_items/);
   });
 
-  it("lists the data tools for a dashboard, and no writing", () => {
+  it("teaches the dashboard library for a dashboard, with the data tools and no writing", () => {
     const guide = viewGuide("dashboard");
     assert.match(guide, /aihub_save_dashboard/);
+    assert.match(guide, /root = Dashboard/);
+    assert.match(guide, /Kpis\(items: Kpi\[\]\)/);
+    assert.match(guide, /@Time\(/);
     assert.match(guide, /office_items\(/);
     assert.match(guide, /source_records\(/);
-    assert.doesNotMatch(guide, /## Mutation/);
+    assert.doesNotMatch(guide, /## Mutation|Mutation\(\)|## Forms|Select\(|Button\(/);
+    // Staff never see what a data tool returns, and a dashboard never makes data up.
+    assert.doesNotMatch(guide, /inspect the real data|mock data|run_sql/);
   });
 });
 

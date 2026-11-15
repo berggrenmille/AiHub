@@ -162,10 +162,10 @@ describe("Dashboards", () => {
     assert.ok(events.some((event) => event.type === "view" && event.view.id === dashboard!.id));
 
     // Saving under the same title changes it in place.
-    program = DASHBOARD_EXAMPLE.replace('Heading("Open items", 1)', 'Heading("Items", 1)');
+    program = DASHBOARD_EXAMPLE.replace('Card("Runs per day"', 'Card("Runs each day"');
     await chat(office, CHAT, "Call it Items");
     assert.equal(store.dashboards().length, 1);
-    assert.match(store.dashboards()[0]!.program, /Heading\("Items", 1\)/);
+    assert.match(store.dashboards()[0]!.program, /Card\("Runs each day"/);
     assert.ok(store.recentActivity(10).some((entry) => entry.summary === 'Vera updated the dashboard "Open items"'));
     assert.ok(office.snapshot().views.some((view) => view.id === dashboard!.id), "dashboards are always in the snapshot");
 

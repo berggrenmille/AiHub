@@ -6268,3 +6268,11 @@ button.meeting-room:focus-visible {
   gap: 4px;
 }
 
+
+/* A dashboard written with the dashboard library: its cards sit on the page, so the frame steps back. */
+.view-frame.view-frame-dashboard,
+.dashboard > .view-frame.view-frame-dashboard {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}

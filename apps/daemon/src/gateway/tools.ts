@@ -807,12 +807,16 @@ export const viewGuideTool = defineTool({
   },
 });
 
-const ViewInput = z
-  .object({
-    title: z.string().trim().min(1).max(80).describe("What it shows, in a few words."),
-    program: z.string().min(1).max(VIEW_PROGRAM_LIMIT).describe("The view in OpenUI Lang, starting with root = Stack([...]). See aihub_view_guide."),
-  })
-  .strict();
+const viewInput = (program: string) =>
+  z
+    .object({
+      title: z.string().trim().min(1).max(80).describe("What it shows, in a few words."),
+      program: z.string().min(1).max(VIEW_PROGRAM_LIMIT).describe(program),
+    })
+    .strict();
+
+const ViewInput = viewInput("The view in OpenUI Lang, starting with root = Stack([...]). See aihub_view_guide.");
+const DashboardInput = viewInput("The dashboard in OpenUI Lang, starting with root = Dashboard([...]). See aihub_view_guide for a dashboard.");
 
 export const showViewTool = defineTool({
   name: "aihub_show_view",
@@ -832,7 +836,7 @@ export const saveDashboardTool = defineTool({
   name: "aihub_save_dashboard",
   description:
     "Save a dashboard when the operator asks for one: a view they open from the Dashboards tab, which fetches fresh office data every time it opens. Saving again under the same title changes it. Read aihub_view_guide for a dashboard first.",
-  input: ViewInput,
+  input: DashboardInput,
   roles: ["chief_of_staff", "supervisor"],
   profiles: ["conversation", "data"],
   kinds: ["chat"],

@@ -1,4 +1,6 @@
 import { createParser, type ASTNode, type ParseResult } from "@openuidev/lang-core";
+import { DASHBOARD_ROOT, viewLanguage, type ViewLanguage } from "./dashboard.ts";
+import { dashboardSpec } from "./dashboard-spec.ts";
 import { DATA_TOOLS, isDataTool, type DataToolName } from "./data.ts";
 import { viewLibrary, VIEW_ROOT } from "./library.ts";
 
@@ -15,22 +17,30 @@ export interface ViewCheck {
   notes: string[];
 }
 
-let parser: ReturnType<typeof createParser> | null = null;
+const parsers: Partial<Record<ViewLanguage, ReturnType<typeof createParser>>> = {};
 
+/** Reads a program in the language its root says: AiHub's own components, or the dashboard library. */
 export function parseView(program: string): ParseResult {
-  parser ??= createParser(viewLibrary.toJSONSchema(), VIEW_ROOT);
-  return parser.parse(program);
+  const language = viewLanguage(program);
+  parsers[language] ??= language === "dashboard" ? createParser(dashboardSpec.schema, DASHBOARD_ROOT) : createParser(viewLibrary.toJSONSchema(), VIEW_ROOT);
+  return parsers[language].parse(program);
 }
 
 /**
- * Checks a program against AiHub's components. A view in a reply or briefing (`fetches: false`)
- * holds its data; a dashboard may fetch with the data tools. Nothing may run a Mutation.
+ * Checks a program against AiHub's components, or a dashboard's against the dashboard library. A
+ * view in a reply or briefing (`fetches: false`) holds its data and uses AiHub's components; a
+ * dashboard may fetch with the data tools, and may use either. Nothing may run a Mutation.
  */
 export function checkView(program: string, { fetches }: { fetches: boolean }): ViewCheck {
   const problems: string[] = [];
   const notes: string[] = [];
   if (!program.trim()) return { problems: ["The program is empty."], notes };
   if (program.length > VIEW_PROGRAM_LIMIT) return { problems: [`The program is ${program.length} characters; a view may have at most ${VIEW_PROGRAM_LIMIT}. Show less.`], notes };
+
+  const language = viewLanguage(program);
+  if (language === "dashboard" && !fetches) {
+    return { problems: [`Dashboard(...) is for saved dashboards. A view in a reply or briefing starts with root = ${VIEW_ROOT}([...]).`], notes };
+  }
 
   let result: ParseResult;
   try {
@@ -40,7 +50,7 @@ export function checkView(program: string, { fetches }: { fetches: boolean }): V
   }
   const { meta } = result;
   if (meta.incomplete) problems.push("The program is cut off: a string, bracket, or call isn't closed.");
-  if (!result.root && !result.rootExpression) problems.push(`There is no root. Start with root = ${VIEW_ROOT}([...]).`);
+  if (!result.root && !result.rootExpression) problems.push(`There is no root. Start with root = ${fetches ? DASHBOARD_ROOT : VIEW_ROOT}([...]).`);
   if (meta.unresolved.length) problems.push(`Used but never defined: ${meta.unresolved.join(", ")}.`);
   for (const error of meta.errors) {
     const where = error.statementId ? `${error.statementId}: ` : "";

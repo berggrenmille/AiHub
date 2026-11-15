@@ -70,8 +70,8 @@ export const demo: Responder = async (input, options) => {
     text = "I've called a meeting with everyone. Its conclusion comes to you as a card.";
   } else if (delegated === null && /\bdashboard\b/i.test(lastLine)) {
     // Views, without Codex: "make me a dashboard", or "show me a chart".
-    const outcome = await options.onToolCall({ name: "aihub_save_dashboard", arguments: { title: "Open items", program: DASHBOARD_EXAMPLE } });
-    text = `Here is a dashboard of the office's items. ${outcome.text}`;
+    const outcome = await options.onToolCall({ name: "aihub_save_dashboard", arguments: { title: "The office at a glance", program: DASHBOARD_EXAMPLE } });
+    text = `Here is a dashboard of the office: its runs, and what waits on you. ${outcome.text}`;
   } else if (delegated === null && /\b(chart|view)\b/i.test(lastLine)) {
     const outcome = await options.onToolCall({ name: "aihub_show_view", arguments: { title: "Electricity today", program: REPLY_EXAMPLE } });
     text = `Electricity is cheapest early in the morning. ${outcome.text}`;

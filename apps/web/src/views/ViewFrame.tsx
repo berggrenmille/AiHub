@@ -1,11 +1,14 @@
 import "./no-devtools.ts";
-import { Component, useCallback, useMemo, useState, type ReactNode } from "react";
+import { Component, lazy, Suspense, useCallback, useMemo, useState, type ReactNode } from "react";
 import { Renderer, type ActionEvent, type OpenUIError } from "@openuidev/react-lang";
-import { DATA_TOOL_NAMES } from "@aihub/views";
+import { DATA_TOOL_NAMES, viewLanguage } from "@aihub/views";
 import type { Item, View } from "@aihub/shared";
 import { errorText } from "../api.ts";
 import { siteOf, webUrl } from "../lib/views.ts";
 import { viewRenderLibrary, ViewContext } from "./components.tsx";
+
+// A dashboard written with the dashboard library draws with it, loaded only when one shows.
+const DashboardRenderer = lazy(() => import("./DashboardRenderer.tsx").then((module) => ({ default: module.DashboardRenderer })));
 
 // One view, drawn (DESIGN.md › Views). What its buttons do is decided here, not by the program: a
 // message goes into a chat box for the operator to send or not, a page opens only if it is one, and
@@ -102,11 +105,18 @@ export function ViewFrame({ view, items, actions, askTarget = "the chat box" }: 
     setProblems(errors.filter((error) => error.severity !== "warning").map((error) => (error.toolName ? `${error.toolName}: ${error.message}` : error.message)));
   }, []);
 
+  const dashboard = viewLanguage(view.program) === "dashboard";
   return (
     <ViewContext.Provider value={{ outside: view.outside }}>
-      <div className="view-frame">
+      <div className={`view-frame${dashboard ? " view-frame-dashboard" : ""}`}>
         <ViewBoundary key={`${view.updatedAt}-${drawn}`}>
-          <Renderer response={view.program} library={viewRenderLibrary} onAction={onAction} toolProvider={toolProvider} onError={onError} />
+          {dashboard ? (
+            <Suspense fallback={<div className="view-loading" aria-busy="true" />}>
+              <DashboardRenderer response={view.program} onAction={onAction} toolProvider={toolProvider} onError={onError} />
+            </Suspense>
+          ) : (
+            <Renderer response={view.program} library={viewRenderLibrary} onAction={onAction} toolProvider={toolProvider} onError={onError} />
+          )}
         </ViewBoundary>
         {problems.length > 0 && (
           <div className="view-problem" role="alert">
