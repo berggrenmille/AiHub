@@ -198,7 +198,7 @@ export function declineService(serviceId: string): Promise<Service> {
   return request<Service>(`/api/services/${encodeURIComponent(serviceId)}/decline`, json("POST", {}));
 }
 
-/** Starts a sign-in to an MCP server: the address to open in the browser. Codex finishes it. */
+/** Starts a sign-in to an MCP server: the address to open in the browser. The daemon finishes it when the service sends the browser back. */
 export function signInService(serviceId: string): Promise<ServiceSignInResponse> {
   return request<ServiceSignInResponse>(`/api/services/${encodeURIComponent(serviceId)}/sign-in`, json("POST", {}));
 }

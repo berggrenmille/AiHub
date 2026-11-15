@@ -14,7 +14,10 @@ import { MixedRuntime } from "./runtime/mixed-runtime.ts";
 import { Scheduler } from "./scheduler.ts";
 import { demoClaudeRuntime, demoRuntime } from "./runtime/fake-runtime.ts";
 import { installToken } from "./security.ts";
-import { buildServer } from "./server.ts";
+import { buildServer, SIGN_IN_CALLBACK } from "./server.ts";
+import { OfficeConnectors } from "./services/connectors.ts";
+import { CredentialVault, dpapiProtector, unprotectedKey } from "./services/credentials.ts";
+import { McpConnectors } from "./services/mcp-connectors.ts";
 import { Store } from "./store/store.ts";
 import { daemonAction, iconPath, windowsNames } from "./windows/names.ts";
 import { Tray } from "./windows/tray.ts";
@@ -28,13 +31,23 @@ if (log) sendOutputTo(log);
 const store = new Store(join(config.dataDir, "aihub.db"));
 const token = installToken(store);
 // Each staff member runs on Codex or Claude, by the model picked on their profile card. Codex runs
-// the office default and carries the services. The fake office has both, as fakes.
-const runtime = config.fakeRuntime
-  ? new MixedRuntime({ name: CODEX, runtime: demoRuntime() }, { name: CLAUDE, runtime: demoClaudeRuntime(), modelPrefix: "claude-" })
-  : new MixedRuntime(
-      { name: CODEX, runtime: new CodexRuntime({ command: pinnedCodexCommand(config.root), codexHome: config.codexHome }) },
-      { name: CLAUDE, runtime: new ClaudeRuntime({ claudeHome: config.claudeHome }), modelPrefix: "claude-" },
-    );
+// the office default. The fake office has both, as fakes.
+const codex = config.fakeRuntime ? null : new CodexRuntime({ command: pinnedCodexCommand(config.root), codexHome: config.codexHome });
+const runtime = codex
+  ? new MixedRuntime({ name: CODEX, runtime: codex }, { name: CLAUDE, runtime: new ClaudeRuntime({ claudeHome: config.claudeHome }), modelPrefix: "claude-" })
+  : new MixedRuntime({ name: CODEX, runtime: demoRuntime() }, { name: CLAUDE, runtime: demoClaudeRuntime(), modelPrefix: "claude-" });
+// AiHub reaches MCP servers itself, with sign-ins sealed for the operator's Windows account; ChatGPT
+// apps stay with Codex. The fake office keeps its fake services.
+const connectors = codex
+  ? new OfficeConnectors({
+      apps: codex.connectors,
+      mcp: new McpConnectors({
+        vault: new CredentialVault(store, process.platform === "win32" ? dpapiProtector() : unprotectedKey()),
+        redirectUrl: `http://127.0.0.1:${config.port}${SIGN_IN_CALLBACK}`,
+        version: pkg.version,
+      }),
+    })
+  : undefined;
 const platform = config.osIntegration
   ? windowsPlatform({
       names: windowsNames(config.windowsName),
@@ -45,7 +58,7 @@ const platform = config.osIntegration
       wake: config.background,
     })
   : NO_PLATFORM;
-const office = new Office({ store, runtime, vaultDir: config.vaultDir, platform });
+const office = new Office({ store, runtime, vaultDir: config.vaultDir, platform, connectors });
 
 // The daemon only listens on loopback (DESIGN.md › Architecture).
 const webRoot = join(config.root, "apps", "web", "dist");
@@ -66,6 +79,7 @@ try {
   await app.listen({ host: config.host, port: config.port });
 } catch (error) {
   await app.close();
+  await connectors?.close();
   await runtime.close();
   store.close();
   if ((error as NodeJS.ErrnoException).code !== "EADDRINUSE") throw error;
@@ -139,6 +153,7 @@ async function stop() {
   office.scheduler?.stop();
   await app.close();
   office.notebook.close();
+  await connectors?.close();
   await runtime.close();
   await platform.close();
   store.close();

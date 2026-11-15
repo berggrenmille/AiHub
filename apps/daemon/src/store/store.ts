@@ -91,7 +91,7 @@ export interface ConversationRecord extends Conversation {
 
 type Row = Record<string, SQLInputValue>;
 
-/** Where a service is, as AiHub keeps it. Codex keeps the sign-ins. */
+/** Where a service is, as AiHub keeps it. Sign-ins to MCP servers are sealed apart, in credentials; an app's stays with ChatGPT. */
 export type ServiceConfig =
   /** A ChatGPT app. `linkId` names one of its linked accounts; null for an app with one account, or not connected yet. */
   | { kind: "app"; appId: string; appName: string; linkId: string | null; account: string | null; connectUrl: string | null }
@@ -1652,6 +1652,28 @@ export class Store {
     this.db
       .prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value")
       .run(key, value);
+  }
+
+  // Credentials: sealed by the credential vault, never readable here -------------------------
+
+  getCredential(name: string): string | null {
+    const row = this.db.prepare("SELECT sealed FROM credentials WHERE name = ?").get(name) as { sealed: string } | undefined;
+    return row?.sealed ?? null;
+  }
+
+  setCredential(name: string, sealed: string) {
+    this.db
+      .prepare("INSERT INTO credentials (name, sealed, updated_at) VALUES (?, ?, ?) ON CONFLICT (name) DO UPDATE SET sealed = excluded.sealed, updated_at = excluded.updated_at")
+      .run(name, sealed, new Date().toISOString());
+  }
+
+  deleteCredential(name: string) {
+    this.db.prepare("DELETE FROM credentials WHERE name = ?").run(name);
+  }
+
+  /** Drops every credential, such as when the key that sealed them can't be opened any more. */
+  clearCredentials() {
+    this.db.exec("DELETE FROM credentials");
   }
 }
 

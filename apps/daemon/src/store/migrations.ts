@@ -464,4 +464,13 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX briefings_by_delivery ON briefings (delivered_at);
   `,
+
+  // v20: sign-ins AiHub keeps for services itself, each sealed with a key Windows protects for the operator.
+  `
+  CREATE TABLE credentials (
+    name TEXT PRIMARY KEY,
+    sealed TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  `,
 ];

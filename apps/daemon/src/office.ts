@@ -28,7 +28,7 @@ import { EventBus } from "./events.ts";
 import { Gateway, type GatewayTool } from "./gateway/gateway.ts";
 import { OFFICE_TOOLS } from "./gateway/tools.ts";
 import { RunQueue } from "./queue.ts";
-import { ContextUnavailableError, type AgentRuntime, type ContextOptions, type ModelSetting, type TurnBlocker, type TurnResult } from "./runtime/types.ts";
+import { ContextUnavailableError, type AgentRuntime, type ConnectorRuntime, type ContextOptions, type ModelSetting, type TurnBlocker, type TurnResult } from "./runtime/types.ts";
 import { defaultModel, describeModel, modelChoiceProblem, resolveModel } from "./staff/models.ts";
 import { DAILY_TURN_LIMIT, DAILY_TURN_RANGE, SUPERVISOR_LIMIT } from "./limits.ts";
 import { Notebook } from "./notes/notebook.ts";
@@ -159,6 +159,8 @@ export interface OfficeOptions {
   vaultDir?: string;
   /** Notifications, staying awake, and waking the PC. Nothing, when left out. */
   platform?: Platform;
+  /** Where services are reached. Left out, the runtime's own connectors, as in the fake office. */
+  connectors?: ConnectorRuntime | null;
 }
 
 /**
@@ -204,7 +206,7 @@ export class Office {
     this.toolsmith = new Toolsmith(this);
     this.views = new Views(this);
     this.staffReview = new StaffReview(this);
-    this.services = new Services(this, options.runtime.connectors ?? null);
+    this.services = new Services(this, options.connectors !== undefined ? options.connectors : (options.runtime.connectors ?? null));
     this.meetings = new Meetings(this);
     this.gateway = new Gateway(this.store, options.tools ?? OFFICE_TOOLS, (entry) => this.bus.publish({ type: "activity", entry }), {
       notebook: this.notebook,

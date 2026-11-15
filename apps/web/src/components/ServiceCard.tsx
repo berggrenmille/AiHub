@@ -116,7 +116,9 @@ export function ServiceCard({ service, intro, onApprove, onDecline, onSignIn, on
               </span>
             </p>
           )}
-          {service.kind !== "app" && <p className="tiny muted">Once approved, you sign in to it from this card. Codex keeps the sign-in; AiHub never sees your password.</p>}
+          {service.kind === "remote_mcp" && (
+            <p className="tiny muted">Once approved, you sign in to it from this card if it asks. AiHub keeps the sign-in, sealed for your Windows account, and never sees your password.</p>
+          )}
           <div className="button-row">
             <button type="submit" className="button primary" disabled={busy !== null || missing.length > 0} title={missing.length ? `Tick “${missing[0]!.what}” first` : undefined}>
               <Icon name="check" />
@@ -170,7 +172,8 @@ export function OperationList({ service }: { service: Service }) {
 
 /**
  * Sign in, connect at ChatGPT, and check again, for a service in use. A sign-in opens the service's
- * own page in a new tab; Codex finishes it there, and the daemon checks the service once it has.
+ * own page in a new tab, which sends the browser back to the daemon to finish it; the daemon then
+ * checks the service.
  */
 export function ServiceActions({ service, onSignIn, onRefresh }: { service: Service; onSignIn(): Promise<string>; onRefresh(): Promise<void> }) {
   const [busy, setBusy] = useState<"sign-in" | "refresh" | null>(null);

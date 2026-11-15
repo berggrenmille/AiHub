@@ -114,7 +114,7 @@ describe("MixedRuntime", () => {
     assert.equal((await runtime.account("Claude")).signedIn, false);
     assert.equal((await runtime.usageLimits())?.usedPercent, 10);
     assert.equal((await runtime.usageLimits("Claude"))?.usedPercent, 80);
-    // Services stay with Codex.
+    // ChatGPT apps are reached through Codex.
     assert.equal(runtime.connectors, codex.connectors);
 
     const closed: string[] = [];

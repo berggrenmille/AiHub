@@ -171,6 +171,23 @@ export interface ConnectorRuntime {
   signIn(endpoint: ServiceEndpoint): Promise<{ url: string; done: Promise<{ ok: boolean; error: string | null }> }>;
   /** Calls a tool. For an app, the arguments name the linked account as `link_id`. Throws when the service can't be reached. */
   call(endpoint: ServiceEndpoint, tool: string, args: Record<string, unknown>): Promise<ServiceCallResult>;
+  /**
+   * Finishes a sign-in when the service's page sends the browser back to AiHub's own address, for
+   * connectors that run sign-ins themselves rather than through Codex.
+   */
+  finishSignIn?(query: Record<string, string | undefined>): Promise<SignInReturn>;
+  /** Drops what is kept for a service, such as its sign-in, once the operator removes it. */
+  forget?(endpoint: ServiceEndpoint): Promise<void>;
+  /** Stops what the connectors started, such as programs on this PC. */
+  close?(): Promise<void>;
+}
+
+/** How a sign-in came back to AiHub. */
+export interface SignInReturn {
+  ok: boolean;
+  error: string | null;
+  /** The service it was for, when AiHub started it. */
+  endpoint: ServiceEndpoint | null;
 }
 
 export interface AgentRuntime {

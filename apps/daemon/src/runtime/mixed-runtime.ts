@@ -14,7 +14,7 @@ import {
 // Runs each turn on Codex or Claude, by the model it runs on (DESIGN.md › Architecture). Staff pick
 // their model on the profile card, so one office can have the Chief of Staff on Claude and a
 // supervisor on Codex. The primary runs the office default, and staff whose model the catalog
-// can't place. Services stay with the primary's connectors.
+// can't place. The runtime's connectors are the primary's: the daemon reaches ChatGPT apps through them.
 //
 // A context lives with one provider: a Codex thread can't continue on Claude. A context's ID says
 // which: the secondary's IDs carry its prefix, and IDs without one belong to the primary, so threads

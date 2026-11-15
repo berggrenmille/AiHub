@@ -106,6 +106,22 @@ function sendError(reply: FastifyReply, error: unknown) {
   throw error;
 }
 
+/** The path a service's sign-in page sends the browser back to. */
+export const SIGN_IN_CALLBACK = "/oauth/callback";
+
+/** The page the browser lands on after a service's sign-in: plain, with no script. */
+function signInPage(title: string, text: string): string {
+  const escape = (value: string) => value.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
+  return [
+    "<!doctype html>",
+    '<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">',
+    `<title>${escape(title)} · AiHub</title>`,
+    "<style>body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1rem;color:#1d1d1f;background:#fafaf7}",
+    "@media (prefers-color-scheme:dark){body{color:#ececec;background:#1c1c1e}}h1{font-size:1.25rem}</style></head>",
+    `<body><h1>${escape(title)}</h1><p>${escape(text)}</p></body></html>`,
+  ].join("");
+}
+
 /** A numeric record id from the URL, such as a policy version's. Anything else names no record. */
 function numericId(raw: string, what: string): number {
   const id = Number(raw);
@@ -357,6 +373,18 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     } catch (error) {
       return sendError(reply, error);
     }
+  });
+
+  // Where a service's sign-in page sends the browser back. It is outside /api, since the browser comes
+  // from the service's site without AiHub's token: the sign-in's own single-use state vouches for it.
+  // Its address carries the sign-in's code, so the request isn't logged.
+  app.get<{ Querystring: Record<string, string | undefined> }>(SIGN_IN_CALLBACK, { logLevel: "warn" }, async (request, reply) => {
+    const { ok, error, service } = await office.services.finishSignIn(request.query);
+    const target = service ? ` to ${service}` : "";
+    const [title, text] = ok
+      ? [`Signed in${target}`, "AiHub keeps the sign-in. You can close this tab and go back to AiHub."]
+      : [`The sign-in${target} didn't finish`, `${error ?? "No reason given."} Try again from the service's card in AiHub.`];
+    return reply.code(ok ? 200 : 400).type("text/html; charset=utf-8").send(signInPage(title, text));
   });
 
   app.post<{ Params: { id: string } }>("/api/services/:id/refresh", async (request, reply) => {

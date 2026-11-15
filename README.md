@@ -36,7 +36,7 @@ Staff can also run on Claude models with your Claude plan. Claude Code comes wit
 npm run claude -- auth login
 ```
 
-Codex is still needed: it runs the office default, web search, and services. The plan covers your own use of AiHub on your PC; a build you share with others would need API keys instead.
+Codex is still needed: it runs the office default, web search, and ChatGPT apps. The plan covers your own use of AiHub on your PC; a build you share with others would need API keys instead.
 
 ## Commands
 
@@ -100,7 +100,7 @@ In the fake office, try "watch my reading list" or "write a reader for my bank e
 
 ## Accounts and services
 
-Staff can read outside accounts, such as your mail, through services. A service is a ChatGPT app connected to your ChatGPT account, or an MCP server at an address or running on this PC. Ask the Chief of Staff in chat, such as "watch my inbox". If no service fits, she proposes one on a card. Approve it, then sign in from the card, or for an app, connect it at ChatGPT from the card's link. AiHub never sees your password: Codex keeps the sign-in.
+Staff can read outside accounts, such as your mail, through services. A service is a ChatGPT app connected to your ChatGPT account, or an MCP server at an address or running on this PC. Ask the Chief of Staff in chat, such as "watch my inbox". If no service fits, she proposes one on a card. Approve it, then sign in from the card, or for an app, connect it at ChatGPT from the card's link. AiHub never sees your password. It keeps the sign-in itself, sealed for your Windows account, and talks to MCP servers directly, so a service works for staff on Codex and Claude alike; only ChatGPT apps go through Codex. A service you signed in to before AiHub kept sign-ins itself asks you to sign in once more.
 
 Then she proposes a supervisor whose source is a read operation on the service, such as listing the latest mail. Preview reads the account now, so you see what the supervisor would get, and Approve waits for it. At each briefing AiHub reads the account in code and hands the supervisor only what is new, and each item opens where it came from. The card also lists the operations the supervisor may call itself, such as searching the mailbox: in chat and tasks, and at the briefing only those that read, a few times, to look closer at what is new. Unsafe ones never run at the briefing.
 

@@ -357,8 +357,9 @@ export class Services {
   }
 
   /**
-   * Starts a sign-in to an MCP server: the address for the operator's browser. Codex finishes it when
-   * the service redirects back; AiHub then checks the service again and says so in the chat.
+   * Starts a sign-in to an MCP server: the address for the operator's browser. The service sends the
+   * browser back to AiHub's callback, which finishes it; AiHub then checks the service again and says
+   * so in the chat.
    */
   async signIn(id: string): Promise<{ url: string }> {
     const record = this.get(id);
@@ -382,6 +383,18 @@ export class Services {
     return { url };
   }
 
+  /**
+   * A service's sign-in page sent the browser back to AiHub. Returns what the page tells the operator:
+   * the sign-in's outcome, and which service it was for.
+   */
+  async finishSignIn(query: Record<string, string | undefined>): Promise<{ ok: boolean; error: string | null; service: string | null }> {
+    if (!this.connectors?.finishSignIn) return { ok: false, error: "This office runs no sign-ins of its own.", service: null };
+    const returned = await this.connectors.finishSignIn(query);
+    const endpoint = returned.endpoint;
+    const record = endpoint && endpoint.kind !== "app" ? this.office.store.listServices().find((service) => service.config.kind !== "app" && service.config.server === endpoint.server) : undefined;
+    return { ok: returned.ok, error: returned.error, service: record?.name ?? null };
+  }
+
   /** The operator removes a service: nobody may call it, and sources on it stop. */
   remove(id: string): Service {
     const { store, bus, notebook } = this.office;
@@ -399,6 +412,8 @@ export class Services {
     });
     this.publish(removed);
     this.publishGrants();
+    // Its sign-in, and a program on this PC, go with it.
+    void this.connectors?.forget?.(endpointOf(record.config)).catch(() => {});
     for (const agentId of affected) {
       const agent = store.getAgent(agentId);
       if (agent) bus.publish({ type: "agent", agent });
@@ -614,7 +629,7 @@ function countLabels(tools: ServiceTool[]): string {
   return `${tools.length} operations, ${reads} of them reads.`;
 }
 
-/** The name Codex knows an MCP server by: unique, and only letters, digits, and underscores. */
+/** The name an MCP server goes by in AiHub's connections and sign-ins: unique, and only letters, digits, and underscores. */
 function serverName(name: string, id: string): string {
   const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 24) || "service";
   return `aihub_${slug}_${id.replace(/-/g, "").slice(0, 6)}`;
