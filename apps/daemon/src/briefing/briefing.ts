@@ -123,7 +123,8 @@ export async function runBriefing(
   options: { timeoutMs?: number; now?: Date } = {},
 ): Promise<BriefingOutcome> {
   const { store, bus } = office;
-  for (const item of store.resolveExpiredItems(LAPSED)) bus.publish({ type: "item", item });
+  const now = options.now ?? new Date();
+  for (const item of store.resolveExpiredItems(LAPSED, now)) bus.publish({ type: "item", item });
   const since = store.briefingDeliveries(1)[0] ?? new Date(0).toISOString();
 
   // Before any turn, check the providers staff run on can run one. A quiet morning needs none, so it goes out regardless.
@@ -134,7 +135,6 @@ export async function runBriefing(
 
   const briefing = office.openRun(CHIEF_OF_STAFF_ID, "briefing", "Morning briefing");
   office.setRunState(briefing.id, "collecting");
-  const now = options.now ?? new Date();
   const outcomes = await Promise.all(sections.map((section) => reportSection(office, section, since, now, options.timeoutMs)));
 
   // A report that couldn't run for a reason waiting may fix holds the whole briefing back.
