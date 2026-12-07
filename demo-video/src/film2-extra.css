@@ -1,0 +1,37 @@
+/* Additions for the second cut: sources on pods, connections, and the Jira story. */
+.pod-src { position: absolute; right: 8px; top: 8px; display: flex; align-items: center; gap: 5px; height: 23px; padding: 0 8px 0 6px; border-radius: 9px; background: rgba(16, 20, 29, 0.88); border: 1px solid #3a455e; color: #7b879c; font: 650 11px var(--font); white-space: nowrap; transform-origin: 100% 50%; }
+.pod-src svg { display: block; opacity: 0.55; }
+.pod-src .led { width: 6px; height: 6px; border-radius: 50%; background: #566076; }
+.pod-src.on { color: #eef2f8; border-color: #6f86c9; }
+.pod-src.on svg { opacity: 1; }
+.pod-src.on .led { background: #4ade80; box-shadow: 0 0 7px #4ade80; }
+.flowdot { position: absolute; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: #b9c8ff; box-shadow: 0 0 8px #9db4ff; }
+
+#card-connect { left: 84px; top: 210px; }
+#card-jira, #card-fix, #card-tools { left: 1216px; top: 170px; }
+#board { left: 1232px; top: 196px; }
+.svc { width: 50px; height: 50px; border-radius: 14px; display: grid; place-items: center; flex: none; }
+.status { padding: 5px 12px; border-radius: 10px; font: 700 14px var(--font); background: var(--surface-3); color: #95a1b6; white-space: nowrap; transform-origin: 50% 50%; }
+.status.ok { background: rgba(74, 222, 128, 0.16); color: #86efac; }
+.note { margin: 14px 0 0; font: 500 17px/1.4 var(--font); color: var(--muted); }
+.card .eyebrow .dot.blue { background: #5ab0ff; box-shadow: 0 0 0 5px rgba(90, 176, 255, 0.2); }
+
+.issue { display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin-bottom: 8px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--border); }
+.issue .key { width: 76px; flex: none; font: 700 15px Consolas, monospace; color: #8fb4ff; }
+.issue .tt { flex: 1; font: 650 19px/1.2 var(--font); }
+.chip.bug { background: rgba(255, 92, 108, 0.16); color: #ff9aa5; }
+.chip.high { background: rgba(255, 169, 77, 0.16); color: #ffc98a; }
+
+.kan { position: relative; height: 238px; margin-top: 4px; }
+.kan .col { position: absolute; top: 0; width: 172px; height: 238px; border-radius: 12px; background: #10141d; border: 1px solid var(--border); }
+.kan .col span { display: block; padding: 9px 11px; font: 700 12px var(--font); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.tk { position: absolute; left: 0; top: 0; width: 160px; height: 58px; padding: 8px 10px; border-radius: 10px; background: var(--surface-3); border: 1px solid #3a455e; box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35); }
+.tk b { display: block; font: 700 13px Consolas, monospace; color: #8fb4ff; }
+.tk i { display: block; margin-top: 3px; font: 600 13.5px var(--font); font-style: normal; color: #e8edf5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tk em { position: absolute; right: 8px; top: 7px; padding: 1px 7px; border-radius: 6px; font: 700 11px/16px var(--font); font-style: normal; background: rgba(124, 156, 255, 0.18); color: #b9c8ff; }
+.tk em.pr { background: rgba(74, 222, 128, 0.16); color: #86efac; }
+.toggle.unsafe.on { background: #f59e0b; }
+.item .src { display: inline-flex; align-items: center; gap: 6px; }
+
+/* A plain sentence under the tagline, not a row of keywords. */
+#outro-sub { top: 722px; font: 500 32px var(--font); letter-spacing: 0; text-transform: none; color: #b9c3d3; }

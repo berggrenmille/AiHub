@@ -1,0 +1,38 @@
+/* The director's cut: alarm, panic, the sell-off, the flashback, out of credits, and the small print. */
+#alarm { position: absolute; inset: 0; border-radius: 18px; pointer-events: none; opacity: 0; }
+.walker.run svg { animation-duration: 0.17s; }
+.walker.run .leg-left, .walker.run .leg-right { animation-duration: 0.17s; }
+.walker.run::after { content: "!"; position: absolute; left: 50%; top: -14px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: #ef4444; color: #fff; font: 800 14px/20px var(--font); text-align: center; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4); }
+
+#banner { left: 0; right: 0; top: 92px; height: 56px; display: flex; align-items: center; background: #b91c1c; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); overflow: hidden; }
+#banner .lab { flex: none; height: 100%; padding: 0 26px; display: flex; align-items: center; background: #fff; color: #b91c1c; font: 800 24px var(--display); letter-spacing: 0.08em; z-index: 1; }
+#banner .roll { flex: 1; overflow: hidden; }
+#roll { display: flex; width: max-content; white-space: nowrap; }
+#roll span { padding: 0 46px; font: 700 25px var(--font); color: #fff; }
+
+.card .eyebrow .dot.red { background: #ff5c6c; box-shadow: 0 0 0 5px rgba(255, 92, 108, 0.2); }
+#card-sell { left: 1216px; top: 176px; }
+.row.hold { padding: 13px 16px; }
+.row.hold .chip { font-weight: 800; transform-origin: 50% 50%; }
+#caption { z-index: 32; }
+#credits { left: 560px; top: 250px; width: 800px; padding: 46px 50px 40px; text-align: center; z-index: 35; background: #151a24; border: 2px solid #7a2a35; box-shadow: 0 40px 120px rgba(0, 0, 0, 0.75), 0 0 0 9999px rgba(7, 9, 16, 0.45); }
+#credits .ttl { font: 800 78px/1 var(--display); letter-spacing: 0.02em; color: #ff8a94; }
+#credits p { margin: 18px 0 26px; font: 500 27px var(--font); color: #c3ccdb; }
+#credits .btn { height: 70px; padding: 0 44px; font-size: 28px; border-radius: 18px; }
+#credits .btn.bad { background: #ef4444; color: #fff; }
+#credits .note { margin: 20px 0 0; font: 600 22px var(--font); color: #ff9aa5; }
+#click { z-index: 39; }
+#cursor { z-index: 40; }
+#next { inset: 0; z-index: 60; display: grid; place-items: center; font: 650 68px var(--display); letter-spacing: -0.01em; color: #e8edf5; }
+#wise { inset: 0; z-index: 60; text-align: center; }
+#wise-1 { position: absolute; left: 0; right: 0; top: 150px; font: 650 92px var(--display); letter-spacing: -0.02em; color: #f4f7fc; }
+#legal { position: absolute; left: 310px; width: 1300px; top: 330px; height: 480px; overflow: hidden; -webkit-mask-image: linear-gradient(transparent, #000 22%, #000 78%, transparent); mask-image: linear-gradient(transparent, #000 22%, #000 78%, transparent); }
+#legal-in { text-align: center; }
+#legal-in p { margin: 0 0 26px; font: 500 25px/1.55 var(--font); color: #9ba7bb; }
+#wise-3 { position: absolute; left: 0; right: 0; top: 890px; display: flex; gap: 12px; justify-content: center; align-items: center; font: 700 30px var(--display); color: #c3ccdb; }
+
+/* v2: Nils's access, opened by the viewer, with the view closing in on one row. */
+#card-nils { left: 1216px; top: 176px; z-index: 31; background: #151a24; }
+#card-nils .head2 { display: flex; gap: 16px; align-items: center; margin-bottom: 18px; }
+#card-nils .head2 h3 { margin: 6px 0 0; }
+#card-nils .row { transform-origin: 50% 50%; }
