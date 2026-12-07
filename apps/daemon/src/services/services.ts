@@ -1,4 +1,4 @@
-import type { AppListing, ProposedOperation, ProposedSource, RecordMapping, Service, ServiceGrant, ServiceStatus, UnsafeGrant } from "@aihub/shared";
+import type { AppListing, DashboardSourceRequest, ProposedOperation, ProposedSource, RecordMapping, Service, ServiceGrant, ServiceSource, ServiceStatus, UnsafeGrant } from "@aihub/shared";
 import { ConflictError, InvalidRequestError, NotFoundError } from "../errors.ts";
 import type { Caller } from "../gateway/gateway.ts";
 import type { Office } from "../office.ts";
@@ -352,6 +352,33 @@ export class Services {
     return { service, tool };
   }
 
+  /** Binds a read using the Chief's existing permission to look into the connected account. */
+  dashboardSource(input: DashboardSourceRequest): ServiceSource {
+    const { service, tool } = this.operationOn(input.service, input.operation);
+    if (service.chiefLook === "declined" || (service.chiefLook !== "allowed" && !this.office.chiefPermissions().lookIntoAccounts)) {
+      throw new Error(`The operator needs to allow the Chief of Staff to look into ${service.name} before she can bind it to a dashboard.`);
+    }
+    const { link_id: _pinned, ...args } = input.arguments;
+    this.checkDashboardRead(service, tool, args);
+    return { serviceId: service.id, operation: tool.name, arguments: args, mapping: input.mapping };
+  }
+
+  /** Rechecks the saved read against the service's current status and tool catalog before calling it. */
+  async readDashboardSource(serviceId: string, operation: string, args: Record<string, unknown>): Promise<ServiceCallResult> {
+    const service = this.office.store.getService(serviceId);
+    if (!service || !IN_USE.includes(service.status)) throw new Error(`${service?.name ?? "This service"} isn't in use.`);
+    const tool = service.tools.find((candidate) => candidate.name === operation);
+    if (!tool) throw new Error(`${service.name} no longer offers ${operation}.`);
+    this.checkDashboardRead(service, tool, args);
+    return this.call(serviceId, operation, args);
+  }
+
+  private checkDashboardRead(service: ServiceRecord, tool: ServiceTool, args: Record<string, unknown>) {
+    if (!this.onlyReads(service, tool)) throw new Error(`A dashboard can only fetch operations that read from their connected account. Choose a read operation on ${service.name}.`);
+    const problems = argumentProblems(tool.inputSchema, serviceArguments(service.config, args));
+    if (problems.length) throw new Error(`The arguments don't fit ${tool.name} on ${service.name}: ${problems.join(", ")}.`);
+  }
+
   // The operator ----------------------------------------------------------------
 
   /** The operator approves a proposed service. One that runs on this PC needs its tick. Then AiHub checks it. */
@@ -493,11 +520,9 @@ export class Services {
     if (!record || !IN_USE.includes(record.status)) throw new Error(`${record?.name ?? "This service"} isn't in use.`);
     if (record.status === "signed_out") throw new Error(`${record.name} is signed out. ${record.detail ?? "The operator signs in again from the Access panel."}`);
     if (!record.tools.some((tool) => tool.name === operation)) throw new Error(`${record.name} has no operation ${operation}.`);
-    const { link_id: _given, ...rest } = args;
     const { config } = record;
-    const pinned = config.kind === "app" && config.linkId ? { ...rest, link_id: config.linkId } : rest;
     try {
-      const result = await this.require().call(endpointOf(config), operation, pinned);
+      const result = await this.require().call(endpointOf(config), operation, serviceArguments(config, args));
       if (!result.ok && SIGNED_OUT.test(result.text)) this.lapsed(record, result.text);
       return result;
     } catch (error) {
@@ -727,6 +752,11 @@ export class Services {
   private activity(agentId: string | null, runId: string | null, summary: string, detail?: unknown) {
     this.office.bus.publish({ type: "activity", entry: this.office.store.addActivity({ agentId, runId, kind: "service", summary, detail }) });
   }
+}
+
+function serviceArguments(config: ServiceConfig, args: Record<string, unknown>): Record<string, unknown> {
+  const { link_id: _given, ...rest } = args;
+  return config.kind === "app" && config.linkId ? { ...rest, link_id: config.linkId } : rest;
 }
 
 const STATUS_TEXT: Record<ServiceStatus, string> = {

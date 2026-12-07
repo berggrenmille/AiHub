@@ -26,7 +26,7 @@ export function valueAt(value: unknown, path: string): unknown {
   if (!path.trim()) return value;
   let current = value;
   for (const part of path.split(".")) {
-    if (typeof current !== "object" || current === null) return undefined;
+    if (typeof current !== "object" || current === null || !Object.hasOwn(current, part)) return undefined;
     current = (current as Record<string, unknown>)[part];
   }
   return current;
@@ -65,13 +65,21 @@ export function mapRecords(output: unknown, mapping: RecordMapping): MappedRecor
       title: scalar(valueAt(entry, mapping.title)) ?? "(untitled)",
       time: mapping.time ? scalar(valueAt(entry, mapping.time)) : null,
       link: mapping.link ? linkOf(valueAt(entry, mapping.link)) : null,
-      fields: fieldsOf(entry as Record<string, unknown>, used),
+      fields: mapping.fields ? mappedFields(entry, mapping.fields) : fieldsOf(entry as Record<string, unknown>, used),
     });
   }
   if (list.length > 0 && records.length === 0) {
     throw new MappingProblem(`None of the ${list.length} entries has a "${mapping.key}" to key it by. ${describeShape(list[0])}`);
   }
   return records;
+}
+
+function mappedFields(entry: object, paths: Record<string, string>): Record<string, FieldValue> {
+  return Object.fromEntries(Object.entries(paths).slice(0, LIMITS.fields).map(([name, path]) => {
+    const value = valueAt(entry, path);
+    if (typeof value === "string") return [name, cut(value, LIMITS.value)];
+    return [name, typeof value === "number" || typeof value === "boolean" ? value : null];
+  }));
 }
 
 function scalar(value: unknown): string | null {

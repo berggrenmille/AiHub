@@ -151,8 +151,8 @@ describe("Services", () => {
   it("lets the Chief of Staff look without asking when the operator lets her", async () => {
     const { store, office, tool } = setUp();
     const mail = await connectMail(office, tool);
-    office.setChiefPermissions({ lookIntoAccounts: true, setUpTeams: false, unsafeGrants: true });
-    assert.deepEqual(office.chiefPermissions(), { lookIntoAccounts: true, setUpTeams: false, unsafeGrants: false }, "unsafe grants only come with setting teams up");
+    office.setChiefPermissions({ lookIntoAccounts: true, setUpTeams: false, unsafeGrants: true, manageStaff: false });
+    assert.deepEqual(office.chiefPermissions(), { lookIntoAccounts: true, setUpTeams: false, unsafeGrants: false, manageStaff: false }, "unsafe grants only come with setting teams up or managing staff");
     const read = await tool("aihub_look_into_service", { service: "Work mail", operation: "list_messages", arguments: { limit: 1 } });
     assert.equal(read.ok, true, read.text);
     assert.match(read.text, /BEGIN SOURCE DATA/);

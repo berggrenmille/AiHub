@@ -38,6 +38,10 @@ import {
   type RunProfile,
   type RunState,
   type SourceConnection,
+  type OfficeChange,
+  type OfficeChangeDetail,
+  type OfficeChangeStatus,
+  type OfficeChangeTarget,
   type StaffChange,
   type StaffChangeDetail,
   type WebGrant,
@@ -78,9 +82,10 @@ export interface AgentRecord extends StaffProfile {
   model: string | null;
   /** Its reasoning level. Null follows the model's default. */
   effort: string | null;
+  trustedDeveloper: boolean;
 }
 
-export type NewAgent = Omit<AgentRecord, "status" | "hiredAt" | "avatar" | "title" | "description" | "workingStyle" | "model" | "effort"> &
+export type NewAgent = Omit<AgentRecord, "status" | "hiredAt" | "avatar" | "title" | "description" | "workingStyle" | "model" | "effort" | "trustedDeveloper"> &
   Partial<Pick<AgentRecord, "avatar" | "title" | "description" | "workingStyle" | "model" | "effort">>;
 
 export interface ConversationRecord extends Conversation {
@@ -216,6 +221,10 @@ export class Store {
   /** The operator picks the model and reasoning level a staff member runs on. */
   setAgentModel(id: string, choice: { model: string | null; effort: string | null }) {
     this.db.prepare("UPDATE agents SET model = ?, effort = ? WHERE id = ?").run(choice.model, choice.effort, id);
+  }
+
+  setTrustedDeveloper(id: string, enabled: boolean) {
+    this.db.prepare("UPDATE agents SET trusted_developer = ? WHERE id = ?").run(Number(enabled), id);
   }
 
   /** The operator edits a staff member's profile. */
@@ -919,6 +928,69 @@ export class Store {
     return changes ? this.getStaffChange(id) : null;
   }
 
+  // Office changes ----------------------------------------------------------
+
+  createOfficeChange(input: {
+    change: OfficeChangeDetail;
+    targets: OfficeChangeTarget[];
+    headline: string;
+    reason: string;
+    proposedBy: string;
+    runId: string | null;
+    fromSourceData: boolean;
+    waitsBecause: string | null;
+    unsafe: string | null;
+    status: "applied" | "pending";
+    outcome: string | null;
+  }): OfficeChange {
+    const { kind, ...detail } = input.change;
+    const now = this.timestamp();
+    const { lastInsertRowid } = this.db
+      .prepare(
+        `INSERT INTO office_changes (kind, detail, targets, headline, reason, proposed_by, run_id, from_source_data, waits_because, unsafe, status, outcome, created_at, decided_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        kind,
+        JSON.stringify(detail),
+        JSON.stringify(input.targets),
+        input.headline,
+        input.reason,
+        input.proposedBy,
+        input.runId,
+        input.fromSourceData ? 1 : 0,
+        input.waitsBecause,
+        input.unsafe,
+        input.status,
+        input.outcome,
+        now,
+        input.status === "applied" ? now : null,
+      );
+    return this.getOfficeChange(Number(lastInsertRowid))!;
+  }
+
+  getOfficeChange(id: number): OfficeChange | null {
+    const row = this.db.prepare("SELECT * FROM office_changes WHERE id = ?").get(id) as Row | undefined;
+    return row ? toOfficeChange(row) : null;
+  }
+
+  /** Changes waiting for the operator, then the most recent others, newest first. */
+  listOfficeChanges(settledLimit = 40): OfficeChange[] {
+    const pending = this.db.prepare("SELECT * FROM office_changes WHERE status = 'pending'").all() as Row[];
+    const settled = this.db.prepare("SELECT * FROM office_changes WHERE status <> 'pending' ORDER BY id DESC LIMIT ?").all(settledLimit) as Row[];
+    return [...pending, ...settled].map(toOfficeChange).sort((a, b) => b.id - a.id);
+  }
+
+  /** Moves a change on from one of the given statuses. Returns null if it had already moved. */
+  settleOfficeChange(id: number, from: OfficeChangeStatus[], to: OfficeChangeStatus, outcome: string | null, targets?: OfficeChangeTarget[]): OfficeChange | null {
+    const current = this.getOfficeChange(id);
+    if (!current || !from.includes(current.status)) return null;
+    this.db
+      .prepare("UPDATE office_changes SET status = ?, outcome = ?, decided_at = ?, targets = ? WHERE id = ?")
+      .run(to, outcome, this.timestamp(), JSON.stringify(targets ?? current.targets), id);
+    return this.getOfficeChange(id);
+  }
+
   /** The operator approved new wording for a responsibility. */
   setResponsibilityText(id: string, text: { scope: string; standingInstructions: string }): Responsibility | null {
     const { changes } = this.db
@@ -1555,15 +1627,16 @@ export class Store {
     title: string;
     brief: string;
     runBudget: number;
+    trustedDeveloper?: boolean;
   }): Assignment {
     const id = crypto.randomUUID();
     const now = this.timestamp();
     this.db
       .prepare(
-        `INSERT INTO assignments (id, kind, requester_id, owner_id, parent_id, conversation_id, responsibility_id, title, brief, status, run_budget, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)`,
+        `INSERT INTO assignments (id, kind, requester_id, owner_id, parent_id, conversation_id, responsibility_id, title, brief, status, run_budget, created_at, updated_at, trusted_developer)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)`,
       )
-      .run(id, input.kind, input.requesterId, input.ownerId, input.parentId, input.conversationId, input.responsibilityId, input.title, input.brief, input.runBudget, now, now);
+      .run(id, input.kind, input.requesterId, input.ownerId, input.parentId, input.conversationId, input.responsibilityId, input.title, input.brief, input.runBudget, now, now, Number(input.trustedDeveloper ?? false));
     return this.getAssignment(id)!;
   }
 
@@ -1654,12 +1727,12 @@ export class Store {
 
   // Views -------------------------------------------------------------------
 
-  addView(view: Pick<View, "kind" | "agentId" | "runId" | "title" | "program" | "outside">): View {
+  addView(view: Pick<View, "kind" | "agentId" | "runId" | "title" | "program" | "outside"> & { dashboardSource?: ServiceSource }): View {
     const id = crypto.randomUUID();
     const at = this.timestamp();
     this.db
-      .prepare("INSERT INTO views (id, kind, agent_id, run_id, title, program, outside, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(id, view.kind, view.agentId, view.runId, view.title, view.program, view.outside, at, at);
+      .prepare("INSERT INTO views (id, kind, agent_id, run_id, title, program, outside, created_at, updated_at, dashboard_source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(id, view.kind, view.agentId, view.runId, view.title, view.program, view.outside, at, at, view.dashboardSource ? JSON.stringify(view.dashboardSource) : null);
     return this.getView(id)!;
   }
 
@@ -1669,9 +1742,17 @@ export class Store {
   }
 
   /** A new version of a view, such as a dashboard its author changed. */
-  updateView(id: string, update: Pick<View, "runId" | "title" | "program">): View {
-    this.db.prepare("UPDATE views SET run_id = ?, title = ?, program = ?, updated_at = ? WHERE id = ?").run(update.runId, update.title, update.program, this.timestamp(), id);
+  updateView(id: string, update: Pick<View, "runId" | "title" | "program"> & { dashboardSource?: ServiceSource | null }): View {
+    this.db.prepare(
+      "UPDATE views SET run_id = ?, title = ?, program = ?, updated_at = ?, dashboard_source = CASE WHEN ? THEN ? ELSE dashboard_source END WHERE id = ?",
+    ).run(update.runId, update.title, update.program, this.timestamp(), update.dashboardSource !== undefined ? 1 : 0,
+      update.dashboardSource ? JSON.stringify(update.dashboardSource) : null, id);
     return this.getView(id)!;
+  }
+
+  dashboardSourceOf(id: string): ServiceSource | null {
+    const row = this.db.prepare("SELECT dashboard_source FROM views WHERE id = ? AND kind = 'dashboard'").get(id) as Row | undefined;
+    return row?.dashboard_source ? JSON.parse(String(row.dashboard_source)) as ServiceSource : null;
   }
 
   viewsOfRun(runId: string): View[] {
@@ -1800,6 +1881,7 @@ function toAgentRecord(row: Row): AgentRecord {
     hiredAt: String(row.created_at),
     model: (row.model as string | null) ?? null,
     effort: (row.effort as string | null) ?? null,
+    trustedDeveloper: row.trusted_developer === 1,
   };
 }
 
@@ -1999,6 +2081,25 @@ export interface StaffNumbers {
 
 const STAFF_CHANGE_SELECT = "SELECT c.*, r.title AS responsibility_title FROM staff_changes c JOIN responsibilities r ON r.id = c.responsibility_id";
 
+function toOfficeChange(row: Row): OfficeChange {
+  return {
+    id: Number(row.id),
+    change: { kind: String(row.kind), ...(JSON.parse(String(row.detail)) as object) } as OfficeChangeDetail,
+    targets: JSON.parse(String(row.targets)) as OfficeChangeTarget[],
+    headline: String(row.headline),
+    reason: String(row.reason),
+    proposedBy: String(row.proposed_by),
+    runId: row.run_id as string | null,
+    fromSourceData: Number(row.from_source_data) === 1,
+    waitsBecause: row.waits_because as string | null,
+    unsafe: row.unsafe as string | null,
+    status: String(row.status) as OfficeChangeStatus,
+    outcome: row.outcome as string | null,
+    createdAt: String(row.created_at),
+    decidedAt: row.decided_at as string | null,
+  };
+}
+
 function toStaffChange(row: Row): StaffChange {
   return {
     id: Number(row.id),
@@ -2112,6 +2213,7 @@ function toAssignment(row: Row): Assignment & { responsibilityId: string | null 
     result: row.result as string | null,
     review: row.review as string | null,
     projectWork: row.project_work ? (JSON.parse(String(row.project_work)) as ProjectWork) : null,
+    ...(row.trusted_developer === 1 && { trustedDeveloper: true }),
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at),
   };

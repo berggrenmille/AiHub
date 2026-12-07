@@ -269,10 +269,15 @@ a {
 
 .app {
   display: flex;
-  height: 100vh;
+  height: 100%;
   /* The floor scales to fit and the rail shrinks to icons, so narrow windows work too. */
   min-width: 640px;
-  overflow: hidden;
+  /* clip, not hidden: nothing may scroll the app itself, such as a chat scrolling a new message into view. */
+  overflow: clip;
+  /* Type and spacing scale with the window: the sizes here are pixels for a 1440 × 810 window, and
+     useUiScale.ts sets the factor for the one the app is in. Lengths in vw and vh are zoomed too,
+     so anything inside that means the real window divides them by the factor. */
+  zoom: var(--ui-scale, 1);
 }
 
 .app-column {
@@ -290,6 +295,8 @@ a {
 }
 
 .main {
+  /* Holds the toasts, clear of a panel docked beside it. */
+  position: relative;
   flex: 1;
   min-width: 0;
   display: flex;
@@ -622,7 +629,7 @@ textarea {
   flex: none;
 }
 
-/* Rail: the office's navigation down the left edge (pages, then panels, then settings) */
+/* Rail: the office's navigation down the left edge (three places, a quiet group for the rest, then Settings) */
 
 .rail {
   position: relative;
@@ -721,17 +728,79 @@ textarea {
   margin-left: auto;
 }
 
-.rail-settings[open] > .rail-item {
-  background: var(--surface-2);
+/* The three places: the office, Today, and the Chief of Staff's chat. */
+
+.rail-primary {
+  gap: 4px;
+}
+
+.rail-primary .rail-item {
+  padding-block: 9px;
+  font-size: 14.5px;
+}
+
+.rail-chief .portrait {
+  flex: none;
+  margin: -3px;
+  border-radius: 50%;
+  background: var(--surface-3);
+}
+
+.rail-chief[aria-pressed="true"] {
+  background: var(--accent-soft);
+  box-shadow: none;
+}
+
+/* Everything else folds into one quiet group. */
+
+.rail-more {
+  display: grid;
+  gap: 2px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.rail-more-toggle,
+.rail-secondary .rail-item {
+  padding-block: 6px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.rail-more-toggle .icon,
+.rail-secondary .icon {
+  width: 16px;
+  height: 16px;
+  margin-inline: 1px;
+}
+
+.rail-more-toggle .rail-more-chevron {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  opacity: 0.7;
+  transition: transform 0.15s;
+}
+
+.rail-more-toggle .count-badge + .rail-more-chevron {
+  margin-left: 0;
+}
+
+.rail-more.open .rail-more-chevron {
+  transform: rotate(90deg);
+}
+
+.rail-more-toggle.holds-current {
   color: var(--text);
 }
 
-.popover-panel.rail-popover {
-  top: auto;
-  right: auto;
-  bottom: 0;
-  left: calc(100% + 10px);
-  width: 220px;
+.rail-more-toggle.holds-current > .icon:first-child {
+  color: var(--accent);
+}
+
+.rail-secondary[hidden] {
+  display: none;
 }
 
 .theme-choice {
@@ -802,7 +871,8 @@ textarea {
   color: var(--on-accent);
 }
 
-/* Top bar: the office's numbers on the Office page, then energy, health, the time, and the chat */
+/* Top bar: the office's numbers on the Office page, then energy, health and the time. It sits on
+   the page's own background, so the floor under it reads as the screen, not a box under a bar. */
 
 .topbar {
   position: relative;
@@ -810,11 +880,8 @@ textarea {
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 52px;
-  padding: 8px 14px;
-  background: var(--glass-bg);
-  backdrop-filter: blur(12px);
-  border-bottom: 1px solid var(--border);
+  min-height: 48px;
+  padding: 8px 14px 4px;
 }
 
 .topbar-context {
@@ -1021,29 +1088,6 @@ summary.hud-chip::-webkit-details-marker {
   color: #b9c6ff;
 }
 
-.chat-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 14px;
-  border-radius: 10px;
-  border: none;
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
-  color: var(--on-accent);
-  font-weight: 700;
-}
-
-.chat-button[aria-pressed="true"] {
-  filter: brightness(0.9);
-  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.35);
-}
-
-.chat-button .count-badge {
-  background: #ff5c6c;
-  color: #fff;
-  animation: pop 0.4s ease-out;
-}
-
 @media (max-width: 1280px) {
   /* Icons alone on narrower screens; the labels stay for screen readers and tooltips. */
   .rail {
@@ -1076,6 +1120,9 @@ summary.hud-chip::-webkit-details-marker {
     padding: 0 4px;
     font-size: 10.5px;
   }
+  .rail-more-chevron {
+    display: none;
+  }
 }
 
 @media (max-width: 980px) {
@@ -1086,14 +1133,6 @@ summary.hud-chip::-webkit-details-marker {
   .topbar-stats > span:last-child {
     display: none;
   }
-  .chat-button > span:not(.count-badge) {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
 }
 
 /* Office floor */
@@ -1102,7 +1141,7 @@ summary.hud-chip::-webkit-details-marker {
   flex: 1;
   display: flex;
   overflow: auto;
-  padding: 18px;
+  padding: 8px 14px 10px;
   min-height: 0;
 }
 
@@ -1387,6 +1426,16 @@ summary.hud-chip::-webkit-details-marker {
   background: #fff;
   color: #ff6b3d;
   font-weight: 900;
+}
+
+/* The invitation over the Chief of Staff in a new office: hers, not an alarm. */
+.quest-start {
+  background: linear-gradient(135deg, #6f8cff, #9a78f5);
+  box-shadow: 0 6px 18px rgba(111, 140, 255, 0.45);
+}
+
+.quest-start .quest-icon {
+  color: #5b6fe0;
 }
 
 .walker {
@@ -1906,6 +1955,21 @@ summary.hud-chip::-webkit-details-marker {
   box-shadow: -20px 0 50px rgba(0, 0, 0, 0.3);
   z-index: 20;
   animation: slide-in 0.22s ease-out;
+}
+
+/* With room for both, a panel docks beside the page, which narrows to make way; in a narrower
+   window it lies over the page's right edge. */
+@media (min-width: 1100px) {
+  .stage > .drawer {
+    position: relative;
+    flex: none;
+    width: clamp(380px, 32%, 460px);
+    box-shadow: none;
+  }
+
+  .stage > .assignments-drawer {
+    width: clamp(360px, 40%, 520px);
+  }
 }
 
 .drawer-head {
@@ -2835,8 +2899,8 @@ summary.hud-chip::-webkit-details-marker {
 /* Profile card */
 
 .profile-dialog {
-  width: min(940px, 94vw);
-  max-height: 90vh;
+  width: min(940px, calc(94vw / var(--ui-scale, 1)));
+  max-height: calc(90vh / var(--ui-scale, 1));
   padding: 0;
   border: 1px solid var(--border);
   border-radius: 22px;
@@ -2867,7 +2931,7 @@ summary.hud-chip::-webkit-details-marker {
   display: grid;
   grid-template-columns: 270px 1fr;
   grid-template-rows: minmax(0, 1fr);
-  height: min(86vh, 860px);
+  height: min(calc(86vh / var(--ui-scale, 1)), 860px);
 }
 
 .profile-hero {
@@ -3202,6 +3266,8 @@ summary.hud-chip::-webkit-details-marker {
 /* Pages and items */
 
 .view {
+  /* The page scrolls what it holds, hidden labels included: without this they sit outside its scroll area and stretch the app. */
+  position: relative;
   flex: 1;
   overflow: auto;
   padding: 22px 26px 30px;
@@ -3396,7 +3462,9 @@ summary.hud-chip::-webkit-details-marker {
 .today-view {
   display: grid;
   align-content: start;
-  gap: 26px;
+  gap: 30px;
+  /* Its items lay out by the page's own width, which a docked panel narrows. */
+  container-type: inline-size;
 }
 
 .today-view > .view-head,
@@ -3417,7 +3485,7 @@ summary.hud-chip::-webkit-details-marker {
 
 .today-block {
   display: grid;
-  gap: 12px;
+  gap: 14px;
 }
 
 .today-heading {
@@ -3437,10 +3505,50 @@ summary.hud-chip::-webkit-details-marker {
   font-weight: 500;
 }
 
-.today-decisions,
 .today-items {
   display: grid;
   gap: 8px;
+}
+
+.today-subheading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* The operator's own decisions: one group, the page's most prominent. */
+
+.today-decide {
+  display: grid;
+  gap: 8px;
+  padding: 14px 8px 8px;
+  border-radius: 18px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: linear-gradient(180deg, var(--accent-soft), transparent 120px), var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.today-decide .today-subheading {
+  padding-inline: 10px;
+  color: var(--text);
+}
+
+.today-decide .today-subheading .icon {
+  color: var(--accent);
+}
+
+.today-decisions {
+  display: grid;
+}
+
+.today-decisions li + li {
+  border-top: 1px solid var(--border);
 }
 
 .today-decision {
@@ -3448,25 +3556,211 @@ summary.hud-chip::-webkit-details-marker {
   align-items: center;
   gap: 12px;
   width: 100%;
-  padding: 12px 14px;
+  padding: 11px 10px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
   text-align: left;
   color: inherit;
-  border-left: 4px solid var(--waiting-fg);
+  transition: background 0.15s;
 }
 
 .today-decision:hover {
-  border-color: var(--accent);
-  border-left-color: var(--waiting-fg);
+  background: var(--accent-soft);
 }
 
 .today-decision > .icon:first-child {
-  color: var(--waiting-fg);
+  color: var(--accent);
 }
 
 .today-decision-title {
   flex: 1;
   min-width: 0;
+  font-size: 15px;
   font-weight: 700;
+}
+
+.today-decision-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  padding: 5px 8px 5px 12px;
+  border-radius: 9px;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  color: var(--on-accent);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+/* Then the items, by urgency. Each shows what it is and one action; the rest wait beside it. */
+
+.today-urgency {
+  display: grid;
+  gap: 8px;
+}
+
+.urgency-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--fyi);
+}
+
+.today-subheading.urgency-urgent {
+  color: var(--urgent);
+}
+
+.urgency-urgent > .urgency-dot {
+  background: var(--urgent);
+}
+
+.urgency-today > .urgency-dot {
+  background: var(--today);
+}
+
+.urgency-this_week > .urgency-dot {
+  background: var(--week);
+}
+
+.today-items .item-card {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 16px;
+  padding: 12px 12px 12px 14px;
+}
+
+.item-main {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.today-items .item-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+.item-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.item-meta .item-from::after {
+  content: " ·";
+}
+
+.item-meta time {
+  flex: none;
+}
+
+.item-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.item-more {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.item-more > * {
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+/* Three dots stand in for the quiet actions until they show. */
+.item-more::after {
+  content: "···";
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  font-weight: 800;
+  letter-spacing: 2px;
+  pointer-events: none;
+  transition: opacity 0.15s;
+}
+
+.item-card:hover .item-more > *,
+.item-card:focus-within .item-more > * {
+  opacity: 1;
+}
+
+.item-card:hover .item-more::after,
+.item-card:focus-within .item-more::after {
+  opacity: 0;
+}
+
+/* Nothing hovers on a touch screen, so the quiet actions show. */
+@media (hover: none) {
+  .item-more > * {
+    opacity: 1;
+  }
+
+  .item-more::after {
+    content: none;
+  }
+}
+
+.today-items .resolve-form,
+.today-items .item-card > .form-error {
+  grid-column: 1 / -1;
+}
+
+.today-items .resolve-form {
+  margin-top: 6px;
+}
+
+.today-fold {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px 6px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  transition: background 0.15s;
+}
+
+.today-fold:hover {
+  background: var(--surface-2);
+}
+
+.today-fold .icon {
+  color: var(--muted);
+  transform: rotate(90deg);
+  transition: transform 0.15s;
+}
+
+.today-fold[aria-expanded="true"] .icon {
+  transform: rotate(-90deg);
+}
+
+@container (max-width: 620px) {
+  .today-items .item-card {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 8px;
+  }
+
+  .item-actions {
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
 }
 
 .item-card[tabindex],
@@ -4253,12 +4547,9 @@ button.wikilink:hover {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 6px 14px;
-  border-top: 1px solid var(--border);
-  background: var(--glass-bg);
-  backdrop-filter: blur(12px);
+  padding: 4px 14px 8px;
   font-size: 12.5px;
-  min-height: 38px;
+  min-height: 36px;
   z-index: 25;
 }
 
@@ -4332,18 +4623,21 @@ button.wikilink:hover {
 }
 
 .toasts {
-  position: fixed;
-  top: 62px;
+  position: absolute;
+  top: 10px;
   right: 18px;
   display: grid;
   gap: 8px;
   z-index: 50;
-  width: min(340px, 90vw);
+  width: min(340px, calc(100% - 36px));
   pointer-events: none;
 }
 
-.with-drawer .toasts {
-  right: calc(min(450px, 92vw) + 18px);
+/* A docked panel is beside the page already; one lying over it needs the toasts moved clear. */
+@media (max-width: 1099.98px) {
+  .with-drawer .toasts {
+    right: calc(min(450px, 92vw) + 18px);
+  }
 }
 
 .toast-more {
@@ -6619,4 +6913,356 @@ button.meeting-room:focus-visible {
   padding: 6px 8px;
   border-radius: 8px;
   background: var(--warn-bg);
+}
+
+/* The first encounter: a new office opens on the Chief of Staff (Welcome.tsx). */
+
+.welcome-app {
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+.welcome-banner {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 60;
+  text-align: center;
+}
+
+.welcome-top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding: 18px 24px 0;
+}
+
+.welcome-top .rail-brand {
+  padding: 0;
+}
+
+.welcome {
+  /* Centred while it fits; from the top, and scrolling, once it doesn't. */
+  flex: none;
+  width: 100%;
+  max-width: 680px;
+  margin: auto;
+  padding: 8px 24px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  animation: fade-in 0.4s ease-out;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.welcome-intro {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  text-align: center;
+}
+
+.welcome-portrait {
+  display: grid;
+  place-items: center;
+  margin-bottom: 8px;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--border), 0 0 0 10px var(--accent-soft), var(--shadow);
+}
+
+.welcome-portrait .portrait {
+  display: block;
+  border-radius: 50%;
+}
+
+.welcome-intro h1 {
+  font-size: 34px;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.welcome-lede {
+  max-width: 62ch;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1.55;
+  text-wrap: balance;
+}
+
+.welcome-form {
+  display: grid;
+  gap: 10px;
+}
+
+.welcome-label {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.welcome-box {
+  display: grid;
+  border-radius: 18px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.welcome-box:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft), var(--shadow);
+}
+
+.welcome-box textarea {
+  min-height: 104px;
+  max-height: calc(40vh / var(--ui-scale, 1));
+  padding: 16px 18px 6px;
+  border: none;
+  border-radius: 18px 18px 0 0;
+  background: transparent;
+  font-size: 16px;
+  line-height: 1.5;
+  resize: none;
+}
+
+.welcome-box textarea:focus {
+  border: none;
+  box-shadow: none;
+}
+
+.welcome-box-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px 10px 18px;
+}
+
+.welcome-box-foot .button {
+  flex: none;
+  padding: 9px 16px;
+  font-size: 14.5px;
+}
+
+.welcome-examples {
+  display: grid;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.welcome-examples ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.welcome-chip {
+  padding: 7px 14px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text);
+  text-align: left;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.welcome-chip:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.welcome-signin {
+  display: grid;
+  gap: 8px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+}
+
+.welcome-signin h2 {
+  font-size: 16px;
+}
+
+.welcome-account {
+  display: grid;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.welcome-account-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.welcome-skip {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 600;
+  transition: background 0.15s, color 0.15s;
+}
+
+.welcome-skip:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+/* Settings: one page, with the model accounts, access, policy and projects panels as its sections. */
+
+.settings-view > .view-head,
+.settings-layout {
+  width: 100%;
+  max-width: 980px;
+  margin-inline: auto;
+}
+
+.settings-layout {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  align-items: start;
+  gap: 26px;
+}
+
+.settings-nav ul {
+  display: grid;
+  gap: 2px;
+}
+
+.settings-tab {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 600;
+  text-align: left;
+  transition: background 0.15s, color 0.15s;
+}
+
+.settings-tab > span:not(.count-badge) {
+  flex: 1;
+  min-width: 0;
+}
+
+.settings-tab:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.settings-tab[aria-current="true"] {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.settings-tab[aria-current="true"] .icon {
+  color: var(--accent);
+}
+
+.settings-body {
+  min-width: 0;
+}
+
+.settings-general {
+  display: grid;
+  gap: 16px;
+  max-width: 420px;
+}
+
+.settings-general h2 {
+  font-size: 16px;
+}
+
+/* A panel as a section: in the page's flow, as wide as it reads well, with no way to close it. */
+.settings-body > .drawer {
+  position: static;
+  width: 100%;
+  max-width: 680px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+  animation: fade-up 0.2s ease-out;
+}
+
+.settings-body > .drawer > .drawer-body {
+  overflow: visible;
+}
+
+.settings-body > .drawer > .drawer-head > .icon-button:last-child {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .settings-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .settings-nav ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .settings-tab {
+    width: auto;
+  }
+}
+
+/* A short window keeps the whole first encounter on screen. */
+@media (max-height: 780px) {
+  .welcome {
+    gap: 16px;
+    padding-bottom: 16px;
+  }
+
+  .welcome-top {
+    padding-top: 12px;
+  }
+
+  .welcome-portrait {
+    margin-bottom: 4px;
+    box-shadow: 0 0 0 1px var(--border), 0 0 0 6px var(--accent-soft), var(--shadow);
+  }
+
+  .welcome-portrait .portrait {
+    width: 92px;
+    height: 92px;
+  }
+
+  .welcome-intro h1 {
+    font-size: 28px;
+  }
+
+  .welcome-box textarea {
+    min-height: 84px;
+  }
+}
+
+/* With the sign-in step on it, the first encounter draws tighter so it still fits. */
+.welcome.signing-in {
+  gap: 16px;
+}
+
+.welcome.signing-in .welcome-box textarea {
+  min-height: 76px;
 }

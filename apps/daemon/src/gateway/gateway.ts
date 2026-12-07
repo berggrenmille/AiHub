@@ -1,5 +1,6 @@
 import type { TeamInput } from "../staff/teams.ts";
-import { RUN_KINDS, type AgentRole, type Assignment, type Meeting, type ModelChoice, type ModelOption, type PolicyVersion, type Proposal, type RecruitProposal, type RunKind, type RunProfile, type StaffChange, type StaffReader } from "@aihub/shared";
+import { RUN_KINDS, type AgentRole, type Assignment, type DashboardSourceRequest, type Meeting, type ModelChoice, type ModelOption, type PolicyVersion, type Proposal, type RecruitProposal, type RunKind, type RunProfile, type StaffChange, type StaffReader } from "@aihub/shared";
+import type { StaffChangeInput } from "../staff/office-changes.ts";
 import type { StaffChangeRequest } from "../staff/staff-changes.ts";
 import type { ReaderFile } from "../sources/reader.ts";
 import { z } from "zod";
@@ -16,12 +17,23 @@ export interface Caller {
   profile: RunProfile;
   /** The run's input holds source data, or reports written from it, even if its profile isn't data. */
   sourceData?: boolean;
+  /** The exact message the operator sent for this turn, when there was one. */
+  operatorMessage?: string;
+}
+
+export interface AssignTaskInput {
+  colleague: string;
+  title: string;
+  deliverable: string;
+  runBudget?: number;
+  project?: string;
+  trustedDeveloper?: true;
 }
 
 /** Questions and tasks between staff. Each records an assignment; the asking turn then ends. */
 export interface DelegationService {
   ask(caller: Caller, input: { colleague: string; question: string }): Assignment;
-  assign(caller: Caller, input: { colleague: string; title: string; deliverable: string; runBudget?: number; project?: string }): Assignment;
+  assign(caller: Caller, input: AssignTaskInput): Assignment;
   recruit(caller: Caller, input: { name: string; title: string; description: string; taskTitle: string; task: string; sources: string[] }): Assignment;
   review(caller: Caller, input: { worker: string; verdict: "accept" | "revise"; feedback?: string }): Assignment;
 }
@@ -40,7 +52,7 @@ export interface ViewService {
   /** A view under the caller's chat reply, or on its briefing section. */
   show(caller: Caller, input: { title: string; program: string }): string;
   /** Saves a dashboard, or a new version of the caller's one with the same title. */
-  saveDashboard(caller: Caller, input: { title: string; program: string }): string;
+  saveDashboard(caller: Caller, input: { title: string; program: string; source?: DashboardSourceRequest }): Promise<string>;
   /** The run read what another staff member or the office holds, so its views hold personal data. */
   tookInPersonal(runId: string): void;
 }
@@ -67,6 +79,8 @@ export interface OfficeServices {
   proposePolicy: ((caller: Caller, input: { body: string; reason: string }) => PolicyVersion) | null;
   /** Records a proposed change to a supervisor and shows it to the operator as an approval card. */
   proposeStaffChange: ((caller: Caller, input: { supervisor: string; change: StaffChangeRequest; reason: string }) => Promise<StaffChange>) | null;
+  /** Changes how staff already on the roster work, at once when the operator lets the Chief of Staff, or on a card. Returns what she is told. */
+  changeStaff?: ((caller: Caller, input: StaffChangeInput) => Promise<string>) | null;
   /** The models staff can run on. */
   models: (() => Promise<ModelOption[]>) | null;
   /** What workers run on, when the operator chose it: null for each to start on its supervisor's model. */
@@ -169,6 +183,7 @@ export class Gateway {
         approveOnOwn: this.services.approveOnOwn ?? null,
         proposePolicy: this.services.proposePolicy ?? null,
         proposeStaffChange: this.services.proposeStaffChange ?? null,
+        changeStaff: this.services.changeStaff ?? null,
         models: this.services.models ?? null,
         workerModel: this.services.workerModel ?? null,
         delegation: this.services.delegation ?? null,

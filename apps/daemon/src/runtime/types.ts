@@ -45,7 +45,7 @@ export interface ContextOptions {
   /** Developer instructions: the agent's charter and standing rules. */
   instructions: string;
   tools: ToolSpec[];
-  /** Working directory. Only workspace runs choose one; other profiles get an empty directory. */
+  /** Working directory for workspace or Trusted developer runs. */
   cwd?: string;
   /**
    * For a workspace run: how far it may go in `cwd`, a copy of one of the operator's projects
@@ -108,7 +108,7 @@ export interface RuntimeAccount {
   signedIn: boolean;
   /** Human-readable description, such as the account email and plan. */
   detail: string;
-  /** How the operator signs in, as a sentence, such as "Sign in to Codex from Models in the side rail." */
+  /** How the operator signs in, as a sentence, such as "Sign in to Codex from Models in Settings." */
   signIn?: string;
 }
 

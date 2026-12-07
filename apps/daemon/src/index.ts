@@ -97,7 +97,8 @@ try {
 }
 
 office.start();
-if (config.fakeRuntime) {
+// AIHUB_DEMO=off leaves the fake office empty, as a new operator finds it: Vera alone.
+if (config.fakeRuntime && process.env.AIHUB_DEMO !== "off") {
   seedDemoOffice(office);
   startDemoActivity(office);
 }

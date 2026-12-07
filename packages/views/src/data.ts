@@ -49,7 +49,7 @@ const AssignmentsInput = z
 
 const SourceInput = z
   .object({
-    source: z.string().trim().min(1).max(60).describe('A source\'s name, such as "Work calendar", from office_staff.'),
+    source: z.string().trim().min(1).max(60).describe('An existing office source by name, such as "Work calendar".'),
     from: z.iso.date().optional().describe("For a calendar: the first day, YYYY-MM-DD. Today when left out."),
     days: z.number().int().min(1).max(31).optional().describe("For a calendar: how many days. 7 when left out."),
     words: z.string().trim().max(200).optional().describe("Only records containing all of these words."),
@@ -57,11 +57,20 @@ const SourceInput = z
   })
   .strict();
 
+const DashboardRecordsInput = SourceInput.pick({ words: true, limit: true });
+
 const text = { type: "string" };
 const number = { type: "number" };
 const textOrNull = { type: ["string", "null"] };
 const iso = { type: "string", description: "ISO date and time; show it with @Time." };
 const isoOrNull = { type: ["string", "null"], description: "ISO date and time; show it with @Time." };
+const records = {
+  type: "array",
+  items: {
+    type: "object",
+    properties: { id: text, title: text, time: iso, link: text, fields: { type: "object", description: "Record fields by name, as supplied by its reader or mapping." } },
+  },
+};
 
 function rows(fields: Record<string, unknown>): Record<string, unknown> {
   return { type: "object", properties: { rows: { type: "array", items: { type: "object", properties: fields } } } };
@@ -144,7 +153,7 @@ export const DATA_TOOLS = {
   },
   source_records: {
     description:
-      "Reads one of the operator's sources now, as staff do. A calendar gives its events in a window; a folder gives one record per entry, with fields that depend on its reader.",
+      "Reads an existing office source now. Calendars return events. Folder and service sources return records with fields from their reader or mapping.",
     input: SourceInput,
     output: {
       type: "object",
@@ -155,9 +164,14 @@ export const DATA_TOOLS = {
           description: "For a calendar.",
           items: { type: "object", properties: { title: text, start: iso, end: iso, allDay: { type: "boolean" }, location: textOrNull, status: text } },
         },
-        records: { type: "array", description: "For a folder.", items: { type: "object" } },
+        records,
       },
     },
+  },
+  dashboard_records: {
+    description: "Reads the service bound to this dashboard when it was saved. Returns the mapped records from its fixed query, such as issues assigned to the operator in Jira.",
+    input: DashboardRecordsInput,
+    output: { type: "object", properties: { summary: text, records } },
   },
 } as const;
 

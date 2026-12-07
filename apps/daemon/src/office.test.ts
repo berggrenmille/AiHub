@@ -123,6 +123,7 @@ describe("Office", () => {
       "aihub_list_models",
       "aihub_propose_supervisor",
       "aihub_propose_team",
+      "aihub_change_staff",
       "aihub_propose_policy",
       "aihub_propose_staff_change",
       "aihub_ask_colleague",
@@ -219,7 +220,7 @@ describe("Office", () => {
 
     await office.refreshRuntimeStatus();
 
-    const codex = { provider: "Codex", signedIn: true, unavailable: false, detail: "operator@example.com, plan plus", signIn: "Sign in to Codex from Models in the side rail." };
+    const codex = { provider: "Codex", signedIn: true, unavailable: false, detail: "operator@example.com, plan plus", signIn: "Sign in to Codex from Models in Settings." };
     assert.deepEqual(office.snapshot().runtime, {
       signedIn: true,
       detail: "operator@example.com, plan plus",
@@ -231,7 +232,7 @@ describe("Office", () => {
 });
 
 describe("Staff on Codex and Claude", () => {
-  const CLAUDE_SIGN_IN = "Sign in to Claude from Models in the side rail.";
+  const CLAUDE_SIGN_IN = "Sign in to Claude from Models in Settings.";
 
   /** An office whose default runs on Codex, with Claude's models beside it, both fakes. */
   function mixedOffice() {
@@ -294,7 +295,7 @@ describe("Staff on Codex and Claude", () => {
     assert.deepEqual(
       status.providers?.map(({ provider, signedIn, signIn }) => ({ provider, signedIn, signIn })),
       [
-        { provider: "Codex", signedIn: true, signIn: "Sign in to Codex from Models in the side rail." },
+        { provider: "Codex", signedIn: true, signIn: "Sign in to Codex from Models in Settings." },
         { provider: "Claude", signedIn: false, signIn: CLAUDE_SIGN_IN },
       ],
     );
@@ -453,6 +454,34 @@ describe("Chat with any staff member", () => {
       store.recentMessages(5, chat.id).map((message) => message.body),
       ["Am I free on Friday?", "Friday is free."],
     );
+  });
+
+  it("applies Trusted developer only to direct chat and drops the privileged thread after revocation", async () => {
+    const { office, store, runtime } = withSupervisor();
+    const chat = office.openChat("schedule");
+    const latest = () => [...runtime.contexts.values()].at(-1)!;
+    office.chat(chat.id, "Earlier office conversation");
+    await office.queue.idle();
+    assert.equal(latest().options.profile, "data");
+
+    assert.throws(() => office.setTrustedDeveloper(CHIEF_OF_STAFF_ID, true), InvalidRequestError);
+    assert.equal(office.setTrustedDeveloper("schedule", true).trustedDeveloper, true);
+    office.chat(chat.id, "Read my other repository");
+    await office.queue.idle();
+    const trusted = latest();
+    assert.equal(trusted.options.profile, "trusted_developer");
+    assert.deepEqual(trusted.options.tools, []);
+    assert.deepEqual(trusted.inputs, ["Read my other repository"]);
+    const [reply] = store.recentMessages(1, chat.id);
+    assert.ok(reply && store.sourceDataAmong([reply.id]).has(reply.id));
+
+    await office.continueChat(chat.id, { title: "Automatic follow-up", input: "A report arrived", journal: "Reported" });
+    assert.equal(latest().options.profile, "data");
+    office.setTrustedDeveloper("schedule", false);
+    office.chat(chat.id, "What is next?");
+    await office.queue.idle();
+    assert.equal(runtime.turnContext?.profile, "data");
+    assert.equal(trusted.inputs.length, 1);
   });
 
   it("searches the web in cached mode once granted, and counts what follows a search as source data", async () => {

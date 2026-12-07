@@ -1,8 +1,9 @@
-import type { ActivityKind, View, ViewKind } from "@aihub/shared";
-import { checkView, viewGuide, type GuideKind } from "@aihub/views";
+import type { ActivityKind, DashboardSourceRequest, View, ViewKind } from "@aihub/shared";
+import { checkView, parseView, viewGuide, type GuideKind } from "@aihub/views";
 import { ConflictError, NotFoundError } from "../errors.ts";
 import type { Caller, ViewService } from "../gateway/gateway.ts";
 import type { Office } from "../office.ts";
+import { checkProposedSource } from "../sources/collect.ts";
 
 // Views (DESIGN.md › Views): staff hand in OpenUI Lang programs through gateway tools, AiHub checks
 // each one and keeps those that pass. A view in a reply or a briefing section shows under the message
@@ -69,19 +70,32 @@ export class Views implements ViewService {
   }
 
   /** Saves a dashboard, or a new version of one the caller saved under the same title. */
-  saveDashboard(caller: Caller, input: { title: string; program: string }): string {
+  async saveDashboard(caller: Caller, input: { title: string; program: string; source?: DashboardSourceRequest }): Promise<string> {
     const { store, bus } = this.office;
     const agent = store.getAgent(caller.agentId);
     if (!agent) throw new NotFoundError(`No agent ${caller.agentId}`);
     const notes = this.check(caller, input.program, true);
+    const readsSource = parseView(input.program).queryStatements.some(({ toolAST }) => toolAST?.k === "Str" && toolAST.v === "dashboard_records");
+    if (input.source && agent.role !== "chief_of_staff") throw new Error("Ask the Chief of Staff to bind a service to a dashboard.");
+    if (input.source && !readsSource) throw new Error('Use Query("dashboard_records", {}, {records: []}) in the dashboard program to read its service.');
+    const source = input.source ? this.office.services.dashboardSource(input.source) : undefined;
+    if (source) {
+      await checkProposedSource({ kind: "service", label: input.title, service: source }, "", {
+        now: new Date(),
+        callService: (id, operation, args) => this.office.services.readDashboardSource(id, operation, args),
+      });
+    }
     const existing = store.findDashboard(caller.agentId, input.title);
+    if (readsSource && !source && (!existing || !store.dashboardSourceOf(existing.id))) {
+      throw new Error('This dashboard has no service bound to it. Include the service, operation, fixed arguments, and record mapping in "source" when saving.');
+    }
     if (!existing && store.dashboards().length >= MAX_DASHBOARDS) {
       throw new Error(`The office has ${MAX_DASHBOARDS} dashboards, the most it keeps. Ask the operator to remove one first.`);
     }
     // Dashboards fetch office data, so their outside images always wait for a click.
     const view = existing
-      ? store.updateView(existing.id, { runId: caller.runId, title: input.title, program: input.program })
-      : store.addView({ kind: "dashboard", agentId: caller.agentId, runId: caller.runId, title: input.title, program: input.program, outside: "ask" });
+      ? store.updateView(existing.id, { runId: caller.runId, title: input.title, program: input.program, dashboardSource: readsSource ? source : null })
+      : store.addView({ kind: "dashboard", agentId: caller.agentId, runId: caller.runId, title: input.title, program: input.program, outside: "ask", dashboardSource: source });
     bus.publish({ type: "view", view });
     this.activity(agent.id, caller.runId, "view", `${agent.name} ${existing ? "updated" : "made"} the dashboard "${view.title}"`);
     this.office.notebook.journal(agent.id, `${existing ? "Updated" : "Made"} the dashboard "${view.title}" for the operator.`, caller.runId);

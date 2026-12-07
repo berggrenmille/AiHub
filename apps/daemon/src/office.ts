@@ -42,13 +42,14 @@ import { CHIEF_OF_STAFF, CHIEF_OF_STAFF_CONVERSATION_ID } from "./staff/chief-of
 import { DIRECT_CHAT_INSTRUCTIONS } from "./staff/supervisor.ts";
 import { instructionsFor } from "./staff/identity.ts";
 import { describeWeb, normalizeSites, webAccessOf } from "./staff/web.ts";
-import { Delegation } from "./staff/delegation.ts";
+import { Delegation, TRUSTED_DEVELOPER_INSTRUCTIONS } from "./staff/delegation.ts";
 import { Toolsmith } from "./staff/toolsmith.ts";
 import { Views } from "./views/views.ts";
 import { approveOnOwn, proposeSupervisor } from "./staff/proposals.ts";
 import { proposeTeam } from "./staff/teams.ts";
 import { proposePolicy } from "./staff/policy.ts";
 import { StaffReview } from "./staff/review.ts";
+import { changeStaff } from "./staff/office-changes.ts";
 import { proposeStaffChange } from "./staff/staff-changes.ts";
 import { Services } from "./services/services.ts";
 import { Meetings } from "./staff/meetings.ts";
@@ -110,6 +111,7 @@ interface ChatPrompt {
   messageId: number | null;
   journal: string;
   sourceData: boolean;
+  trustedDeveloper?: boolean;
 }
 
 /** What a chat turn sends into its thread. */
@@ -130,7 +132,8 @@ const TURN_LIMIT_SETTING = "daily_turn_limit";
 const OFFICE_DEFAULT_SETTING = "office_default_model";
 const WORKER_MODEL_SETTING = "worker_model";
 const CHIEF_PERMISSIONS_SETTING = "chief_permissions";
-const NO_PERMISSIONS: ChiefPermissions = { lookIntoAccounts: false, setUpTeams: false, unsafeGrants: false };
+// Changing how staff already here work is on from the start: each change leaves a receipt the operator can undo.
+const DEFAULT_PERMISSIONS: ChiefPermissions = { lookIntoAccounts: false, setUpTeams: false, unsafeGrants: false, manageStaff: true };
 /** How long the runtime's list of models is kept before it is read again. */
 const MODEL_CATALOG_TTL_MS = 60 * 60_000;
 
@@ -256,6 +259,7 @@ export class Office {
       approveOnOwn: (_caller, proposalId) => approveOnOwn(this, proposalId),
       proposePolicy: (caller, input) => proposePolicy(this, caller, input),
       proposeStaffChange: (caller, input) => proposeStaffChange(this, caller, input),
+      changeStaff: (caller, input) => changeStaff(this, caller, input),
       models: () => this.models(),
       workerModel: () => this.workerModel(),
       delegation: this.delegation,
@@ -330,6 +334,20 @@ export class Office {
     this.notebook.syncProfile(agentId);
     this.bus.publish({ type: "agent", agent });
     return agent;
+  }
+
+  setTrustedDeveloper(agentId: string, enabled: boolean): Agent {
+    const agent = this.store.getAgent(agentId);
+    if (!agent) throw new NotFoundError(`No active staff member ${agentId}`);
+    if (agent.role !== "supervisor") throw new InvalidRequestError("Trusted developer access is available to supervisors.");
+    if (Boolean(agent.trustedDeveloper) === enabled) return agent;
+    this.store.setTrustedDeveloper(agentId, enabled);
+    const updated = this.store.getAgent(agentId)!;
+    this.bus.publish({ type: "agent", agent: updated });
+    this.activity(agentId, null, "project", enabled
+      ? `Unsafe: The operator gave ${agent.name} Trusted developer access`
+      : `The operator took Trusted developer access away from ${agent.name}`);
+    return updated;
   }
 
   /** A provider's usage window, as the runtime reports it; the office default's provider when none is named. */
@@ -551,26 +569,30 @@ export class Office {
   /** What the Chief of Staff may do without asking. Each is off until the operator turns it on. */
   chiefPermissions(): ChiefPermissions {
     const raw = this.store.getSetting(CHIEF_PERMISSIONS_SETTING);
-    if (!raw) return NO_PERMISSIONS;
+    if (!raw) return DEFAULT_PERMISSIONS;
     try {
       const value = JSON.parse(raw) as Partial<ChiefPermissions>;
       const setUpTeams = value.setUpTeams === true;
-      return { lookIntoAccounts: value.lookIntoAccounts === true, setUpTeams, unsafeGrants: setUpTeams && value.unsafeGrants === true };
+      const manageStaff = value.manageStaff !== false;
+      return { lookIntoAccounts: value.lookIntoAccounts === true, setUpTeams, unsafeGrants: (setUpTeams || manageStaff) && value.unsafeGrants === true, manageStaff };
     } catch {
-      return NO_PERMISSIONS;
+      return DEFAULT_PERMISSIONS;
     }
   }
 
-  /** The operator decides what the Chief of Staff may do without asking. Unsafe grants come only with setting teams up. */
-  setChiefPermissions(permissions: ChiefPermissions): ChiefPermissions {
+  /** The operator decides what the Chief of Staff may do without asking. Unsafe grants come only with setting teams up or managing staff. */
+  setChiefPermissions(permissions: Omit<ChiefPermissions, "manageStaff"> & { manageStaff?: boolean }): ChiefPermissions {
     const before = this.chiefPermissions();
-    const next: ChiefPermissions = { ...permissions, unsafeGrants: permissions.setUpTeams && permissions.unsafeGrants };
+    // Left out, managing staff stays as it was.
+    const manageStaff = permissions.manageStaff ?? before.manageStaff;
+    const next: ChiefPermissions = { ...permissions, manageStaff, unsafeGrants: (permissions.setUpTeams || manageStaff) && permissions.unsafeGrants };
     this.store.setSetting(CHIEF_PERMISSIONS_SETTING, JSON.stringify(next));
     const name = this.store.getAgent(CHIEF_OF_STAFF.id)?.name ?? "the Chief of Staff";
     const words: Record<keyof ChiefPermissions, string> = {
       lookIntoAccounts: "look into connected accounts",
       setUpTeams: "hire staff and set teams up",
       unsafeGrants: "grant what breaks the data boundary",
+      manageStaff: "change how staff already here work",
     };
     for (const key of Object.keys(words) as Array<keyof ChiefPermissions>) {
       if (next[key] === before[key]) continue;
@@ -662,6 +684,7 @@ export class Office {
       notes: this.notebook.list(),
       policies: this.store.listPolicies(),
       staffChanges: this.store.listStaffChanges(),
+      changes: this.store.listOfficeChanges(),
       // The briefing's views show on the Today page, even once its message is older than the chat's recent ones.
       views: this.store.listViews([...messages.map((message) => message.id), ...(briefing ? [briefing.messageId] : [])]),
       services: this.services.list(),
@@ -832,6 +855,7 @@ export class Office {
       messageId: message.id,
       journal: `Talked with the operator about "${clip(text.replace(/\s+/g, " "), 80)}".`,
       sourceData: false,
+      trustedDeveloper: member.role === "supervisor" && member.trustedDeveloper,
     };
     this.queue.enqueue("interactive", () => this.reply(run.id, conversation.id, prompt).then(() => {}));
     return { message, run };
@@ -854,21 +878,27 @@ export class Office {
     const conversation = this.store.getConversation(conversationId)!;
     const agent = this.store.getAgentRecord(conversation.agentId)!;
     const run = this.store.getRun(runId)!;
-    // A data run's chat reads its sources, so everything it writes counts as source data.
-    const caller = { agentId: agent.id, runId, profile: agent.profile, sourceData: prompt.sourceData || agent.profile === "data" };
-    const web = this.store.webGrantOf(agent.id);
+    const trusted = prompt.trustedDeveloper === true && agent.status === "active" && agent.role === "supervisor" && agent.trustedDeveloper;
+    const profile = trusted ? "trusted_developer" : agent.profile;
+    // Treat anything read from local files or personal sources as source data.
+    const caller = {
+      agentId: agent.id,
+      runId,
+      profile,
+      sourceData: trusted || prompt.sourceData || agent.profile === "data",
+      operatorMessage: prompt.messageId !== null ? prompt.text : undefined,
+    };
+    const web = trusted ? null : this.store.webGrantOf(agent.id);
     const charter = instructionsFor(agent, {
       responsibility: this.store.activeResponsibilityOf(agent.id),
-      sources: this.sourceNamesOf(agent.id),
-      web,
       policy: this.store.currentPolicy()?.body,
-      operations: this.operationsOf(agent.id),
+      ...(!trusted && { sources: this.sourceNamesOf(agent.id), web, operations: this.operationsOf(agent.id) }),
     });
     const model = await this.modelFor(agent);
     // Every turn of a thread is offered the same tools, so a follow-up doesn't restart the thread.
     const options: ContextOptions = {
-      profile: agent.profile,
-      instructions: agent.role === "chief_of_staff" ? charter : `${charter}\n\n${DIRECT_CHAT_INSTRUCTIONS}`,
+      profile,
+      instructions: trusted ? `${charter}\n\n${TRUSTED_DEVELOPER_INSTRUCTIONS}` : agent.role === "chief_of_staff" ? charter : `${charter}\n\n${DIRECT_CHAT_INSTRUCTIONS}`,
       tools: this.gateway.specsFor(caller, "chat"),
       web: webAccessOf(web),
       model,
@@ -876,7 +906,7 @@ export class Office {
     this.setRunState(runId, "working");
     this.chats.set(runId, conversationId);
     this.views.replying(runId);
-    this.activity(agent.id, runId, "run_started", run.kind === "chat" ? `${agent.name} is replying in chat` : `${agent.name}: ${run.title}`);
+    this.activity(agent.id, runId, "run_started", trusted ? `Unsafe: ${agent.name} is replying with Trusted developer access` : run.kind === "chat" ? `${agent.name} is replying in chat` : `${agent.name}: ${run.title}`);
 
     const turn = (contextId: string, input: string): Promise<TurnResult> =>
       this.runtime.runTurn(contextId, {
@@ -985,8 +1015,8 @@ export class Office {
     this.activity(agent.id, runId, "web", `${agent.name} ${what}`);
   }
 
-  /** The operator gives a staff member web search, or with null takes it away. */
-  setWebGrant(agentId: string, grant: WebGrant | null): Agent {
+  /** Gives a staff member web search, or with null takes it away: the operator, or whoever `by` names for them. */
+  setWebGrant(agentId: string, grant: WebGrant | null, by: string = "The operator"): Agent {
     const record = this.store.getAgentRecord(agentId);
     if (!record || record.status !== "active") throw new NotFoundError(`No staff member ${agentId}`);
     // Live search is an unsafe grant, so only the operator gives it, here (DESIGN.md › Authority and data boundaries).
@@ -994,9 +1024,9 @@ export class Office {
     this.store.setWebGrant(agentId, given);
     const agent = this.store.getAgent(agentId)!;
     this.bus.publish({ type: "agent", agent });
-    const summary = given ? `The operator gave ${agent.name} ${describeWeb(given)}` : `The operator took web search away from ${agent.name}`;
+    const summary = given ? `${by} gave ${agent.name} ${describeWeb(given)}` : `${by} took web search away from ${agent.name}`;
     this.bus.publish({ type: "activity", entry: this.store.addActivity({ agentId, runId: null, kind: "web", summary: given?.live ? `Unsafe: ${summary}` : summary }) });
-    this.notebook.journal(agentId, given ? `The operator gave me ${describeWeb(given)}.` : "The operator took my web search away.");
+    this.notebook.journal(agentId, given ? `${by} gave me ${describeWeb(given)}.` : `${by} took my web search away.`);
     return agent;
   }
 
@@ -1029,8 +1059,8 @@ export class Office {
     return this.withOfficeDefault(this.catalog?.models ?? []);
   }
 
-  /** The operator picks what a staff member runs on. Null follows the default. */
-  async setModel(agentId: string, choice: ModelChoice): Promise<Agent> {
+  /** Picks what a staff member runs on: the operator, or whoever `by` names for them. Null follows the default. */
+  async setModel(agentId: string, choice: ModelChoice, by: string = "The operator"): Promise<Agent> {
     const record = this.store.getAgentRecord(agentId);
     if (!record || record.status !== "active") throw new NotFoundError(`No staff member ${agentId}`);
     let catalog: ModelOption[];
@@ -1050,8 +1080,8 @@ export class Office {
     // A move to another provider can bring it into the office, or leave it unused: say who is signed in now.
     if (providerOf(setting.model) !== before) void this.refreshRuntimeStatus().catch(() => {});
     const what = `${choice.model === null ? "the default model, " : ""}${describeModel(setting, catalog)}`;
-    this.activity(agentId, null, "model", `The operator set ${agent.name} to run on ${what}`);
-    this.notebook.journal(agentId, `The operator set me to run on ${what}.`);
+    this.activity(agentId, null, "model", `${by} set ${agent.name} to run on ${what}`);
+    this.notebook.journal(agentId, `${by} set me to run on ${what}.`);
     return agent;
   }
 
@@ -1074,21 +1104,26 @@ export class Office {
     const agent = this.store.getAgentRecord(task.agentId)!;
     const workspace = task.workspace ?? null;
     // A project task's run reaches the project's files and nothing of the office's (DESIGN.md › Projects).
-    const profile = workspace ? "workspace" : agent.profile;
-    const caller = { agentId: agent.id, runId, profile, sourceData: task.sourceData ?? agent.profile === "data" };
+    const assignment = task.kind === "assignment" && task.assignmentId ? this.store.getAssignment(task.assignmentId) : null;
+    const trusted = assignment?.trustedDeveloper === true && assignment.ownerId === agent.id;
+    const profile = trusted ? "trusted_developer" : workspace ? "workspace" : agent.profile;
+    const caller = { agentId: agent.id, runId, profile, sourceData: trusted || (task.sourceData ?? agent.profile === "data") };
     this.setRunState(runId, "working");
-    this.activity(agent.id, runId, "run_started", `${agent.name}: ${task.title}`);
+    this.activity(agent.id, runId, "run_started", trusted ? `Unsafe: ${agent.name} is using Trusted developer access for "${task.title}"` : `${agent.name}: ${task.title}`);
     let text = "";
     let blocker: TurnBlocker | null = null;
     let provider: string | null = null;
     try {
+      if (trusted && (agent.status !== "active" || agent.role !== "supervisor" || !agent.trustedDeveloper)) {
+        throw new Error("The operator revoked Trusted developer access for this task.");
+      }
       // A worker has no responsibility of its own: it works under its supervisor's, the run's.
       const responsibility =
         this.store.activeResponsibilityOf(agent.id) ?? (task.responsibilityId ? this.store.getResponsibility(task.responsibilityId) : null);
-      const web = task.web === false ? null : this.store.webGrantOf(agent.id);
+      const web = trusted || task.web === false ? null : this.store.webGrantOf(agent.id);
       const model = await this.modelFor(agent);
       const policy = this.store.currentPolicy()?.body;
-      const identity = workspace
+      const identity = workspace || trusted
         ? instructionsFor(agent, { responsibility, web, policy })
         : instructionsFor(agent, { responsibility, sources: this.sourceNamesOf(agent.id), web, policy, operations: this.operationsOf(agent.id) });
       const contextId = await this.runtime.startContext({
@@ -1100,10 +1135,10 @@ ${task.instructions}`,
         ephemeral: true,
         web: webAccessOf(web),
         model,
-        ...(workspace && { cwd: workspace.cwd, projectAccess: workspace.access }),
+        ...(workspace && (trusted ? { cwd: workspace.cwd } : { cwd: workspace.cwd, projectAccess: workspace.access })),
       });
       // Notes can hold what staff learned from personal sources, so a project run doesn't read them.
-      const memory = task.memory === false || workspace ? null : this.notebook.memoryFor(agent.id);
+      const memory = task.memory === false || workspace || trusted ? null : this.notebook.memoryFor(agent.id);
       const result = await this.runtime.runTurn(contextId, {
         input: memory ? `${memory}\n\n${task.input}` : task.input,
         model,
@@ -1146,15 +1181,16 @@ ${task.instructions}`,
       }
     }
     if (!saved) return this.rebuildContext(conversation, options, prompt, runId);
-    return { contextId: saved, ...this.withPosted(conversation, prompt) };
+    return { contextId: saved, ...this.withPosted(conversation, prompt, options.profile === "trusted_developer") };
   }
 
   /**
    * A live thread hasn't seen what was posted to its chat since its last turn, such as the morning
    * briefing or a notice. The turn brings that in first; a briefing comes inside data markers.
    */
-  private withPosted(conversation: ConversationRecord, prompt: ChatPrompt): Omit<ThreadInput, "contextId"> {
+  private withPosted(conversation: ConversationRecord, prompt: ChatPrompt, trusted: boolean): Omit<ThreadInput, "contextId"> {
     const seenMessageId = this.store.lastMessageId(conversation.id);
+    if (trusted) return { input: prompt.text, sourceData: true, seenMessageId };
     const posted = this.store
       .messagesAfter(conversation.id, conversation.seenMessageId)
       .filter((message) => message.author === "agent" && (message.kind === "briefing" || message.kind === "notice" || message.kind === "review"))
@@ -1199,6 +1235,7 @@ ${task.instructions}`,
     this.store.setConversationContext(conversation.id, contextId, fingerprintOf(options));
     this.liveContexts.add(contextId);
     const seenMessageId = this.store.lastMessageId(conversation.id);
+    if (options.profile === "trusted_developer") return { contextId, input: prompt.text, sourceData: true, seenMessageId };
 
     // A new context starts with the agent's memory: its notes index and key notes.
     const memory = this.notebook.memoryFor(conversation.agentId);

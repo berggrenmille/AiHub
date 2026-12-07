@@ -18,6 +18,7 @@ import type {
   TeamProposal,
   ServiceSignInResponse,
   SourcePreview,
+  OfficeChange,
   StaffChange,
   StateSnapshot,
 } from "@aihub/shared";
@@ -31,6 +32,7 @@ import type { Office } from "./office.ts";
 import { approveProposal, declineProposal, previewProposal } from "./staff/proposals.ts";
 import { approveTeam, declineTeam } from "./staff/teams.ts";
 import { approvePolicy, declinePolicy, writePolicy } from "./staff/policy.ts";
+import { approveOfficeChange, declineOfficeChange, undoOfficeChange } from "./staff/office-changes.ts";
 import { approveStaffChange, declineStaffChange, withdrawStaffChanges } from "./staff/staff-changes.ts";
 import { registerLoopbackGuards } from "./security.ts";
 import { answerData } from "./views/data.ts";
@@ -79,6 +81,7 @@ const MeetingBody = z.object({ agenda: z.string().trim().min(1).max(4_000), part
 const SayBody = z.object({ text: z.string().trim().min(1).max(20_000) }).strict();
 const OutcomeBody = z.object({ outcomeId: z.number().int().positive() }).strict();
 const WebBody = z.object({ sites: z.array(z.string().max(200)).max(50), live: z.boolean().optional() }).strict();
+const TrustedDeveloperBody = z.object({ enabled: z.boolean() }).strict();
 const RoutineBody = z
   .object({ weekends: z.boolean().optional(), paused: z.boolean().optional() })
   .strict()
@@ -101,7 +104,7 @@ const ApproveTeamBody = z
   })
   .strict();
 const ChiefLookBody = z.object({ allowed: z.boolean() }).strict();
-const ChiefPermissionsBody = z.object({ lookIntoAccounts: z.boolean(), setUpTeams: z.boolean(), unsafeGrants: z.boolean() }).strict();
+const ChiefPermissionsBody = z.object({ lookIntoAccounts: z.boolean(), setUpTeams: z.boolean(), unsafeGrants: z.boolean(), manageStaff: z.boolean().default(true) }).strict();
 const WorkerModelBody = z.object({ workerModel: ModelBody.nullable() }).strict();
 const UnsafeTicks = z.array(z.string().max(300)).max(40).optional();
 const ApproveBody = z.object({ sourcePath: z.string().max(1_000).optional(), unsafe: UnsafeTicks }).strict();
@@ -109,8 +112,10 @@ const PreviewBody = z.object({ sourcePath: z.string().max(1_000).default("") }).
 /** For a service or a staff change: the unsafe grants the operator ticked. */
 const ApproveServiceBody = z.object({ unsafe: UnsafeTicks }).strict();
 const ReasonBody = z.object({ reason: z.string().max(500).optional() }).strict();
+/** For an office change: the tick for an unsafe grant, and whether the Chief of Staff makes such changes herself from now on. */
+const ApproveChangeBody = z.object({ unsafe: z.boolean().optional(), always: z.boolean().optional() }).strict();
 const CloseItemBody = z.object({ note: z.string().max(500).optional() }).strict();
-const ViewDataBody = z.object({ tool: z.string().trim().min(1).max(60), args: z.record(z.string(), z.unknown()).optional() }).strict();
+const ViewDataBody = z.object({ tool: z.string().trim().min(1).max(60), args: z.record(z.string(), z.unknown()).optional(), viewId: z.uuid().optional() }).strict();
 
 /** Parses an optional JSON body: a POST without one counts as `{}`. */
 function bodyOf<T>(schema: z.ZodType<T>, body: unknown): { ok: true; data: T } | { ok: false; error: string } {
@@ -276,6 +281,16 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     try {
       const agent: Agent = office.updateProfile(request.params.id, body.data);
       return agent;
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
+  app.put<{ Params: { id: string } }>("/api/agents/:id/trusted-developer", async (request, reply) => {
+    const body = bodyOf(TrustedDeveloperBody, request.body);
+    if (!body.ok) return reply.code(400).send({ error: body.error });
+    try {
+      return office.setTrustedDeveloper(request.params.id, body.data.enabled);
     } catch (error) {
       return sendError(reply, error);
     }
@@ -636,7 +651,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     const body = bodyOf(ViewDataBody, request.body);
     if (!body.ok) return reply.code(400).send({ error: body.error });
     try {
-      return await answerData(office, body.data.tool, body.data.args ?? {});
+      return await answerData(office, body.data.tool, body.data.args ?? {}, new Date(), body.data.viewId);
     } catch (error) {
       return sendError(reply, error);
     }
@@ -678,6 +693,38 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     if (!body.ok) return reply.code(400).send({ error: body.error });
     try {
       const change: StaffChange = declineStaffChange(office, numericId(request.params.id, "staff change"), body.data.reason?.trim() || null);
+      return change;
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
+  // Office changes the Chief of Staff made or asked for (DESIGN.md › Office changes): the operator approves or declines one that waits, and undoes one that was made.
+  app.post<{ Params: { id: string } }>("/api/changes/:id/approve", async (request, reply) => {
+    const body = bodyOf(ApproveChangeBody, request.body ?? {});
+    if (!body.ok) return reply.code(400).send({ error: body.error });
+    try {
+      const change: OfficeChange = await approveOfficeChange(office, numericId(request.params.id, "change"), { ticked: body.data.unsafe === true, always: body.data.always === true });
+      return change;
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
+  app.post<{ Params: { id: string } }>("/api/changes/:id/decline", async (request, reply) => {
+    const body = bodyOf(ReasonBody, request.body ?? {});
+    if (!body.ok) return reply.code(400).send({ error: body.error });
+    try {
+      const change: OfficeChange = declineOfficeChange(office, numericId(request.params.id, "change"), body.data.reason?.trim() || null);
+      return change;
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
+  app.post<{ Params: { id: string } }>("/api/changes/:id/undo", async (request, reply) => {
+    try {
+      const change: OfficeChange = await undoOfficeChange(office, numericId(request.params.id, "change"));
       return change;
     } catch (error) {
       return sendError(reply, error);

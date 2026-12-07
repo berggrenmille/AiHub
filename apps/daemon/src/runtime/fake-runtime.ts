@@ -78,6 +78,21 @@ export const demo: Responder = async (input, options) => {
   } else if (delegated === null && /\b(chart|view)\b/i.test(lastLine)) {
     const outcome = await options.onToolCall({ name: "aihub_show_view", arguments: { title: "Electricity today", program: REPLY_EXAMPLE } });
     text = `Electricity is cheapest early in the morning. ${outcome.text}`;
+  } else if (delegated === null && /\bweb search\b/i.test(lastLine)) {
+    // "Give Elin and Nils web search": an office change, made at once or left on a card for the operator.
+    const roster = await options.onToolCall({ name: "aihub_get_roster", arguments: {} });
+    const staff = roster.ok ? (JSON.parse(roster.text) as Array<{ name: string; role: string }>).filter((one) => one.role === "supervisor") : [];
+    const named = staff.filter((one) => new RegExp(`\\b${one.name}\\b`, "i").test(lastLine));
+    const outcome = !staff.length ? { ok: false, text } : await options.onToolCall({
+      name: "aihub_change_staff",
+      arguments: {
+        staff: (named.length ? named : staff).map((one) => one.name),
+        change: "web_search",
+        webSearch: { allow: !/\b(take|remove|revoke)\b/i.test(lastLine), live: /\blive\b/i.test(lastLine) },
+        reason: "You asked for it.",
+      },
+    });
+    text = !outcome.ok ? outcome.text : outcome.text.startsWith("Done") ? "Done. It holds from their next run, and you can undo it on the receipt." : "That one waits for you on the card.";
   } else if (delegated === null && /tool/i.test(input)) {
     const outcome = await options.onToolCall({ name: "aihub_get_roster", arguments: {} });
     text += `
@@ -474,7 +489,7 @@ export class FakeRuntime implements AgentRuntime {
   /** What models() reports; tests change it. */
   catalog: ModelOption[] = FAKE_MODELS;
   /** How account() says to sign in. */
-  signInHint = "Sign in to Codex from Models in the side rail.";
+  signInHint = "Sign in to Codex from Models in Settings.";
   /** Whether a sign-in waits for a pasted code, as Claude's does. Otherwise it finishes after signInDelayMs, as in a browser. */
   signInTakesCode = false;
   signInDelayMs = 0;
@@ -583,7 +598,7 @@ export function demoRuntime(): FakeRuntime {
 
 /** Claude in the fake office: its own models and sign-in, and the same demo replies. */
 export function demoClaudeRuntime(): FakeRuntime {
-  const runtime = Object.assign(new FakeRuntime("session"), { catalog: FAKE_CLAUDE_MODELS, signInHint: "Sign in to Claude from Models in the side rail.", signInTakesCode: true });
+  const runtime = Object.assign(new FakeRuntime("session"), { catalog: FAKE_CLAUDE_MODELS, signInHint: "Sign in to Claude from Models in Settings.", signInTakesCode: true });
   runtime.respond = demoIn(runtime);
   return runtime;
 }

@@ -1,0 +1,79 @@
+/* An office change in a chat (components/ChangeCard.tsx). A receipt is quiet; one that waits stands out. */
+
+.change-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  border-color: var(--border);
+  background: var(--surface);
+}
+
+.change-card.change-pending {
+  border-color: var(--accent);
+  background: linear-gradient(180deg, var(--accent-soft), transparent 120px), var(--surface);
+  box-shadow: 0 0 0 3px var(--accent-soft), var(--shadow-sm);
+}
+
+.change-card.change-undone,
+.change-card.change-declined {
+  opacity: 0.8;
+}
+
+.change-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.change-applied .change-status,
+.change-approved .change-status {
+  color: var(--ok, var(--accent));
+}
+
+.change-pending .change-status {
+  color: var(--accent);
+}
+
+.change-headline {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.35;
+}
+
+.change-undone .change-headline,
+.change-declined .change-headline {
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+.change-reason {
+  margin: 0;
+}
+
+.change-tick {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.change-tick input {
+  margin-top: 3px;
+}
+
+.change-detail > summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.change-targets {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}

@@ -35,7 +35,7 @@ const WAKE_LEAD_MS = 2 * 60_000;
 /** A briefing that waits longer than this lets the PC sleep meanwhile; the wake timer brings it back. */
 const AWAKE_WAIT_MS = 20 * 60_000;
 /** How to sign in, when what stands in the way doesn't say. */
-const SIGN_IN = "Sign in from Models in the side rail.";
+const SIGN_IN = "Sign in from Models in Settings.";
 
 export interface BriefingResult {
   /** The briefing's run, or null if it waited before starting one. */

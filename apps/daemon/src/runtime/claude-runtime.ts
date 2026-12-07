@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   query as sdkQuery,
@@ -63,7 +63,7 @@ const EFFORT_DESCRIPTIONS: Record<EffortLevel, string> = {
 const MEDIUM_BY_DEFAULT = new Set(["claude-opus-5-5", "claude-haiku-5-5"]);
 /** How long one read of the model list and account is reused, so asking for both starts one process. */
 const PROBE_TTL_MS = 60_000;
-export const CLAUDE_SIGN_IN = "Sign in to Claude from Models in the side rail.";
+export const CLAUDE_SIGN_IN = "Sign in to Claude from Models in Settings.";
 /** How long the operator has to finish a sign-in in the browser. */
 const SIGN_IN_TIMEOUT_MS = 10 * 60_000;
 /** How long Claude Code may take to show its sign-in page, or to sign out. */
@@ -156,16 +156,14 @@ export class ClaudeRuntime implements AgentRuntime {
 
     const abort = new AbortController();
     const timer = turnOptions.timeoutMs ? setTimeout(() => abort.abort(), turnOptions.timeoutMs) : null;
-    const server = gatewayServer(session.options.tools, turnOptions);
+    const server = session.options.profile === "trusted_developer" ? null : gatewayServer(session.options.tools, turnOptions);
     const effort = turnOptions.model && EFFORTS.includes(turnOptions.model.effort as EffortLevel) ? (turnOptions.model.effort as EffortLevel) : undefined;
     const resuming = session.saved;
     const options: Options = {
       ...this.lockedDown(),
       abortController: abort,
       systemPrompt: session.options.instructions,
-      mcpServers: { [SERVER]: { type: "sdk", name: SERVER, instance: server, ...(turnOptions.timeoutMs && { timeout: turnOptions.timeoutMs }) } },
-      // Only the gateway's tools run, web search for staff who hold it, and a project task's file
-      // tools; dontAsk denies everything else without asking anyone.
+      ...(server && { mcpServers: { [SERVER]: { type: "sdk", name: SERVER, instance: server, ...(turnOptions.timeoutMs && { timeout: turnOptions.timeoutMs }) } } }),
       ...builtIns(session.options, turnOptions),
       includePartialMessages: true,
       persistSession: !session.ephemeral,
@@ -184,7 +182,7 @@ export class ClaudeRuntime implements AgentRuntime {
     } finally {
       if (timer) clearTimeout(timer);
       this.running.delete(contextId);
-      await server.close().catch(() => {});
+      await server?.close().catch(() => {});
     }
     if (turn.answered) session.saved = true;
 
@@ -443,7 +441,15 @@ const WEB_SEARCH = "WebSearch";
  * Claude Code's own tools a run gets, besides the gateway's: web search for staff who hold it, and
  * for a project task the file tools its grant allows, working in its copy (DESIGN.md › Projects).
  */
-function builtIns(context: ContextOptions, options: RunTurnOptions): Pick<Options, "allowedTools" | "tools" | "hooks" | "cwd"> {
+function builtIns(context: ContextOptions, options: RunTurnOptions): Pick<Options, "allowedTools" | "tools" | "hooks" | "cwd" | "permissionMode" | "allowDangerouslySkipPermissions"> {
+  if (context.profile === "trusted_developer") {
+    return {
+      cwd: context.cwd ?? homedir(),
+      tools: projectTools("run"),
+      permissionMode: "bypassPermissions",
+      allowDangerouslySkipPermissions: true,
+    };
+  }
   const gateway = context.tools.map((tool) => `mcp__${SERVER}__${tool.name}`);
   const web = context.web ? webSearch(context.web, options) : null;
   const project = context.profile === "workspace" && context.cwd && context.projectAccess ? { cwd: context.cwd, tools: projectTools(context.projectAccess) } : null;

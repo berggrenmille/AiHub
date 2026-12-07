@@ -1,4 +1,4 @@
-import type { Agent, Run } from "@aihub/shared";
+import type { Agent, Run, SourceConnection } from "@aihub/shared";
 import { DATA_TOOLS, isDataTool, type DataToolInput } from "@aihub/views";
 import { z } from "zod";
 import { InvalidRequestError } from "../errors.ts";
@@ -12,7 +12,7 @@ import { addDays, localDate, TIMEZONE, zonedInstant } from "../time.ts";
 
 const DAY_MS = 86_400_000;
 
-export async function answerData(office: Office, tool: string, args: unknown, now = new Date()): Promise<unknown> {
+export async function answerData(office: Office, tool: string, args: unknown, now = new Date(), viewId?: string): Promise<unknown> {
   if (!isDataTool(tool)) throw new InvalidRequestError(`There is no data tool "${tool}".`);
   const parsed = (DATA_TOOLS[tool].input as z.ZodType).safeParse(args ?? {});
   if (!parsed.success) throw new InvalidRequestError(`Invalid arguments for ${tool}: ${z.prettifyError(parsed.error)}`);
@@ -30,6 +30,8 @@ export async function answerData(office: Office, tool: string, args: unknown, no
       return data.assignments(parsed.data as DataToolInput<"office_assignments">);
     case "source_records":
       return data.source(parsed.data as DataToolInput<"source_records">);
+    case "dashboard_records":
+      return data.dashboardRecords(viewId, parsed.data as DataToolInput<"dashboard_records">);
   }
 }
 
@@ -173,6 +175,26 @@ class OfficeData {
     const reading = await readSource(connection, { from: input.from, days: input.days ?? 7, words, limit }, this.office.sourceContext(this.now));
     const records = (reading.data as { records?: unknown[] } | null)?.records ?? [];
     return { summary: reading.summary, records };
+  }
+
+  async dashboardRecords(viewId: string | undefined, input: DataToolInput<"dashboard_records">) {
+    if (!viewId) throw new InvalidRequestError("Open a saved dashboard to read its service.");
+    const dashboard = this.office.store.getView(viewId);
+    const source = this.office.store.dashboardSourceOf(viewId);
+    if (!dashboard || !source) throw new InvalidRequestError("This dashboard has no connected service.");
+    const connection: SourceConnection = {
+      id: viewId, label: dashboard.title, kind: "service", service: source,
+      path: "", pattern: null, reader: null, status: "connected", detail: null, verifiedAt: null,
+    };
+    const reading = await readSource(connection, {
+      days: 7,
+      words: input.words?.split(/\s+/).filter(Boolean) ?? [],
+      limit: input.limit ?? 100,
+    }, {
+      now: this.now,
+      callService: (id, operation, args) => this.office.services.readDashboardSource(id, operation, args),
+    });
+    return { summary: reading.summary, records: (reading.data as { records: unknown[] }).records };
   }
 
   private runRow(run: Run) {

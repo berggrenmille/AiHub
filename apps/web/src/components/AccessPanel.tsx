@@ -25,6 +25,7 @@ interface AccessPanelProps {
   onRevokeGrant(grantId: number): Promise<void>;
   onRevokeSource(connectionId: string, agentId: string): Promise<void>;
   onSetWeb(agentId: string, web: WebGrant | null): Promise<void>;
+  onSetTrustedDeveloper(agentId: string, enabled: boolean): Promise<void>;
   onSignIn(serviceId: string): Promise<string>;
   onRefresh(serviceId: string): Promise<void>;
   onRemove(serviceId: string): Promise<void>;
@@ -114,6 +115,7 @@ export function AccessPanel(props: AccessPanelProps) {
                     <p className="small">{row.risk}</p>
                   </div>
                   {row.grantId !== undefined && <ActionButton label="Revoke" busyLabel="Revoking…" onAct={() => props.onRevokeGrant(row.grantId!)} />}
+                  {row.kind === "trusted_developer" && row.agentId && <ActionButton label="Revoke" busyLabel="Revoking…" onAct={() => props.onSetTrustedDeveloper(row.agentId!, false)} />}
                   {row.kind === "web" && row.agentId && (
                     <ActionButton
                       label="Make cached"

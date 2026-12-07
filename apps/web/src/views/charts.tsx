@@ -98,7 +98,9 @@ function Plot(props: { kind: "bar" | "line"; labels: string[]; series: Series[];
   const indexAt = (clientX: number) => {
     const rect = box.current?.getBoundingClientRect();
     if (!rect) return null;
-    const index = Math.floor((clientX - rect.left - left) / band);
+    // The app is zoomed to fit the window (lib/uiScale.ts): the pointer is in screen pixels, the plot in its own.
+    const zoom = rect.width / (box.current?.offsetWidth || rect.width) || 1;
+    const index = Math.floor(((clientX - rect.left) / zoom - left) / band);
     return index >= 0 && index < labels.length ? index : null;
   };
   const onPointerMove = (event: PointerEvent) => setActive(indexAt(event.clientX));

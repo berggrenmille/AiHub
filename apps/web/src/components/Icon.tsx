@@ -40,7 +40,8 @@ export type IconName =
   | "chats"
   | "plus"
   | "expand"
-  | "settings";
+  | "settings"
+  | "more";
 
 const PATHS: Record<IconName, string> = {
   office: "M3 21V8l9-5 9 5v13M3 21h18M9 21v-6h6v6M7 10h2M15 10h2",
@@ -83,6 +84,7 @@ const PATHS: Record<IconName, string> = {
   code: "M8.5 7l-5 5 5 5M15.5 7l5 5-5 5M13.5 4.5l-3 15",
   expand: "M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7",
   settings: "M4 6h9M17 6h3M15 4v4M4 12h3M11 12h9M9 10v4M4 18h11M19 18h1M17 16v4",
+  more: "M4.5 12a.9.9 0 1 0 1.8 0a.9.9 0 1 0-1.8 0M11.1 12a.9.9 0 1 0 1.8 0a.9.9 0 1 0-1.8 0M17.7 12a.9.9 0 1 0 1.8 0a.9.9 0 1 0-1.8 0",
 };
 
 export function Icon({ name, size = 18, className }: { name: IconName; size?: number; className?: string }) {

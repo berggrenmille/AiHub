@@ -8,7 +8,8 @@ import { STAFF_READER_PREFIX } from "../sources/folder.ts";
 import { BUILT_IN_READERS, isBuiltInReader } from "../sources/readers.ts";
 import { READER_CODE_LIMIT } from "../staff/toolsmith.ts";
 import { catalogText, describeModel, modelChoiceProblem, resolveModel } from "../staff/models.ts";
-import { MAX_SITES, normalizeSites } from "../staff/web.ts";
+import { CHANGE_STAFF_LIMIT } from "../staff/office-changes.ts";
+import { MAX_SITES, describeWeb, normalizeSites } from "../staff/web.ts";
 import { POLICY_LIMIT } from "../staff/policy.ts";
 import { VIEW_PROGRAM_LIMIT } from "@aihub/views";
 import { MEETING_DECISIONS, MEETING_TASKS } from "../limits.ts";
@@ -19,7 +20,7 @@ import { defineTool, type GatewayTool } from "./gateway.ts";
 export const getRoster = defineTool({
   name: "aihub_get_roster",
   description:
-    "List the AiHub staff with each member's name, title, role, manager, responsibility, current run state, the sources they read with whether each is connected, and the operator's projects they may work in.",
+    "List the AiHub staff with each member's role, responsibility, sources, web search, projects, and whether the operator gave them Trusted developer access.",
   input: z.object({}).strict(),
   roles: ["chief_of_staff"],
   profiles: ["conversation"],
@@ -35,7 +36,12 @@ export const getRoster = defineTool({
         responsibility: store.activeResponsibilityOf(agent.id)?.title ?? null,
         state: agent.state,
         sources: store.connectionsOf(agent.id).map((connection) => ({ label: connection.label, status: connection.status, detail: connection.detail })),
+        ...(agent.web && { webSearch: describeWeb(agent.web) }),
         ...projectsFor(store.projectsOf(agent.id)),
+        ...(agent.trustedDeveloper && {
+          trustedDeveloper: true,
+          availableForProjectTasks: store.listProjects().map((project) => project.name),
+        }),
       })),
     );
   },
@@ -241,6 +247,9 @@ const MappingInput = z
     title: z.string().trim().min(1).max(120).describe("The field to show as the record's title, such as subject."),
     time: z.string().trim().max(120).optional().describe("The field with the record's time, if it has one."),
     link: z.string().trim().max(120).optional().describe("The field with the record's web address, so items open it."),
+    fields: z.record(z.string().regex(/^[A-Za-z][\w]{0,39}$/), z.string().trim().min(1).max(120))
+      .refine((fields) => Object.keys(fields).length <= 24, "At most 24 mapped fields.")
+      .optional().describe("Optional fields to expose by name, with dotted scalar paths. For Jira, for example, issueKey: key, status: fields.status.name, category: fields.status.statusCategory.key."),
   })
   .strict();
 
@@ -510,7 +519,7 @@ export const listModelsTool = defineTool({
     const choice = workerModel?.() ?? null;
     const workers = choice
       ? `Workers start on ${describeModel(resolveModel(choice, catalog) ?? { model: choice.model ?? "the default", effort: choice.effort }, catalog)}, as the operator set under Models.`
-      : "Workers start on what their supervisor runs on. The operator can set one model for all workers under Models in the side rail.";
+      : "Workers start on what their supervisor runs on. The operator can set one model for all workers under Models in Settings.";
     return `${catalogText(catalog)}\n\nMore reasoning thinks longer and uses more of the operator's plan on every run. Staff with no choice of their own run on the office default. ${workers}`;
   },
 });
@@ -610,6 +619,71 @@ export const proposeStaffChangeTool = defineTool({
   },
 });
 
+// Office changes (DESIGN.md › Office changes): what the operator can do to staff from the office, the
+// Chief of Staff does from chat. The office decides whether it takes effect at once or waits on a card.
+export const changeStaffTool = defineTool({
+  name: "aihub_change_staff",
+  description:
+    "Change how staff already on the roster work, for one person or several at once: give or take web search, another model or reasoning level, new scope or standing instructions, or how far they may work in a project. Use it whenever the operator asks for such a change; never send them to a panel for it. It takes effect at once when it is within what the operator lets you decide, and they get a receipt they can undo. Otherwise it waits for them on a card. Either way the answer says which.",
+  input: z
+    .object({
+      staff: z.array(z.string().trim().min(1).max(40)).min(1).max(CHANGE_STAFF_LIMIT).describe("Who to change, by name from the roster. Name everyone the operator means, such as every engineer."),
+      change: z
+        .enum(["web_search", "model", "instructions", "project_access"])
+        .describe("web_search: give or take web search. model: another model or reasoning level. instructions: new scope or standing instructions. project_access: how far they may work in a project."),
+      webSearch: z
+        .object({
+          allow: z.boolean().describe("true gives web search; false takes it away."),
+          sites: z.array(z.string().trim().min(1).max(200)).max(MAX_SITES).default([]).describe("Limit search to these sites, such as bbc.com. Empty for any site, which is the usual choice."),
+          live: z.boolean().default(false).describe("Open live pages on the sites themselves instead of answering from an index. An unsafe grant; only when the operator asks for live search."),
+        })
+        .strict()
+        .optional()
+        .describe("For web_search."),
+      model: z
+        .object({
+          id: z.string().trim().min(1).max(80).nullable().describe("A model from aihub_list_models, or null for the office default."),
+          effort: z.string().trim().min(1).max(20).nullable().describe("A reasoning level that model offers, or null for its default."),
+        })
+        .strict()
+        .optional()
+        .describe("For model."),
+      scope: z.string().trim().min(1).max(SCOPE_LIMIT).optional().describe("For instructions: the whole new scope. Left out, it stays as it is."),
+      standingInstructions: z.string().trim().max(STANDING_INSTRUCTIONS_LIMIT).optional().describe("For instructions: the whole new standing instructions. Left out, they stay as they are."),
+      project: z
+        .object({
+          name: z.string().trim().min(1).max(60).describe("A project the office has, by name."),
+          access: z.enum(["read", "edit", "run", "none"]).describe("read: look at the files. edit: also change them, in a copy. run: also run commands, an unsafe grant. none: take their access away."),
+        })
+        .strict()
+        .optional()
+        .describe("For project_access."),
+      reason: z.string().trim().min(1).max(300).describe("Why, in the operator's terms. They read it on the receipt."),
+    })
+    .strict(),
+  roles: ["chief_of_staff"],
+  profiles: ["conversation"],
+  // Only while talking with the operator: never from a follow-up that brings in colleagues' answers.
+  kinds: ["chat"],
+  run: async (input, { caller, changeStaff }) => {
+    if (!changeStaff) throw new Error("Changing staff isn't available in this office");
+    const { staff, reason } = input;
+    switch (input.change) {
+      case "web_search":
+        if (!input.webSearch) throw new Error("Give webSearch: whether to allow it, and any sites to limit it to.");
+        return changeStaff(caller, { staff, reason, change: { kind: "web", grant: input.webSearch.allow ? { sites: input.webSearch.sites, live: input.webSearch.live } : null } });
+      case "model":
+        if (!input.model) throw new Error("Give the model and reasoning level to run on. See aihub_list_models.");
+        return changeStaff(caller, { staff, reason, change: { kind: "model", model: input.model.id, effort: input.model.effort } });
+      case "instructions":
+        return changeStaff(caller, { staff, reason, change: { kind: "instructions", scope: input.scope, standingInstructions: input.standingInstructions } });
+      case "project_access":
+        if (!input.project) throw new Error("Give the project and how far they may work in it.");
+        return changeStaff(caller, { staff, reason, change: { kind: "project", project: input.project.name, access: input.project.access === "none" ? null : input.project.access } });
+    }
+  },
+});
+
 // Asking colleagues and handing out tasks (DESIGN.md › Recruitment and delegation, Asking colleagues).
 // Each records an assignment and the asking turn ends; the result arrives in a new turn. A run that
 // answers a question, or follows up on results, can do neither, so nothing nests or loops.
@@ -643,6 +717,7 @@ export const assignTask = defineTool({
       title: z.string().trim().min(1).max(80).describe("A short name for the task."),
       deliverable: z.string().trim().min(1).max(1_500).describe("What to produce, for what purpose, and any limits."),
       runBudget: z.number().int().min(1).max(6).optional().describe("Most runs the task may use, including follow-ups. Default 3."),
+      trustedDeveloper: z.literal(true).optional().describe("Set true when this task requires Trusted developer access. AiHub refuses the handoff if it cannot authorize that access."),
       project: z
         .string()
         .trim()
@@ -650,7 +725,7 @@ export const assignTask = defineTool({
         .max(60)
         .optional()
         .describe(
-          "For work in one of the operator's projects, such as an app's code: the project's name, from the roster. Only a supervisor the operator let into that project can take it. They work in a copy, and the operator reviews any changes before they reach the project.",
+          "Name a registered project from the roster to get a task checkout and a diff for review. For a Trusted developer task that sets up tools or uses unregistered paths, omit project and include paths in the deliverable.",
         ),
     })
     .strict(),
@@ -660,7 +735,8 @@ export const assignTask = defineTool({
   run: (input, { caller, delegation }) => {
     if (!delegation) throw new Error("Assigning tasks isn't available in this office");
     const assigned = delegation.assign(caller, input);
-    return `Assigned "${assigned.title}" to ${assigned.ownerName}. The deliverable comes back to you in a new turn; end this turn now, telling the operator in a sentence what you've set in motion.`;
+    const access = assigned.trustedDeveloper ? " with Trusted developer access" : assigned.projectWork ? " with standard project access" : "";
+    return `Assigned "${assigned.title}" to ${assigned.ownerName}${access}. The deliverable comes back to you in a new turn; end this turn now, telling the operator in a sentence what you've set in motion.`;
   },
 });
 
@@ -968,7 +1044,14 @@ const viewInput = (program: string) =>
     .strict();
 
 const ViewInput = viewInput("The view in OpenUI Lang, starting with root = Stack([...]). See aihub_view_guide.");
-const DashboardInput = viewInput("The dashboard in OpenUI Lang, starting with root = Dashboard([...]). See aihub_view_guide for a dashboard.");
+const DashboardInput = viewInput("The dashboard in OpenUI Lang, starting with root = Dashboard([...]). See aihub_view_guide for a dashboard.").extend({
+  source: z.object({
+    service: z.string().trim().min(1).max(80),
+    operation: z.string().trim().min(1).max(120),
+    arguments: z.record(z.string(), z.unknown()).default({}).describe("Fixed arguments for the read, such as a Jira JQL search."),
+    mapping: MappingInput,
+  }).strict().optional().describe("For the Chief of Staff: bind a fixed read on an approved service to this dashboard. Read it in the program with Query(\"dashboard_records\", {}, {records: []})."),
+});
 
 export const showViewTool = defineTool({
   name: "aihub_show_view",
@@ -987,7 +1070,7 @@ export const showViewTool = defineTool({
 export const saveDashboardTool = defineTool({
   name: "aihub_save_dashboard",
   description:
-    "Save a dashboard when the operator asks for one: a view they open from the Dashboards tab, which fetches fresh office data every time it opens. Saving again under the same title changes it. Read aihub_view_guide for a dashboard first.",
+    "Save a dashboard when the operator asks for one. It fetches fresh data when opened. The Chief of Staff can bind a fixed read on a connected service, such as a Jira search. Saving again under the same title changes it. Read aihub_view_guide for a dashboard first.",
   input: DashboardInput,
   roles: ["chief_of_staff", "supervisor"],
   profiles: ["conversation", "data"],
@@ -1086,6 +1169,7 @@ export const OFFICE_TOOLS: GatewayTool[] = [
   listModelsTool,
   proposeSupervisorTool,
   proposeTeamTool,
+  changeStaffTool,
   proposePolicyTool,
   proposeStaffChangeTool,
   askColleague,

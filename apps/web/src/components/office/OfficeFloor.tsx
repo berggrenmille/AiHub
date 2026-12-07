@@ -9,6 +9,7 @@ import { bubbleText, currentRun, openItemCounts, presenceOf, speechOf, type Pres
 import { plainText } from "../../lib/markdown.ts";
 import { readersInHand } from "../../lib/sources.ts";
 import { doorOffset, walkerAt } from "../../lib/walk.ts";
+import { officeIsNew } from "../../lib/welcome.ts";
 import { ROLE_LABELS, STATE_LABELS, URGENCY_LABELS } from "../../format.ts";
 import type { OfficeState } from "../../state.ts";
 import { WalkingFigure } from "./Figure.tsx";
@@ -29,7 +30,8 @@ interface OfficeFloorProps {
 /** How long walking in or out of the door takes, in ms. Matches the CSS animations. */
 const WALK_MS = 2200;
 const MIN_SCALE = 0.55;
-const MAX_SCALE = 1.35;
+/** High enough that the floor fills a large window; the rest of the interface scales with it (lib/uiScale.ts). */
+const MAX_SCALE = 2.5;
 
 export function OfficeFloor({ state, now, onSelectAgent, onOpenChat, onOpenToday, onOpenMeeting }: OfficeFloorProps) {
   const supervisorLimit = state.office?.supervisorLimit ?? 4;
@@ -56,6 +58,7 @@ export function OfficeFloor({ state, now, onSelectAgent, onOpenChat, onOpenToday
     return colors;
   }, [layout.pods, looks]);
   const chief = state.agents.find((agent) => agent.role === "chief_of_staff");
+  const newOffice = useMemo(() => officeIsNew(state), [state.agents, state.conversations, state.messages]);
 
   // A toolsmith at work: whoever is writing a reader or has just handed one in, and which one.
   const authoring = useMemo(() => readersInHand(state.readers), [state.readers]);
@@ -195,6 +198,20 @@ export function OfficeFloor({ state, now, onSelectAgent, onOpenChat, onOpenToday
               </div>
             );
           })}
+
+          {/* A new office, looked around first: the Chief of Staff still waits to hear what to handle. */}
+          {chief && pendingProposals === 0 && newOffice && (() => {
+            const seat = layout.seats.find((candidate) => candidate.agentId === chief.id);
+            if (!seat || speechOf(chief.id, state.streaming, state.runs)) return null;
+            return (
+              <button type="button" className="quest-marker quest-start" style={{ left: seat.x + STATION.large.w / 2, top: seat.y - 26 }} onClick={onOpenChat}>
+                <span className="quest-icon" aria-hidden="true">
+                  ?
+                </span>
+                Tell {chief.name} what to handle
+              </button>
+            );
+          })()}
 
           {chief && pendingProposals > 0 && (() => {
             const seat = layout.seats.find((candidate) => candidate.agentId === chief.id);

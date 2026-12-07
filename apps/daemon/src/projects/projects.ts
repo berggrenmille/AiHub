@@ -93,9 +93,9 @@ export class Projects {
   }
 
   /** Opens a copy of the project for a task, on a branch of its own, from the project's current commit. */
-  async startWork(assignment: Pick<Assignment, "id" | "title" | "ownerId">, projectId: string): Promise<ProjectWork> {
+  async startWork(assignment: Pick<Assignment, "id" | "title" | "ownerId" | "trustedDeveloper">, projectId: string): Promise<ProjectWork> {
     const project = this.get(projectId);
-    const access = this.office.store.projectAccessOf(assignment.ownerId, projectId);
+    const access = this.accessFor(assignment, projectId);
     if (!access) throw new Error(`The operator hasn't given access to ${project.name}.`);
     const base = (await this.git(project.path, ["rev-parse", "HEAD"])).trim();
     const branch = `aihub/${slug(assignment.title)}-${assignment.id.slice(0, 4)}`;
@@ -109,9 +109,16 @@ export class Projects {
     const work = assignment.projectWork;
     if (!work || work.state !== "working") return null;
     // Access is read now, so a change the operator made since the task began applies to its next run.
-    const access = this.office.store.projectAccessOf(assignment.ownerId, work.projectId);
+    const access = this.accessFor(assignment, work.projectId);
     if (!access) return null;
     return { cwd: this.copyOf(assignment.id), access };
+  }
+
+  private accessFor(assignment: Pick<Assignment, "ownerId" | "trustedDeveloper">, projectId: string): ProjectAccess | null {
+    if (!assignment.trustedDeveloper) return this.office.store.projectAccessOf(assignment.ownerId, projectId);
+    const owner = this.office.store.getAgentRecord(assignment.ownerId);
+    if (owner?.status !== "active" || !owner.trustedDeveloper) throw new Error("The operator revoked Trusted developer access for this task.");
+    return "run";
   }
 
   /**

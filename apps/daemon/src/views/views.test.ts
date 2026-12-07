@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
 import type { DaemonEvent } from "@aihub/shared";
-import { DASHBOARD_EXAMPLE, REPLY_EXAMPLE } from "@aihub/views";
+import { DASHBOARD_EXAMPLE, KANBAN_EXAMPLE, REPLY_EXAMPLE } from "@aihub/views";
 import { runBriefing } from "../briefing/briefing.ts";
 import { sampleSections, seedSampleStaff } from "../briefing/samples.ts";
 import { Office } from "../office.ts";
@@ -233,5 +233,62 @@ describe("A dashboard's data", () => {
     assert.ok(reading.events.length > 0);
     assert.ok(reading.events.every((event) => !Number.isNaN(Date.parse(event.start))));
     await assert.rejects(answerData(office, "source_records", { source: "Bank" }), /no source called "Bank"/);
+  });
+
+  it("saves and refreshes a Jira dashboard from a fixed read on an approved service", async () => {
+    const { office, store, runtime } = startOffice();
+    const tool = {
+      name: "searchJiraIssuesUsingJql", description: "Search issues", title: null, outputSchema: null,
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      inputSchema: { type: "object", properties: { jql: { type: "string" } }, required: ["jql"] },
+    };
+    const jira = store.createService({ name: "Jira", status: "connected", tools: [tool],
+      config: { kind: "remote_mcp", server: "jira", url: "https://jira.example.test/mcp" } });
+    const reads: unknown[] = [];
+    let status = "Open";
+    runtime.connectors.call = async (_endpoint, operation, args) => {
+      assert.equal(operation, tool.name);
+      reads.push(args);
+      return { ok: true, text: "", structured: {
+        issues: [{ key: "ABC-1", fields: { summary: "Publish the report", status: { name: status, statusCategory: { key: "new" } }, description: "Unmapped content" } }],
+      } };
+    };
+    const run = store.createRun({ agentId: CHIEF_OF_STAFF_ID, kind: "chat", title: "Save a Jira dashboard" });
+    const caller = { agentId: CHIEF_OF_STAFF_ID, profile: "conversation" as const, runId: run.id };
+    const source = {
+      service: jira.name, operation: tool.name, arguments: { jql: "assignee = currentUser()" },
+      mapping: { list: "issues", key: "key", title: "fields.summary", fields: {
+        issueKey: "key", status: "fields.status.name", category: "fields.status.statusCategory.key",
+      } },
+    };
+    const save = (bound?: typeof source) => office.gateway.call(caller, { name: "aihub_save_dashboard",
+      arguments: { title: "Jira Kanban", program: KANBAN_EXAMPLE, ...(bound && { source: bound }) } });
+
+    assert.match((await save()).text, /no service bound/);
+    assert.match((await save(source)).text, /needs to allow the Chief of Staff/);
+    assert.equal(reads.length, 0);
+    assert.equal(store.dashboards().length, 0);
+    office.setChiefPermissions({ lookIntoAccounts: true, setUpTeams: false, unsafeGrants: false });
+
+    const saved = await save(source);
+    assert.equal(saved.ok, true, saved.text);
+    const [dashboard] = store.dashboards();
+    const id = dashboard!.id;
+    assert.equal((await save()).ok, true, "updating the layout keeps the bound query");
+    assert.equal(store.dashboards().length, 1);
+    assert.ok(!JSON.stringify(dashboard).includes(source.arguments.jql), "the fixed query is private to the daemon");
+    await assert.rejects(answerData(office, "dashboard_records", {}), /Open a saved dashboard/);
+    await assert.rejects(answerData(office, "dashboard_records", { jql: "project = OTHER" }, new Date(), id), /Invalid arguments/);
+
+    status = "Working";
+    const { records } = await answerData(office, "dashboard_records", {}, new Date(), id) as { records: Array<{ title: string; fields: unknown }> };
+    assert.deepEqual(records.map(({ title, fields }) => ({ title, fields })), [{
+      title: "Publish the report", fields: { issueKey: "ABC-1", status: "Working", category: "new" },
+    }]);
+    assert.deepEqual(reads, [source.arguments, source.arguments]);
+
+    store.updateService(jira.id, { tools: [{ ...tool, annotations: { readOnlyHint: false, openWorldHint: false } }] });
+    await assert.rejects(answerData(office, "dashboard_records", {}, new Date(), id), /only fetch operations that read/);
+    assert.equal(reads.length, 2);
   });
 });

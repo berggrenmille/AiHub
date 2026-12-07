@@ -18,7 +18,7 @@ interface DashboardsProps {
   onAsk(agentId: string, text: string): void;
   onResolve(itemId: number, note?: string): Promise<void>;
   onDismiss(itemId: number): Promise<void>;
-  onData(tool: string, args: Record<string, unknown>): Promise<unknown>;
+  onData(tool: string, args: Record<string, unknown>, viewId: string): Promise<unknown>;
   onRemove(viewId: string): Promise<void>;
 }
 
@@ -71,8 +71,8 @@ function Dashboard(props: DashboardsProps & { view: View }) {
   const [error, setError] = useState<string | null>(null);
   const author = nameOf(view.agentId);
   const actions = useMemo<ViewActions>(
-    () => ({ ask: (text) => onAsk(view.agentId, text), resolve: onResolve, dismiss: onDismiss, data: onData }),
-    [view.agentId, onAsk, onResolve, onDismiss, onData],
+    () => ({ ask: (text) => onAsk(view.agentId, text), resolve: onResolve, dismiss: onDismiss, data: (tool, args) => onData(tool, args, view.id) }),
+    [view.agentId, view.id, onAsk, onResolve, onDismiss, onData],
   );
 
   const remove = () => {

@@ -25,7 +25,7 @@ export const ACTIVE_RUN_STATES: readonly RunState[] = [
 export type AgentRole = "chief_of_staff" | "supervisor" | "worker";
 
 /** Decides which tools and data a run can reach (DESIGN.md › Run profiles). */
-export type RunProfile = "data" | "conversation" | "workspace";
+export type RunProfile = "data" | "conversation" | "workspace" | "trusted_developer";
 
 /** Who a staff member is. The operator can edit it, and its charter starts from it (DESIGN.md › Purpose and scope). */
 export interface StaffProfile {
@@ -53,6 +53,8 @@ export interface Agent extends StaffProfile {
   connectionIds: string[];
   /** Web search, when the operator granted it. */
   web: WebGrant | null;
+  /** Standing local machine access for operator-initiated engineering work. */
+  trustedDeveloper?: boolean;
   /** The model it runs on. Null follows the office default. */
   model: string | null;
   /** Its reasoning level. Null follows the model's default. */
@@ -198,8 +200,13 @@ export interface ChiefPermissions {
   lookIntoAccounts: boolean;
   /** Hire supervisors and set teams up: what they watch, the projects they work in and their access, and what workers run on. */
   setUpTeams: boolean;
-  /** With setUpTeams: also grant what breaks the data boundary, such as running commands in a project or operations that change things. */
+  /** With setUpTeams or manageStaff: also grant what breaks the data boundary, such as running commands in a project or operations that change things. */
   unsafeGrants: boolean;
+  /**
+   * Change how staff already on the roster work: web search, what they run on, their instructions, and
+   * the projects they work in. On unless the operator turns it off. Each change leaves a receipt the operator can undo.
+   */
+  manageStaff: boolean;
 }
 
 /** An operation a staff member may call on a service. */
@@ -237,6 +244,8 @@ export interface RecordMapping {
   title: string;
   time?: string;
   link?: string;
+  /** Scalar fields to expose by name, with paths relative to each record. */
+  fields?: Record<string, string>;
 }
 
 /** What a source on a service calls, all fixed when the operator approves it. */
@@ -245,6 +254,11 @@ export interface ServiceSource {
   operation: string;
   arguments: Record<string, unknown>;
   mapping: RecordMapping;
+}
+
+/** A fixed service read to bind to a dashboard when saving it. */
+export interface DashboardSourceRequest extends Omit<ServiceSource, "serviceId"> {
+  service: string;
 }
 
 /** An operation the Chief of Staff proposes a supervisor may call itself. */
@@ -320,7 +334,7 @@ export interface Run {
  * review. pass: a staff member passing its turn in a meeting. meeting: a meeting's outcome, for the
  * outcome `refId`.
  */
-export type MessageKind = "chat" | "briefing" | "proposal" | "notice" | "policy" | "review" | "staff_change" | "service" | "pass" | "meeting" | "look" | "team";
+export type MessageKind = "chat" | "briefing" | "proposal" | "notice" | "policy" | "review" | "staff_change" | "service" | "pass" | "meeting" | "look" | "team" | "change";
 
 export interface ChatMessage {
   id: number;
@@ -477,6 +491,8 @@ export type AssignmentKind = "question" | "task";
 export type AssignmentStatus = "open" | "waiting" | "delivered" | "accepted" | "failed";
 
 export interface Assignment {
+  /** The operator's Trusted developer grant was used to authorize this handoff. */
+  trustedDeveloper?: boolean;
   id: string;
   kind: AssignmentKind;
   requesterId: string;
@@ -790,6 +806,64 @@ export interface StaffChange {
   decidedAt: string | null;
 }
 
+/**
+ * An office change (DESIGN.md › Office changes): something the operator can do to staff from the office,
+ * done by the Chief of Staff from chat. One change covers everyone it was asked for.
+ */
+export type OfficeChangeDetail =
+  /** Web search, or null to take it away. */
+  | { kind: "web"; grant: WebGrant | null }
+  /** What they run on. A null model follows the office default. */
+  | { kind: "model"; model: string | null; effort: string | null }
+  /** New wording for each one's responsibility. A part left out stays as it is. */
+  | { kind: "instructions"; scope?: string; standingInstructions?: string }
+  /** How far they may work in a project, or null to take it away. */
+  | { kind: "project"; projectId: string; projectName: string; access: ProjectAccess | null };
+
+/** How one staff member stood before a change, which is what undoing it puts back. */
+export type OfficeChangeBefore =
+  | { kind: "web"; grant: WebGrant | null }
+  | { kind: "model"; model: string | null; effort: string | null }
+  | { kind: "instructions"; responsibilityId: string; scope: string; standingInstructions: string }
+  | { kind: "project"; access: ProjectAccess | null };
+
+export interface OfficeChangeTarget {
+  agentId: string;
+  /** Kept on the record, so it reads well after they have left. */
+  agentName: string;
+  before: OfficeChangeBefore;
+}
+
+/**
+ * applied: the Chief of Staff made it within what the operator lets her decide; it shows as a receipt.
+ * pending: it waits for the operator on a card. approved and declined: the operator decided.
+ * undone: the operator put things back as they were.
+ */
+export type OfficeChangeStatus = "applied" | "pending" | "approved" | "declined" | "undone";
+
+export interface OfficeChange {
+  id: number;
+  change: OfficeChangeDetail;
+  targets: OfficeChangeTarget[];
+  /** What it does, in the operator's words, such as "Give Lina and Erik web search". */
+  headline: string;
+  /** Why, in the operator's terms. */
+  reason: string;
+  proposedBy: string;
+  runId: string | null;
+  /** Made in a chat that held source data, so text from outside AiHub may have shaped it. */
+  fromSourceData: boolean;
+  /** Why it waited for the operator, when it did. */
+  waitsBecause: string | null;
+  /** For an unsafe grant: what could go wrong. The operator ticks it to approve. */
+  unsafe: string | null;
+  status: OfficeChangeStatus;
+  /** What happened, once something did. */
+  outcome: string | null;
+  createdAt: string;
+  decidedAt: string | null;
+}
+
 export type ItemState = "new" | "open" | "resolved" | "dismissed";
 export type Urgency = "urgent" | "today" | "this_week" | "fyi";
 
@@ -976,6 +1050,8 @@ export interface StateSnapshot {
   policies: PolicyVersion[];
   /** Staff changes waiting for the operator, and recent decisions, newest first. */
   staffChanges: StaffChange[];
+  /** Office changes: those waiting for the operator, and recent ones the Chief of Staff made, newest first. */
+  changes?: OfficeChange[];
   /** Dashboards, and the views under the messages in this snapshot. */
   views: View[];
   /** Services AiHub reaches outside accounts through, including those proposed or removed, newest first. */
@@ -1015,6 +1091,7 @@ export type DaemonEvent =
   | { type: "reader"; reader: StaffReader }
   | { type: "policy"; policy: PolicyVersion }
   | { type: "staff_change"; change: StaffChange }
+  | { type: "change"; change: OfficeChange }
   | { type: "view"; view: View }
   | { type: "service"; service: Service }
   /** Every operation staff may call on services, after any change. */
@@ -1164,6 +1241,7 @@ export interface View {
 export interface ViewDataRequest {
   tool: string;
   args?: Record<string, unknown>;
+  viewId?: string;
 }
 
 /** `PUT /api/policy`: the operator writes the policy. */

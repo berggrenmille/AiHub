@@ -6,7 +6,8 @@ import { Icon } from "./Icon.tsx";
 import { Popover } from "./Popover.tsx";
 
 // The bar over every page: the office's numbers on the Office page, then what the operator glances
-// at anywhere: the day's energy, whether everything works, the time, and the chat.
+// at anywhere: the day's energy, whether everything works, and the time. The Chief of Staff's chat
+// opens from the rail.
 
 interface TopBarProps {
   office: OfficeStats | null;
@@ -19,7 +20,6 @@ interface TopBarProps {
   error: string | null;
   sources: SourceConnection[];
   now: number;
-  chat: { name: string; open: boolean; unread: number; onToggle(): void };
 }
 
 const CONNECTION_LABELS: Record<ConnectionStatus, string> = {
@@ -29,7 +29,7 @@ const CONNECTION_LABELS: Record<ConnectionStatus, string> = {
 };
 
 export function TopBar(props: TopBarProps) {
-  const { office, floor, chat } = props;
+  const { office, floor } = props;
   return (
     <header className="topbar">
       <div className="topbar-context">
@@ -59,15 +59,6 @@ export function TopBar(props: TopBarProps) {
         <Health runtime={props.runtime} onOpenAccounts={props.onOpenAccounts} connection={props.connection} error={props.error} sources={props.sources} />
         <Clock now={props.now} />
       </div>
-      <button type="button" className="chat-button" aria-pressed={chat.open} onClick={chat.onToggle} title={`Chat with ${chat.name}`}>
-        <Icon name="chat" />
-        <span>Chat</span>
-        {chat.unread > 0 && (
-          <span className="count-badge" aria-label={`${chat.unread} unread`}>
-            {chat.unread}
-          </span>
-        )}
-      </button>
     </header>
   );
 }

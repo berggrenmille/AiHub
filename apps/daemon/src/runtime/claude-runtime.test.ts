@@ -115,6 +115,19 @@ describe("ClaudeRuntime", () => {
     assert.equal(calls[2]!.options.resume, id);
   });
 
+  it("offers Trusted developer the native tools without the project path hook or gateway", async () => {
+    const claude = runtime();
+    const id = await claude.startContext({ ...conversation, profile: "trusted_developer", cwd: dir });
+    assert.equal((await claude.runTurn(id, turn("Read a sibling repository."))).status, "completed");
+    const { options } = calls[0]!;
+    assert.equal(options.cwd, dir);
+    assert.equal(options.permissionMode, "bypassPermissions");
+    assert.equal(options.allowDangerouslySkipPermissions, true);
+    assert.deepEqual(options.tools, ["Read", "Glob", "Grep", "Edit", "Write", "Bash"]);
+    assert.equal(options.hooks, undefined);
+    assert.equal(options.mcpServers, undefined);
+  });
+
   it("starts the session again when its first turn never reached Claude Code", async () => {
     const claude = runtime();
     const id = await claude.startContext(conversation);
@@ -359,7 +372,7 @@ describe("ClaudeRuntime", () => {
     );
 
     // The account comes from the same read, from a process that ran no turn and was closed.
-    assert.deepEqual(await claude.account(), { signedIn: true, detail: "operator@example.com, max plan", signIn: "Sign in to Claude from Models in the side rail." });
+    assert.deepEqual(await claude.account(), { signedIn: true, detail: "operator@example.com, max plan", signIn: "Sign in to Claude from Models in Settings." });
     assert.equal(calls.length, 1);
     assert.equal(typeof calls[0]!.prompt, "object");
     assert.equal(calls[0]!.options.permissionMode, "dontAsk");
@@ -368,7 +381,7 @@ describe("ClaudeRuntime", () => {
 
   it("says who is signed in, and how they pay", async () => {
     init.account = { tokenSource: "none", apiKeySource: "none", apiProvider: "firstParty" };
-    assert.deepEqual(await runtime().account(), { signedIn: false, detail: "Not signed in. Sign in to Claude from Models in the side rail.", signIn: "Sign in to Claude from Models in the side rail." });
+    assert.deepEqual(await runtime().account(), { signedIn: false, detail: "Not signed in. Sign in to Claude from Models in Settings.", signIn: "Sign in to Claude from Models in Settings." });
     init.account = { apiKeySource: "ANTHROPIC_API_KEY", apiProvider: "firstParty" };
     assert.equal((await runtime().account()).detail, "An API key from ANTHROPIC_API_KEY, billed per token");
     init.account = { apiProvider: "bedrock" };

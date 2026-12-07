@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ActivityEntry } from "@aihub/shared";
 import { activityLine, activityTone, formatDateTime, formatFeedTime } from "../format.ts";
+import { tickerLines } from "../lib/ticker.ts";
 import { briefingIn, MAX_TOASTS, toastWorthy, type ToastContext } from "../lib/toasts.ts";
 import { Icon } from "./Icon.tsx";
 
-// Activity as a ticker along the bottom, toasts for what needs the operator, and the full log on demand.
+// Activity as a ticker along the bottom, in plain words; toasts for what needs the operator; and the
+// full log on demand, with every entry as the daemon wrote it.
 
 interface TickerProps {
   entries: ActivityEntry[];
@@ -13,7 +15,8 @@ interface TickerProps {
 }
 
 export function ActivityTicker({ entries, agentName, onOpenLog }: TickerProps) {
-  const latest = entries.slice(0, 6);
+  // Who is doing what, in plain words; a run's numbers and its model stay in the log (lib/ticker.ts).
+  const latest = useMemo(() => tickerLines(entries, agentName), [entries, agentName]);
   return (
     <footer className="ticker" aria-label="Latest activity">
       <button type="button" className="ticker-log" onClick={onOpenLog}>
@@ -21,19 +24,16 @@ export function ActivityTicker({ entries, agentName, onOpenLog }: TickerProps) {
       </button>
       <ol className="ticker-items">
         {latest.length === 0 && <li className="muted">Quiet so far.</li>}
-        {latest.map((entry) => {
-          const line = activityLine(agentName(entry.agentId), entry.summary);
-          return (
-            <li key={entry.id} className={`ticker-item tone-${activityTone(entry.kind)} kind-${entry.kind}`}>
-              <span className="feed-marker" aria-hidden="true" />
-              <time dateTime={entry.at} title={formatDateTime(entry.at)}>
-                {formatFeedTime(entry.at).slice(0, 5)}
-              </time>
-              {line.who && <span className="ticker-agent">{line.who}</span>}
-              <span className="ticker-summary">{line.text}</span>
-            </li>
-          );
-        })}
+        {latest.map((line) => (
+          <li key={line.id} className={`ticker-item tone-${activityTone(line.kind)} kind-${line.kind}`}>
+            <span className="feed-marker" aria-hidden="true" />
+            <time dateTime={line.at} title={formatDateTime(line.at)}>
+              {formatFeedTime(line.at).slice(0, 5)}
+            </time>
+            {line.who && <span className="ticker-agent">{line.who}</span>}
+            <span className="ticker-summary">{line.text}</span>
+          </li>
+        ))}
       </ol>
     </footer>
   );

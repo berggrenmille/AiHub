@@ -1,7 +1,8 @@
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useState } from "react";
 import type { AccountSignInResponse, AccountStatus, Agent, ModelChoice, ModelOption, OfficeDefault, RuntimeStatus } from "@aihub/shared";
 import { errorText } from "../api.ts";
 import { defaultModel, resolveChoice } from "../lib/models.ts";
+import { AccountSigningIn, useAccountSignIn } from "./AccountSignIn.tsx";
 import { Icon } from "./Icon.tsx";
 
 // Model accounts (DESIGN.md › Architecture): the operator signs in to each provider staff can run on,
@@ -97,45 +98,15 @@ interface AccountRowProps extends AccountsDrawerProps {
 }
 
 function AccountRow({ account, staff, runsDefault, accounts, models, office, onSignIn, onSubmitCode, onCancel, onSignOut, onSetDefault, onSetModel }: AccountRowProps) {
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
-  const [code, setCode] = useState("");
   const { provider, signingIn } = account;
+  // The sign-in itself is shared with the first encounter (AccountSignIn.tsx).
+  const flow = useAccountSignIn(account, { onSignIn, onSubmitCode, onCancel });
+  const { busy, error, run } = flow;
 
-  const run = async (what: string, action: () => Promise<unknown>) => {
-    setBusy(what);
-    setError(null);
-    try {
-      await action();
-      return true;
-    } catch (failure) {
-      setError(errorText(failure));
-      return false;
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const signIn = async () => {
-    // Opened now, while the click still counts, so the browser doesn't block it.
-    const tab = window.open("", "_blank");
+  const signIn = () => {
     setConfirming(false);
-    const ok = await run("sign-in", async () => {
-      const { url } = await onSignIn(provider);
-      if (tab) {
-        tab.opener = null;
-        tab.location.href = url;
-      }
-    });
-    if (!ok) tab?.close();
-  };
-  const reopen = () => {
-    if (signingIn) window.open(signingIn.url, "_blank", "noopener");
-  };
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (await run("code", () => onSubmitCode(provider, code))) setCode("");
+    return flow.signIn();
   };
 
   // Where staff on a provider that is signed out could go instead: another provider signed in.
@@ -176,30 +147,7 @@ function AccountRow({ account, staff, runsDefault, accounts, models, office, onS
       )}
 
       {signingIn ? (
-        <div className="account-signing">
-          <p className="small">
-            Finish signing in on {provider}'s page.{" "}
-            <button type="button" className="link-button" onClick={reopen}>
-              Open the page again
-            </button>
-          </p>
-          {signingIn.takesCode && (
-            <form className="account-code" onSubmit={(event) => void submit(event)}>
-              <label className="small" htmlFor={`code-${provider}`}>
-                If the page shows a code, paste it here
-              </label>
-              <div className="button-row">
-                <input id={`code-${provider}`} value={code} onChange={(event) => setCode(event.target.value)} autoComplete="off" spellCheck={false} maxLength={500} />
-                <button type="submit" className="button primary small" disabled={!code.trim() || busy !== null}>
-                  {busy === "code" ? "Checking…" : "Finish"}
-                </button>
-              </div>
-            </form>
-          )}
-          <button type="button" className="button ghost small" disabled={busy !== null} onClick={() => void run("cancel", () => onCancel(provider))}>
-            Cancel the sign-in
-          </button>
-        </div>
+        <AccountSigningIn account={account} flow={flow} />
       ) : !account.manageable ? (
         account.signIn && <p className="muted small">{account.signIn}</p>
       ) : confirming ? (

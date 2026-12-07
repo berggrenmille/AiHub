@@ -66,6 +66,7 @@ interface ProfileCardProps {
   onUpdate(changes: UpdateAgentRequest): Promise<void>;
   /** Gives web search, or with null takes it away. */
   onSetWeb(web: WebGrant | null): Promise<void>;
+  onSetTrustedDeveloper(enabled: boolean): Promise<void>;
   /** Opens the Access panel on this staff member's rows. */
   onOpenAccess(): void;
   /** The models Codex offers, or null until loaded. */
@@ -313,6 +314,7 @@ export function ProfileCard(props: ProfileCardProps) {
               </ul>
             )}
             <WebAccess key={agent.id} agent={agent} onSet={props.onSetWeb} />
+            {agent.role === "supervisor" && <TrustedDeveloperAccess key={agent.id} agent={agent} onSet={props.onSetTrustedDeveloper} />}
             <p className="access-link">
               <button type="button" className="link-button small" onClick={props.onOpenAccess}>
                 <Icon name="key" size={14} /> Everything {agent.name} can reach, in Access
@@ -450,6 +452,41 @@ function ChatButton({ name, onOpen }: { name: string; onOpen(): Promise<void> })
  * Web search, which the operator gives and takes away here (DESIGN.md › Authority and data
  * boundaries). It searches OpenAI's index and opens no live pages, so no site sees what is looked up.
  */
+function TrustedDeveloperAccess({ agent, onSet }: { agent: Agent; onSet(enabled: boolean): Promise<void> }) {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const enabled = agent.trustedDeveloper === true;
+  async function change() {
+    setSaving(true);
+    setError(null);
+    try {
+      await onSet(!enabled);
+    } catch (failure) {
+      setError(errorText(failure));
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <ul className="connection-list">
+      <li className="unsafe">
+        <Icon name="warning" size={16} />
+        <div>
+          <strong>Trusted developer</strong>
+          <span className="small block">
+            For engineering work you start, {agent.name} can read and change any file your account can reach, run commands, install tools, and use the network.
+          </span>
+          {enabled && <span className="muted small block">Revoking access applies to future turns.</span>}
+          {error && <span className="small block" role="alert">{error}</span>}
+        </div>
+        <button type="button" className="button small" disabled={saving} onClick={() => void change()}>
+          {saving ? "Saving…" : enabled ? "Revoke access" : "Grant full local access"}
+        </button>
+      </li>
+    </ul>
+  );
+}
+
 function WebAccess({ agent, onSet }: { agent: Agent; onSet(web: WebGrant | null): Promise<void> }) {
   const [editing, setEditing] = useState(false);
   const [sites, setSites] = useState(agent.web?.sites.join(", ") ?? "");

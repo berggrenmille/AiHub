@@ -16,7 +16,7 @@ describe("Models", () => {
     assert.equal(modelChoiceProblem(FAKE_MODELS, { model: "fake-light", effort: "low" }), null);
     assert.equal(modelChoiceProblem(FAKE_MODELS, { model: null, effort: "high" }), null);
     assert.equal(modelChoiceProblem(FAKE_MODELS, { model: null, effort: "max" }), 'Fake Standard has no "max" reasoning. It has: low, medium, high.');
-    assert.equal(modelChoiceProblem([], { model: null, effort: null }), "No provider offers models right now. Sign in to one from Models in the side rail.");
+    assert.equal(modelChoiceProblem([], { model: null, effort: null }), "No provider offers models right now. Sign in to one from Models in Settings.");
     assert.equal(describeModel({ model: "fake-light", effort: "low" }, FAKE_MODELS), "Fake Light, low reasoning");
     assert.equal(describeModel({ model: "gpt-x", effort: null }, FAKE_MODELS), "gpt-x");
   });

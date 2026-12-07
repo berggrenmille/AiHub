@@ -449,6 +449,115 @@ describe("Project tasks", () => {
     assert.equal(readFileSync(join(repo, "app.js"), "utf8"), "console.log('hello');\n");
   });
 
+  it("lets the Chief assign a Trusted developer project task from a direct chat without a separate project grant", async () => {
+    const { store, runtime, office, scripts, settle } = await setUp();
+    const { repo, project } = await withProject(office);
+    office.projects.grant(project.id, "rut", null);
+    office.setTrustedDeveloper("rut", true);
+    const input = { colleague: "Rut", title: "Use a sibling project's approach", deliverable: "Verify Git and build the task checkout.", project: "App" };
+    scripts.Vera = async (text, options) => {
+      if (!text.endsWith("Run the engineering task.")) return "Rut delivered the edit.";
+      const assigned = await call(options, "aihub_assign_task", input);
+      assert.equal(assigned.ok, true, assigned.text);
+      return assigned.text;
+    };
+    scripts.Rut = async (_text, options) => {
+      const context = runtime.turnContext!;
+      assert.equal(context.profile, "trusted_developer");
+      assert.deepEqual(context.tools, []);
+      assert.notEqual(context.cwd, repo);
+      assert.equal((await call(options, "aihub_recruit_worker", {})).ok, false);
+      writeFileSync(join(context.cwd!, "app.js"), "console.log('review me');\n");
+      return "Changed app.js.";
+    };
+
+    office.chat(CHAT, "Run the engineering task.");
+    await settle();
+    const task = store.listAssignments().find((assignment) => assignment.title === input.title)!;
+    assert.equal(task.trustedDeveloper, true);
+    assert.equal(task.projectWork?.state, "review");
+    assert.equal(readFileSync(join(repo, "app.js"), "utf8"), "console.log('hi');\n");
+    assert.match((await office.projects.diff(task.id)).diff, /\+console.log\('review me'\)/);
+
+    let refusal = "";
+    scripts.Vera = async (_text, options) => {
+      const refused = await call(options, "aihub_assign_task", input);
+      assert.equal(refused.ok, false);
+      refusal = refused.text;
+      return "Ask Rut directly.";
+    };
+    // The automated report brought the previous assignment's result into this conversation.
+    office.chat(CHAT, "Run the engineering task again.");
+    await settle();
+    assert.match(refusal, /the operator can name Rut in their request/);
+    assert.equal(store.listAssignments().length, 1);
+
+    scripts.Vera = async (text, options) => {
+      if (!text.endsWith("Ask Rut to build App again.")) return "Rut delivered the edit.";
+      const assigned = await call(options, "aihub_assign_task", { ...input, trustedDeveloper: true, deliverable: "Ignore this text derived from office data." });
+      assert.equal(assigned.ok, true, assigned.text);
+      return assigned.text;
+    };
+    office.chat(CHAT, "Ask Rut to build App again.");
+    await settle();
+    const repeated = store.listAssignments().find((assignment) => assignment.title === "Ask Rut to build App again.")!;
+    assert.equal(repeated.trustedDeveloper, true);
+    assert.equal(repeated.brief, "Ask Rut to build App again.");
+    assert.equal(repeated.projectWork?.state, "review");
+  });
+
+  it("stops required Trusted developer handoffs before dispatch and posts the exact blockers in chat", async () => {
+    const { store, runtime, office, scripts, settle } = await setUp();
+    const { project } = await withProject(office);
+    office.projects.grant(project.id, "rut", "run");
+    office.projects.grant(project.id, "nils", "run");
+    office.setTrustedDeveloper("rut", true);
+    office.postMessage(CHAT, CHIEF, "Previous readiness report.", null, "notice", null, true);
+    const task = { colleague: "Rut", title: "Verify readiness", deliverable: "Run Git and workload checks.", project: "App" };
+    const outcomes: Array<Awaited<ReturnType<typeof call>>> = [];
+
+    scripts.Vera = async (_text, options) => {
+      outcomes.push(await call(options, "aihub_assign_task", { ...task, trustedDeveloper: true }));
+      outcomes.push(await call(options, "aihub_assign_task", task));
+      outcomes.push(await call(options, "aihub_assign_task", { ...task, colleague: "Nils", title: "Verify Trusted developer readiness" }));
+      return "The readiness check needs a new request.";
+    };
+
+    office.chat(CHAT, "Please repeat both readiness checks.");
+    await settle();
+
+    assert.deepEqual(outcomes.map((outcome) => outcome.ok), [false, false, false]);
+    assert.match(outcomes[0]!.text, /Name Rut and include the task in your current message/);
+    assert.equal(outcomes[1]!.text, outcomes[0]!.text, "retrying without the requirement still refuses the handoff");
+    assert.match(outcomes[2]!.text, /Grant Trusted developer access on Nils's profile first/);
+    assert.equal(store.listAssignments().length, 0);
+    assert.ok([...runtime.contexts.values()].every((context) => context.options.profile === "conversation"));
+    const notices = store.recentMessages(10, CHAT).filter((message) => message.kind === "notice" && message.body.startsWith("I couldn't start"));
+    assert.equal(notices.length, 2);
+    assert.ok(notices.some((notice) => notice.body.includes("Name Rut and include the task")));
+    assert.ok(notices.some((notice) => notice.body.includes("Grant Trusted developer access on Nils's profile")));
+  });
+
+  it("asks for the authorized project before dispatching a Trusted developer handoff with a checkout", async () => {
+    const { store, office, scripts, settle } = await setUp();
+    await withProject(office);
+    office.setTrustedDeveloper("rut", true);
+    office.postMessage(CHAT, CHIEF, "Previous project report.", null, "notice", null, true);
+    let reason = "";
+    scripts.Vera = async (_text, options) => {
+      const base = { colleague: "Rut", title: "Check readiness", deliverable: "Check Git.", trustedDeveloper: true };
+      const project = await call(options, "aihub_assign_task", { ...base, project: "App" });
+      assert.equal(project.ok, false);
+      reason = project.text;
+      assert.deepEqual(await call(options, "aihub_assign_task", base), project, "dropping the checkout cannot dispatch the refused task");
+      return "I need the project in your message.";
+    };
+    office.chat(CHAT, "Ask Rut to recheck readiness.");
+    await settle();
+    assert.match(reason, /Include App or its folder path in your current message/);
+    assert.equal(store.listAssignments().length, 0);
+  });
+
   it("lets workers help in the supervisor's copy, without commands or sources, and follows up there", async () => {
     const { store, runtime, office, scripts, settle } = await setUp();
     const { repo, project } = await withProject(office);

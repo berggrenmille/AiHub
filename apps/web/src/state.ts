@@ -9,6 +9,7 @@ import {
   type Briefing,
   type ChatMessage,
   type ChatResponse,
+  type OfficeChange,
   type Conversation,
   type DaemonEvent,
   type Item,
@@ -77,6 +78,8 @@ export interface OfficeState {
   policies: PolicyVersion[];
   /** Staff changes the Chief of Staff proposed, newest first. */
   staffChanges: StaffChange[];
+  /** Office changes she made or asked for, newest first: receipts the operator can undo, and cards that wait. */
+  changes: OfficeChange[];
   /**
    * Staff who left since the last snapshot, such as workers whose results were accepted. A late
    * update for one of them doesn't bring them back.
@@ -130,12 +133,13 @@ export const initialOfficeState: OfficeState = {
   routines: [],
   proposals: [],
   teams: [],
-  chiefPermissions: { lookIntoAccounts: false, setUpTeams: false, unsafeGrants: false },
+  chiefPermissions: { lookIntoAccounts: false, setUpTeams: false, unsafeGrants: false, manageStaff: true },
   items: [],
   assignments: [],
   readers: [],
   policies: [],
   staffChanges: [],
+  changes: [],
   departed: [],
   notes: [],
   office: null,
@@ -218,6 +222,7 @@ function applySnapshot(state: OfficeState, snapshot: StateSnapshot): OfficeState
     readers: [...(snapshot.readers ?? [])].sort(newestFirst),
     policies: [...(snapshot.policies ?? [])].sort((a, b) => b.id - a.id),
     staffChanges: [...(snapshot.staffChanges ?? [])].sort((a, b) => b.id - a.id),
+    changes: [...(snapshot.changes ?? [])].sort((a, b) => b.id - a.id),
     departed: [],
     notes: snapshot.notes ?? [],
     office: snapshot.office ?? null,
@@ -302,6 +307,13 @@ function applyEvent(state: OfficeState, event: DaemonEvent): OfficeState {
       const known = state.staffChanges.find((change) => change.id === event.change.id);
       if (known && known.status !== "pending" && event.change.status === "pending") return state;
       return { ...state, staffChanges: upsert(state.staffChanges, event.change, (change) => change.id).sort((a, b) => b.id - a.id) };
+    }
+    case "change": {
+      // A change only moves forward: a late copy of one still waiting, or not yet undone, is older.
+      const known = state.changes.find((change) => change.id === event.change.id);
+      const order = { pending: 0, applied: 1, approved: 1, declined: 2, undone: 2 } as const;
+      if (known && order[known.status] > order[event.change.status]) return state;
+      return { ...state, changes: upsert(state.changes, event.change, (change) => change.id).sort((a, b) => b.id - a.id) };
     }
     case "reader": {
       const existing = state.readers.find((reader) => reader.id === event.reader.id);

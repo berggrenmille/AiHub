@@ -64,6 +64,7 @@ export interface ThreadSettings {
   web?: WebAccess | null;
   /** For a workspace run: its grant in the project copy, which is `cwd`. */
   project?: ProjectAccess;
+  trustedDeveloper?: boolean;
 }
 
 /** The permission profile a workspace thread runs under, defined in the thread's own config. */
@@ -154,7 +155,7 @@ export class AppServerProcess {
 
   async startThread(settings: ThreadSettings, tools: unknown[], ephemeral: boolean): Promise<string> {
     const response = (await this.connection.request("thread/start", {
-      ...lockedDownThread(settings),
+      ...threadParams(settings),
       ephemeral,
       dynamicTools: tools as ParamsOf<"thread/start">["dynamicTools"],
     })) as ThreadStartResponse;
@@ -167,7 +168,7 @@ export class AppServerProcess {
   async resumeThread(threadId: string, settings: ThreadSettings): Promise<void> {
     const response = (await this.connection.request("thread/resume", {
       threadId,
-      ...lockedDownThread(settings),
+      ...threadParams(settings),
       excludeTurns: true,
     })) as ThreadResumeResponse;
     if (response.model) this.threadModels.set(threadId, { model: response.model, effort: response.reasoningEffort ?? null });
@@ -480,8 +481,17 @@ function modelOption(model: Model): ModelOption {
   };
 }
 
-function lockedDownThread(settings: ThreadSettings) {
+function threadParams(settings: ThreadSettings) {
   if (settings.project) return workspaceThread(settings, settings.project);
+  if (settings.trustedDeveloper) {
+    return {
+      cwd: settings.cwd,
+      sandbox: "danger-full-access",
+      approvalPolicy: "never",
+      config: webConfig(null),
+      developerInstructions: settings.developerInstructions,
+    } as const;
+  }
   return {
     cwd: settings.cwd,
     sandbox: "read-only",
@@ -501,11 +511,18 @@ function lockedDownThread(settings: ThreadSettings) {
 function workspaceThread(settings: ThreadSettings, access: ProjectAccess) {
   const copy = realpathSync.native(settings.cwd).replaceAll("\\", "/");
   const profile = { filesystem: { ":minimal": "read", [copy]: access === "read" ? "read" : "write" }, network: { enabled: false } };
+  // Codex 0.167 reloads the thread config to check workspace requirements before sampling.
+  // The RPC's permissions field selects the profile at startup but is absent from that reload.
+  const config = {
+    ...webConfig(settings.web ?? null),
+    default_permissions: PROJECT_PROFILE,
+    permissions: { [PROJECT_PROFILE]: profile },
+  } satisfies ParamsOf<"thread/start">["config"];
   return {
     cwd: settings.cwd,
     permissions: PROJECT_PROFILE,
     approvalPolicy: "on-request",
-    config: { ...webConfig(settings.web ?? null), permissions: { [PROJECT_PROFILE]: profile } } as ParamsOf<"thread/start">["config"],
+    config,
     developerInstructions: settings.developerInstructions,
   } as const;
 }

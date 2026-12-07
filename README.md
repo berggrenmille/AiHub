@@ -114,6 +114,12 @@ Then ask the Chief of Staff, such as "have Elin fix the login page in my-app". E
 
 In the fake office, add any git folder under Projects, let a supervisor in to change files, and ask the Chief of Staff to "give <name> a task in <project>". The fake supervisor adds a line to NOTES.md for you to review.
 
+### Trusted developer
+
+Open a supervisor's profile and select **Grant full local access** under **Trusted developer**. This applies to Codex and Claude. Chat with the supervisor directly, or name them when you ask the Chief of Staff to assign engineering work. Name a registered project if you want AiHub to prepare a task branch and show its diff for review. You can also paste paths to other repositories or ask the engineer to find them.
+
+Trusted developer runs can install tools, configure emulators, and reach files and networks available to your Windows account. Changes outside the task checkout take effect directly. Windows may still require administrator approval. Revoke the grant from the profile or the **Access** panel to remove it for future turns.
+
 ## Accounts and services
 
 Staff can read outside accounts, such as your mail, through services. A service is a ChatGPT app connected to your ChatGPT account, or an MCP server at an address or running on this PC. Ask the Chief of Staff in chat, such as "watch my inbox". If no service fits, she proposes one on a card. Approve it, then sign in from the card, or for an app, connect it at ChatGPT from the card's link. AiHub never sees your password. It keeps the sign-in itself, sealed for your Windows account, and talks to MCP servers directly, so a service works for staff on Codex and Claude alike; only ChatGPT apps go through Codex. A service you signed in to before AiHub kept sign-ins itself asks you to sign in once more.

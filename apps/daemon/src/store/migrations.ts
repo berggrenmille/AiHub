@@ -508,4 +508,36 @@ export const MIGRATIONS: string[] = [
     decided_at TEXT
   );
   `,
+
+  // v23: standing local development access and the operator-initiated tasks it authorized.
+  `
+  ALTER TABLE agents ADD COLUMN trusted_developer INTEGER NOT NULL DEFAULT 0 CHECK (trusted_developer IN (0, 1));
+  ALTER TABLE assignments ADD COLUMN trusted_developer INTEGER NOT NULL DEFAULT 0 CHECK (trusted_developer IN (0, 1));
+  `,
+
+  // v24: a dashboard can bind one fixed read on a connected service.
+  `
+  ALTER TABLE views ADD COLUMN dashboard_source TEXT;
+  `,
+
+  // v25: office changes the Chief of Staff makes to staff already on the roster, as receipts the operator can undo or cards that wait.
+  `
+  CREATE TABLE office_changes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL,
+    detail TEXT NOT NULL,
+    targets TEXT NOT NULL,
+    headline TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    proposed_by TEXT NOT NULL REFERENCES agents (id),
+    run_id TEXT,
+    from_source_data INTEGER NOT NULL DEFAULT 0,
+    waits_because TEXT,
+    unsafe TEXT,
+    status TEXT NOT NULL CHECK (status IN ('applied', 'pending', 'approved', 'declined', 'undone')),
+    outcome TEXT,
+    created_at TEXT NOT NULL,
+    decided_at TEXT
+  );
+  `,
 ];

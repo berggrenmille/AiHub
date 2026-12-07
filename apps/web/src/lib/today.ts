@@ -1,7 +1,7 @@
 // The Today page (DESIGN.md › Layout): what needs the operator first, then the latest briefing by
 // supervisor. Pure functions over records, so they can be tested on their own.
 
-import type { Briefing, BriefingItem, BriefingSectionRecord, BriefingSectionStatus, ChatMessage, Item, Meeting, MessageKind, ModelOption, PolicyVersion, Proposal, Service, StaffChange } from "@aihub/shared";
+import type { Briefing, BriefingItem, BriefingSectionRecord, BriefingSectionStatus, ChatMessage, Item, Meeting, MessageKind, ModelOption, OfficeChange, PolicyVersion, Proposal, Service, StaffChange } from "@aihub/shared";
 import { byPressure, waitsForOperator } from "./inbox.ts";
 import { meetingStatus } from "./meetings.ts";
 import { pendingPolicy } from "./policy.ts";
@@ -17,7 +17,7 @@ export const SECTION_STATUS_LABELS: Record<BriefingSectionStatus, string> = {
 /** A decision waiting for the operator: a card in a chat, or a meeting's conclusion. */
 export interface Decision {
   key: string;
-  kind: "meeting" | "proposal" | "staff_change" | "policy" | "service";
+  kind: "meeting" | "proposal" | "staff_change" | "change" | "policy" | "service";
   title: string;
   /** Where it waits: the meeting, or the chat its card was posted in. Null when that chat isn't loaded. */
   conversationId: string | null;
@@ -28,6 +28,8 @@ interface DecisionRecords {
   meetings: Meeting[];
   proposals: Proposal[];
   staffChanges: StaffChange[];
+  /** Office changes; only those still waiting are decisions. Left out by callers that hold none. */
+  changes?: OfficeChange[];
   policies: PolicyVersion[];
   services: Service[];
   messages: Record<string, ChatMessage[]>;
@@ -58,6 +60,9 @@ export function decisionsWaiting(records: DecisionRecords, models: ModelOption[]
         conversationId: cardChat("staff_change", String(change.id)),
         createdAt: change.createdAt,
       })),
+    ...(records.changes ?? [])
+      .filter((change) => change.status === "pending")
+      .map((change) => ({ key: `change:${change.id}`, kind: "change" as const, title: change.headline, conversationId: cardChat("change", String(change.id)), createdAt: change.createdAt })),
     ...records.services
       .filter((service) => service.status === "proposed")
       .map((service) => ({ key: `service:${service.id}`, kind: "service" as const, title: `Connect ${service.name}`, conversationId: cardChat("service", service.id), createdAt: service.createdAt })),

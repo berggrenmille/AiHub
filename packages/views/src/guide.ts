@@ -22,6 +22,7 @@ const DASHBOARD_INTRO = [
   "# Dashboards",
   "A dashboard is a saved view the operator opens from the Dashboards tab whenever they like. You write it as a short program in OpenUI Lang, described below, and hand it in with aihub_save_dashboard. AiHub checks it and tells you what to fix if anything is wrong.",
   "A dashboard fetches fresh data from AiHub every time it opens, with Query() and the data tools listed below. They only read. You never see what they return, so write the program from their output schemas, and keep it working when a list is empty.",
+  'The Chief of Staff can bind an approved service to a dashboard with the optional source argument of aihub_save_dashboard. Give its service name, read operation, fixed arguments, and mapping. Use Query("dashboard_records", {}, {records: []}) in the program. For Jira assigned to the operator, use assignee = currentUser() across projects and map the issue key and nested status fields to named fields.',
   "It is drawn with a dashboard library: KPI strips, charts over time, rankings, tables and filters, laid out in sections, rows and cards. It only shows data: it has no buttons, text blocks or forms.",
 ].join("\n\n");
 
@@ -67,6 +68,18 @@ lead = Section("", [Kpis([Kpi("Runs", @Sum(usage.rows.runs), "number"), Kpi("Fai
 work = Section("Work", [Row([Card("Runs per day", [TimeSeries(usage.rows.day, [Series("Runs", usage.rows.runs)], "bar", "number")], "full")])])
 inbox = Section("Inbox", [Row([Card("Waiting on you", [Table([Column("Item", waiting.rows.title, "primary"), Column("Staff", waiting.rows.staff, "person"), Column("Urgency", waiting.rows.urgency, "badge", null, {urgent: "bad", today: "warning"}), Column("First seen", @Each(waiting.rows, "row", @Time(row.firstSeenAt, "ago")))])], "full")])])`;
 
+/** Assumes the Jira mapping exposes issueKey, status, and category from each issue. */
+export const KANBAN_EXAMPLE = `root = Dashboard([board])
+issues = Query("dashboard_records", {}, {records: []})
+tickets = @Each(issues.records, "issue", {key: issue.fields.issueKey, title: issue.title, status: issue.fields.status, category: issue.fields.category})
+todo = @Filter(tickets, "category", "==", "new")
+doing = @Filter(tickets, "category", "==", "indeterminate")
+done = @Filter(tickets, "category", "==", "done")
+board = Section("", [Row([todoCard, doingCard, doneCard])])
+todoCard = Card("To do", [Table([Column("Issue", todo.key, "primary"), Column("Summary", todo.title), Column("Status", todo.status, "badge")])], "third")
+doingCard = Card("In progress", [Table([Column("Issue", doing.key, "primary"), Column("Summary", doing.title), Column("Status", doing.status, "badge")])], "third")
+doneCard = Card("Done", [Table([Column("Issue", done.key, "primary"), Column("Summary", done.title), Column("Status", done.status, "badge")])], "third")`;
+
 const OPENING = /^You are an AI assistant[^\n]*\n+/;
 // Parts that never apply here: streaming, and Mutation, since nothing in a view writes.
 const STREAMING_SECTION = /## Hoisting & Streaming \(CRITICAL\)[\s\S]*?(?=\n## )/;
@@ -92,7 +105,7 @@ export function viewGuide(kind: GuideKind): string {
     dashboard
       ? generateSystemPrompt({
           library: dashboardSpec,
-          promptOptions: { bindings: true, toolCalls: true, tools: dataToolSpecs(), toolExamples: [DASHBOARD_EXAMPLE], additionalRules: DASHBOARD_RULES },
+          promptOptions: { bindings: true, toolCalls: true, tools: dataToolSpecs(), toolExamples: [DASHBOARD_EXAMPLE, KANBAN_EXAMPLE], additionalRules: DASHBOARD_RULES },
         })
       : viewLibrary.prompt({ bindings: true, toolCalls: false, examples: [REPLY_EXAMPLE], additionalRules: RULES })
   )

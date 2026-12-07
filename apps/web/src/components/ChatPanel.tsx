@@ -15,6 +15,7 @@ import { ServiceCard } from "./ServiceCard.tsx";
 import { LookCard } from "./LookCard.tsx";
 import { TeamCard } from "./TeamCard.tsx";
 import { PolicyCard } from "./PolicyCard.tsx";
+import { ChangeCard, type ChangeCards } from "./ChangeCard.tsx";
 import { StaffChangeCard } from "./StaffChangeCard.tsx";
 import { baseOf } from "../lib/policy.ts";
 import { StateBadge } from "./StateBadge.tsx";
@@ -66,6 +67,8 @@ interface ChatPanelProps {
   teamActions: TeamCardActions;
   policies: PolicyVersion[];
   staffChanges: StaffChange[];
+  /** Office changes the Chief of Staff made or asked for, and what their cards do. */
+  changeCards: ChangeCards;
   /** The models Codex offers, for naming the one a proposal picks. */
   models: ModelOption[] | null;
   readers: StaffReader[];
@@ -155,7 +158,7 @@ export function ChatPanel(props: ChatPanelProps) {
   useLayoutEffect(() => {
     const scroller = scrollRef.current;
     if (scroller && following.current) scroller.scrollTop = scroller.scrollHeight;
-  }, [messages, streaming, runs, props.proposals, props.policies, props.staffChanges]);
+  }, [messages, streaming, runs, props.proposals, props.policies, props.staffChanges, props.changeCards.changes]);
 
   // Stay at the bottom when the panel itself changes size, such as when the input grows.
   useEffect(() => {
@@ -297,7 +300,9 @@ export function ChatPanel(props: ChatPanelProps) {
           )}
         </div>
       )}
-      {props.scope && present && <p className="chat-scope">{props.scope}</p>}
+      {present && (agent.trustedDeveloper
+        ? <p className="chat-scope"><strong>Trusted developer</strong> · Full local access for messages you send here.</p>
+        : props.scope && <p className="chat-scope">{props.scope}</p>)}
 
       <div className="drawer-body chat-scroll" ref={scrollRef} onScroll={onScroll}>
         <div className="chat-column">
@@ -316,6 +321,7 @@ export function ChatPanel(props: ChatPanelProps) {
                 policy={message.kind === "policy" ? props.policies.find((policy) => String(policy.id) === message.refId) : undefined}
                 policies={props.policies}
                 staffChange={message.kind === "staff_change" ? props.staffChanges.find((change) => String(change.id) === message.refId) : undefined}
+                changeCards={props.changeCards}
                 meeting={message.kind === "meeting" ? props.meetings.find((meeting) => meeting.id === message.refId) : undefined}
                 onOpenMeeting={props.onOpenMeeting}
                 briefing={message.kind === "briefing" && props.briefing?.messageId === message.id ? props.briefing : null}
@@ -481,6 +487,7 @@ interface MessageViewProps {
   policy: PolicyVersion | undefined;
   policies: PolicyVersion[];
   staffChange: StaffChange | undefined;
+  changeCards: ChangeCards;
   meeting: Meeting | undefined;
   onOpenMeeting(meetingId: string): void;
   /** For the latest briefing's message: the briefing, which the Today page shows. */
@@ -608,6 +615,21 @@ function MessageView(props: MessageViewProps) {
           authorName={agentName}
           onApprove={() => props.onApprovePolicy(Number(message.refId))}
           onDecline={() => props.onDeclinePolicy(Number(message.refId))}
+        />
+        <p className="message-meta">{time}</p>
+      </li>
+    );
+  }
+
+  if (message.kind === "change") {
+    return (
+      <li className="message message-card">
+        <ChangeCard
+          change={props.changeCards.changes.find((change) => String(change.id) === message.refId)}
+          intro={message.body}
+          authorName={agentName}
+          models={props.models}
+          cards={props.changeCards}
         />
         <p className="message-meta">{time}</p>
       </li>

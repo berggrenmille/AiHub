@@ -315,6 +315,22 @@ describe("HTTP server: profiles and notes", () => {
     assert.equal(taken.json().web, null);
   });
 
+  it("lets the operator grant and revoke Trusted developer access on a supervisor", async () => {
+    let office: Office;
+    ({ app, office } = await server());
+    office.store.upsertAgent({ id: "engineer", name: "Lina", role: "supervisor", managerId: "chief-of-staff", profile: "data", charter: "" });
+    const url = "/api/agents/engineer/trusted-developer";
+    assert.equal((await app.inject({ method: "PUT", url, headers: { ...PAGE, origin: "http://evil.example" }, payload: { enabled: true } })).statusCode, 403);
+    const put = (enabled: boolean) => app!.inject({ method: "PUT", url, headers: PAGE, payload: { enabled } });
+    const given = await put(true);
+    assert.equal(given.statusCode, 200);
+    assert.equal(given.json().trustedDeveloper, true);
+    assert.equal(office.store.getAgentRecord("engineer")?.profile, "data");
+    const revoked = await put(false);
+    assert.equal(revoked.statusCode, 200);
+    assert.equal(revoked.json().trustedDeveloper, false);
+  });
+
   it("turns weekend briefings on and off, and the standup", async () => {
     let office: Office;
     ({ app, office } = await server());

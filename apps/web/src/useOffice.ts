@@ -17,6 +17,7 @@ import {
   signOutAccount,
   submitAccountCode,
   approveService,
+  approveChange,
   approveStaffChange,
   approveMeeting,
   callMeeting,
@@ -31,7 +32,9 @@ import {
   connectOffice,
   declinePolicy,
   declineProposal,
+  declineChange,
   declineStaffChange,
+  undoChange,
   dismissItem,
   listModels,
   openChat,
@@ -45,6 +48,7 @@ import {
   runStaffReview,
   sendChat,
   setAgentModel,
+  setTrustedDeveloper,
   setWebGrant,
   updateAgent,
   updateRoutine,
@@ -69,6 +73,7 @@ export interface OfficeCommands {
   endMeeting(meetingId: string): Promise<void>;
   updateAgent(agentId: string, changes: UpdateAgentRequest): Promise<void>;
   setWeb(agentId: string, web: WebGrant | null): Promise<void>;
+  setTrustedDeveloper(agentId: string, enabled: boolean): Promise<void>;
   /** Loads every provider's models into `models`, and the office default into `officeDefault`. */
   loadModels(): Promise<ModelOption[]>;
   /** Sets what staff without a model of their own run on. */
@@ -97,6 +102,11 @@ export interface OfficeCommands {
   /** `unsafe` holds the keys of the unsafe grants the operator ticked. */
   approveStaffChange(changeId: number, unsafe?: string[]): Promise<void>;
   declineStaffChange(changeId: number): Promise<void>;
+  /** An office change that waited: `unsafe` is the tick for an unsafe grant, `always` stops her asking for changes like it. */
+  approveChange(changeId: number, options?: { unsafe?: boolean; always?: boolean }): Promise<void>;
+  declineChange(changeId: number): Promise<void>;
+  /** Puts staff back as they stood before a change the Chief of Staff made. */
+  undoChange(changeId: number): Promise<void>;
   /** Asks the Chief of Staff to review the staff now. */
   reviewStaff(): Promise<void>;
   /** What a proposal's source would read at a path. Changes nothing. */
@@ -122,7 +132,7 @@ export interface OfficeCommands {
   runRoutine(routineId: string): Promise<void>;
   saveNote(path: string, body: string): Promise<void>;
   /** Runs a dashboard's data tool. */
-  viewData(tool: string, args: Record<string, unknown>): Promise<unknown>;
+  viewData(tool: string, args: Record<string, unknown>, viewId: string): Promise<unknown>;
   removeDashboard(viewId: string): Promise<void>;
 }
 
@@ -180,6 +190,7 @@ export function useOffice() {
       endMeeting: async (meetingId) => apply({ type: "meeting", meeting: await endMeeting(meetingId) }),
       updateAgent: async (agentId, changes) => apply({ type: "agent", agent: await updateAgent(agentId, changes) }),
       setWeb: async (agentId, web) => apply({ type: "agent", agent: await setWebGrant(agentId, web) }),
+      setTrustedDeveloper: async (agentId, enabled) => apply({ type: "agent", agent: await setTrustedDeveloper(agentId, enabled) }),
       loadModels: async () => {
         const { models, officeDefault, workerModel } = await listModels();
         setModels(models);
@@ -214,6 +225,9 @@ export function useOffice() {
       declinePolicy: async (policyId) => apply({ type: "policy", policy: await declinePolicy(policyId) }),
       approveStaffChange: async (changeId, unsafe) => apply({ type: "staff_change", change: await approveStaffChange(changeId, unsafe) }),
       declineStaffChange: async (changeId) => apply({ type: "staff_change", change: await declineStaffChange(changeId) }),
+      approveChange: async (changeId, options) => apply({ type: "change", change: await approveChange(changeId, options) }),
+      declineChange: async (changeId) => apply({ type: "change", change: await declineChange(changeId) }),
+      undoChange: async (changeId) => apply({ type: "change", change: await undoChange(changeId) }),
       reviewStaff: () => runStaffReview(),
       preview: (proposalId, sourcePath) => previewProposal(proposalId, { sourcePath }),
       approve: async (proposalId, sourcePath, unsafe) =>
@@ -236,7 +250,7 @@ export function useOffice() {
         await runRoutine(routineId);
       },
       saveNote: async (path, body) => apply({ type: "note", note: await putNote(path, { body }) }),
-      viewData: (tool, args) => viewData({ tool, args }),
+      viewData: (tool, args, viewId) => viewData({ tool, args, viewId }),
       removeDashboard: async (viewId) => {
         await removeView(viewId);
         apply({ type: "view_removed", viewId });

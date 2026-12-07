@@ -85,6 +85,28 @@ describe("CodexRuntime", () => {
     assert.deepEqual(limited?.params.config, { web_search: "cached", tools: { web_search: { allowed_domains: ["bbc.com"] } } });
   });
 
+  it("gives Trusted developer threads a separate native shell process without gateway tools", async () => {
+    await runtime.startContext(conversation);
+    const trusted = { ...conversation, profile: "trusted_developer" as const, cwd: dir };
+    const id = await runtime.startContext(trusted);
+    await runtime.resumeContext(id, trusted);
+
+    const [ordinary, native] = requests("thread/start");
+    const [resume] = requests("thread/resume");
+    assert.ok(ordinary && native && resume);
+    assert.notEqual(native.pid, ordinary.pid);
+    assert.equal(resume.pid, native.pid);
+    assert.equal(native.params.cwd, dir);
+    assert.equal(native.params.sandbox, "danger-full-access");
+    assert.equal(resume.params.sandbox, "danger-full-access");
+    assert.equal(native.params.approvalPolicy, "never");
+    assert.deepEqual(native.params.dynamicTools, []);
+    assert.ok(!native.argv.includes("shell_tool") && !native.argv.includes("unified_exec"));
+    assert.ok(!native.argv.some((arg) => arg.includes("windows.sandbox")));
+    assert.ok(native.argv.includes("apps"));
+    assert.equal(ordinary.params.sandbox, "read-only");
+  });
+
   it("streams a reply and reports the turn's token usage", async () => {
     const contextId = await runtime.startContext(conversation);
     const deltas: string[] = [];
@@ -267,6 +289,7 @@ describe("CodexRuntime", () => {
     let copy: string;
     const work = (projectAccess: ProjectAccess): ContextOptions => ({ ...conversation, profile: "workspace", cwd: copy, projectAccess, tools: [] });
     const blocked = (events: TurnEvent[]) => events.filter((event) => event.type === "blocked").map((event) => (event as { what: string }).what);
+    const patch = (...paths: string[]) => `patch ${JSON.stringify(paths)}`;
 
     beforeEach(() => {
       copy = join(dir, "copy");
@@ -293,9 +316,13 @@ describe("CodexRuntime", () => {
       assert.equal(editStart.params.permissions, "aihub_project");
       assert.equal(editStart.params.sandbox, undefined, "a profile replaces the sandbox mode");
       assert.equal(editStart.params.approvalPolicy, "on-request");
-      const profile = (access: string) => ({ filesystem: { ":minimal": "read", [path]: access }, network: { enabled: false } });
-      assert.deepEqual(editStart.params.config, { web_search: "disabled", permissions: { aihub_project: profile("write") } });
-      assert.deepEqual(readStart.params.config, { web_search: "disabled", permissions: { aihub_project: profile("read") } });
+      const config = (access: string) => ({
+        web_search: "disabled",
+        default_permissions: "aihub_project",
+        permissions: { aihub_project: { filesystem: { ":minimal": "read", [path]: access }, network: { enabled: false } } },
+      });
+      assert.deepEqual(editStart.params.config, config("write"));
+      assert.deepEqual(readStart.params.config, config("read"));
     });
 
     it("refuses a workspace run without a copy to work in", async () => {
@@ -307,11 +334,11 @@ describe("CodexRuntime", () => {
       const events: TurnEvent[] = [];
       const turn = (input: string) => runtime.runTurn(edit, { input, onToolCall: noTools, onEvent: (event) => events.push(event) });
 
-      assert.equal((await turn("patch src/app.ts")).text, "Approval: accept");
-      assert.equal((await turn(`patch ${join(copy, "README.md")}`)).text, "Approval: accept");
-      assert.equal((await turn("patch src/app.ts ../outside.txt")).text, "Approval: decline");
-      assert.equal((await turn(`patch ${join(dir, "elsewhere.txt")}`)).text, "Approval: decline");
-      assert.equal((await turn("patch .git/hooks/pre-commit")).text, "Approval: decline");
+      assert.equal((await turn(patch("src/app.ts"))).text, "Approval: accept");
+      assert.equal((await turn(patch(join(copy, "project notes.md")))).text, "Approval: accept");
+      assert.equal((await turn(patch("src/app.ts", "../outside.txt"))).text, "Approval: decline");
+      assert.equal((await turn(patch(join(dir, "elsewhere.txt")))).text, "Approval: decline");
+      assert.equal((await turn(patch(".git/hooks/pre-commit"))).text, "Approval: decline");
       assert.deepEqual(blocked(events), [
         "change files: ../outside.txt is outside the project.",
         `change files: ${join(dir, "elsewhere.txt")} is outside the project.`,
@@ -319,9 +346,9 @@ describe("CodexRuntime", () => {
       ]);
 
       const read = await runtime.startContext(work("read"));
-      assert.equal((await runtime.runTurn(read, { input: "patch src/app.ts", onToolCall: noTools })).text, "Approval: decline");
+      assert.equal((await runtime.runTurn(read, { input: patch("src/app.ts"), onToolCall: noTools })).text, "Approval: decline");
       const chat = await runtime.startContext(conversation);
-      assert.equal((await runtime.runTurn(chat, { input: "patch src/app.ts", onToolCall: noTools })).text, "Approval: decline");
+      assert.equal((await runtime.runTurn(chat, { input: patch("src/app.ts"), onToolCall: noTools })).text, "Approval: decline");
     });
 
     it("lets a command out of the sandbox only with the unsafe run grant", async () => {
@@ -337,9 +364,12 @@ describe("CodexRuntime", () => {
     it("keeps the grant when a thread resumes in a new process", async () => {
       const contextId = await runtime.startContext({ ...work("edit"), ephemeral: false });
       await runtime.runTurn(contextId, { input: "crash", onToolCall: noTools });
-      assert.equal((await runtime.runTurn(contextId, { input: "patch src/app.ts", onToolCall: noTools })).text, "Approval: accept");
+      assert.equal((await runtime.runTurn(contextId, { input: patch("src/app.ts"), onToolCall: noTools })).text, "Approval: accept");
+      const [start] = requests("thread/start");
       const [resume] = requests("thread/resume");
-      assert.equal(resume?.params.permissions, "aihub_project");
+      assert.ok(start && resume);
+      assert.equal(resume.params.permissions, "aihub_project");
+      assert.deepEqual(resume.params.config, start.params.config);
     });
   });
 
@@ -438,7 +468,7 @@ describe("CodexRuntime", () => {
   });
 
   it("reads the account and usage limits", async () => {
-    assert.deepEqual(await runtime.account(), { signedIn: true, detail: "operator@example.com, plan plus", signIn: "Sign in to Codex from Models in the side rail." });
+    assert.deepEqual(await runtime.account(), { signedIn: true, detail: "operator@example.com, plan plus", signIn: "Sign in to Codex from Models in Settings." });
     assert.deepEqual(await runtime.usageLimits(), { usedPercent: 12, resetsAt: new Date(1_900_000_000_000), exhausted: false });
   });
 });

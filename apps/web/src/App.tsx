@@ -14,11 +14,15 @@ import { NotesView } from "./components/NotesView.tsx";
 import { PolicyDrawer } from "./components/PolicyDrawer.tsx";
 import { OfficeFloor } from "./components/office/OfficeFloor.tsx";
 import { ProfileCard } from "./components/ProfileCard.tsx";
-import { Rail, type Page, type Theme } from "./components/Rail.tsx";
+import { Rail, type Badge, type Page, type Theme } from "./components/Rail.tsx";
+import { SettingsPage, type SettingsSection } from "./components/SettingsPage.tsx";
 import { Roster } from "./components/Roster.tsx";
 import { Today } from "./components/Today.tsx";
 import { TopBar } from "./components/TopBar.tsx";
+import { Welcome } from "./components/Welcome.tsx";
+import { officeIsNew, skipWelcome, welcomeSkipped } from "./lib/welcome.ts";
 import { nameOf, openAssignmentCount } from "./lib/assignments.ts";
+import { lookFor } from "./lib/avatar.ts";
 import { chatPartner, chatScope, chatsOf, shownConversation } from "./lib/chat.ts";
 import { openCount } from "./lib/inbox.ts";
 import { runningMeeting } from "./lib/meetings.ts";
@@ -30,13 +34,15 @@ import type { ToastContext } from "./lib/toasts.ts";
 import { dashboardsOf, viewsByMessage } from "./lib/views.ts";
 import { isActive, rosterOrder } from "./state.ts";
 import { useOffice } from "./useOffice.ts";
+import { useUiScale } from "./useUiScale.ts";
 import { useUnread } from "./useUnread.ts";
 
-type Drawer = "chat" | "activity" | "assignments" | "policy" | "access" | "accounts" | "projects" | null;
+type Drawer = "chat" | "activity" | "assignments" | null;
 
 export function App() {
   const { state, commands, models, officeDefault, workerModel } = useOffice();
   const now = useNow(1000);
+  useUiScale();
   // The hiring card and the profile card name models, so ask for the list once the session has its
   // token, with the first snapshot. The profile card asks again if this fails.
   const loaded = state.loaded;
@@ -50,13 +56,16 @@ export function App() {
   // The Chats page shows the form for calling a meeting in place of a chat.
   const [calling, setCalling] = useState(false);
   const [profileId, setProfileId] = useState<string | null>(null);
-  const [rosterOpen, setRosterOpen] = useState(() => window.innerWidth >= 1400);
+  // The floor shows everyone already, so the staff list starts closed and the floor gets the room.
+  const [rosterOpen, setRosterOpen] = useState(false);
   const [notePath, setNotePath] = useState<string | null>(null);
   const [notesTab, setNotesTab] = useState<"note" | "graph">("note");
   // A responsibility the Today page opens at, from a pod's sign.
   const [todayFocus, setTodayFocus] = useState<string | null>(null);
   // The staff member the Access panel shows alone, from a profile card's link.
   const [accessFocus, setAccessFocus] = useState<string | null>(null);
+  // The section Settings shows. Null picks one: where something waits for the operator, or the first.
+  const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null);
   // A message a dashboard's button puts in a chat box, for the operator to edit or send.
   const [prefill, setPrefill] = useState<{ conversationId: string; text: string; key: number } | null>(null);
   const [theme, setTheme] = useTheme();
@@ -66,6 +75,7 @@ export function App() {
   const chiefChat = chief ? (state.conversations.find((conversation) => conversation.agentId === chief.id && conversation.kind === "general") ?? null) : null;
   const chat = shownConversation(state.conversations, chief?.id ?? null, chatId);
   const lastSeen = useLastSeen(state.agents);
+  const chiefLook = useMemo(() => (chief ? lookFor(chief.avatar) : null), [chief?.avatar]);
   const partner = chat ? chatPartner(chat, state.agents, lastSeen) : null;
   const chatMessages = chat ? (state.messages[chat.id] ?? []) : [];
   // Replies stream into whichever chat is open.
@@ -87,10 +97,15 @@ export function App() {
   const partnerChats = useMemo(() => (partner ? chatsOf(partner.agent.id, state.conversations, state.messages) : []), [partner, state.conversations, state.messages]);
   const inbox = useMemo(() => openCount(state.items), [state.items]);
   const waiting = useMemo(() => itemsWaiting(state.items), [state.items]);
-  const { meetings, proposals, staffChanges, policies, services, messages } = state;
+  const { meetings, proposals, staffChanges, changes, policies, services, messages } = state;
   const decisions = useMemo(
-    () => decisionsWaiting({ meetings, proposals, staffChanges, policies, services, messages }, models),
-    [meetings, proposals, staffChanges, policies, services, messages, models],
+    () => decisionsWaiting({ meetings, proposals, staffChanges, changes, policies, services, messages }, models),
+    [meetings, proposals, staffChanges, changes, policies, services, messages, models],
+  );
+  const asksEveryTime = !state.chiefPermissions.manageStaff;
+  const changeCards = useMemo(
+    () => ({ changes, asksEveryTime, approve: commands.approveChange, decline: commands.declineChange, undo: commands.undoChange }),
+    [changes, asksEveryTime, commands],
   );
   const briefingViews = useMemo(
     () => (state.briefing ? Object.values(state.views).filter((view) => view.messageId === state.briefing!.messageId) : []),
@@ -118,11 +133,21 @@ export function App() {
     }),
     [state.runs, visibleChat, chief?.id],
   );
-  const openAccess = useCallback((agentId: string | null) => {
-    setAccessFocus(agentId);
-    setProfileId(null);
-    setDrawer("access");
-  }, []);
+  const accountsWaiting = accountsOf(state.runtime).filter((account) => account.inUse && !account.signedIn).length;
+  const policyPending = pendingPolicy(state.policies) !== null;
+  // What waits for the operator in Settings, by section, and summed on the rail.
+  const settingsBadges = useMemo<Partial<Record<SettingsSection, Badge>>>(
+    () => ({
+      ...(accountsWaiting > 0 && { models: { count: accountsWaiting, tone: "urgent", label: `${accountsWaiting} signed out` } }),
+      ...(unsafeCount > 0 && { access: { count: unsafeCount, tone: "urgent", label: `${unsafeCount} unsafe grant${unsafeCount === 1 ? "" : "s"}` } }),
+      ...(policyPending && { policy: { count: 1, tone: "open", label: "a proposed change waits for you" } }),
+    }),
+    [accountsWaiting, unsafeCount, policyPending],
+  );
+  const settingsWaiting = useMemo(() => {
+    const badges = Object.values(settingsBadges);
+    return { count: badges.reduce((sum, badge) => sum + badge.count, 0), urgent: badges.some((badge) => badge.tone === "urgent"), label: badges.map((badge) => badge.label).join(", ") };
+  }, [settingsBadges]);
 
   // Workers who have left still have names: their assignments keep them.
   const agentName = useCallback(
@@ -136,6 +161,23 @@ export function App() {
     // The Chats page shows the chat the drawer had; one place is enough.
     if (next === "chats") setDrawer((current) => (current === "chat" ? null : current));
   }, []);
+
+  /** Opens Settings at one of its sections. */
+  const openSettings = useCallback(
+    (section: SettingsSection) => {
+      setSettingsSection(section);
+      setProfileId(null);
+      goTo("settings");
+    },
+    [goTo],
+  );
+  const openAccess = useCallback(
+    (agentId: string | null) => {
+      setAccessFocus(agentId);
+      openSettings("access");
+    },
+    [openSettings],
+  );
 
   const openNote = useCallback(
     (path: string) => {
@@ -161,13 +203,13 @@ export function App() {
 
   const openChiefChat = useCallback(() => showChat(null), [showChat]);
 
-  /** Opens where a decision waits: the meeting, the policy drawer, or the chat with its card. */
+  /** Opens where a decision waits: the meeting, the policy in Settings, or the chat with its card. */
   const openDecision = useCallback(
     (decision: Decision) => {
-      if (decision.kind === "policy") setDrawer("policy");
+      if (decision.kind === "policy") openSettings("policy");
       else showChat(decision.conversationId);
     },
-    [showChat],
+    [showChat, openSettings],
   );
 
   /** Opens the operator's general chat with anyone on staff, starting it if there is none yet. */
@@ -219,6 +261,23 @@ export function App() {
     [chatLinkFrom, state.notes, openNote],
   );
 
+  // A new office opens on the Chief of Staff, until the operator writes to her, hires, or looks around first.
+  const [lookingAround, setLookingAround] = useState(welcomeSkipped);
+  const firstEncounter = chief !== null && !lookingAround && officeIsNew(state);
+  const signInActions = useMemo(() => ({ onSignIn: commands.signInAccount, onSubmitCode: commands.submitAccountCode, onCancel: commands.cancelAccountSignIn }), [commands]);
+  /** Sends the first message, and lands in the office with the Chief of Staff's chat open beside it. */
+  const sendFirst = useCallback(
+    async (text: string) => {
+      if (!chief) return;
+      const conversation = chiefChat ?? (await commands.openChat(chief.id));
+      await commands.send(conversation.id, text);
+      setPage("office");
+      setChatId(null);
+      setDrawer("chat");
+    },
+    [chief, chiefChat, commands],
+  );
+
   // Escape closes the drawer. The profile dialog handles its own Escape.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -251,7 +310,34 @@ export function App() {
     );
   }
 
+  if (firstEncounter && chief) {
+    return (
+      <>
+        {state.error && (
+          <p className="banner welcome-banner" role="status">
+            {/[.!?…]$/.test(state.error) ? state.error : `${state.error}.`} Trying again…
+          </p>
+        )}
+        <Welcome
+          chief={chief}
+          accounts={accountsOf(state.runtime)}
+          signIn={signInActions}
+          onSend={sendFirst}
+          onSkip={() => {
+            skipWelcome();
+            setLookingAround(true);
+          }}
+        />
+      </>
+    );
+  }
+
   const togglePanel = (panel: Exclude<Drawer, "chat" | null>) => setDrawer((current) => (current === panel ? null : panel));
+  // Settings opens where something waits for the operator, unless they picked a section.
+  const shownSection: SettingsSection = settingsSection ?? (Object.keys(settingsBadges)[0] as SettingsSection | undefined) ?? "general";
+  const closeSettings = () => goTo("office");
+  // The Chief of Staff's chat, from the rail: beside the page, or picked on the Chats page.
+  const chiefShown = chiefOpen || (onChatsPage && !calling && chat !== null && chat.kind === "general" && chat.agentId === chief?.id);
   const personOf = (agentId: string) => state.agents.find((agent) => agent.id === agentId) ?? lastSeen.get(agentId) ?? null;
   const chatPanel = (variant: "drawer" | "page") =>
     chat?.kind === "meeting" ? (
@@ -294,6 +380,7 @@ export function App() {
         teamActions={teamActions}
         policies={state.policies}
         staffChanges={state.staffChanges}
+        changeCards={changeCards}
         models={models}
         readers={state.readers}
         services={state.services}
@@ -341,43 +428,36 @@ export function App() {
         page={page}
         onPage={goTo}
         today={{ waiting: waiting.length + decisions.length, urgent: inbox.urgent > 0 }}
-        unread={totalUnread}
+        chief={{
+          name: chief?.name ?? "Chief of Staff",
+          look: chiefLook,
+          open: chiefShown,
+          unread: chiefUnread,
+          // On the Chats page the chat is already there: this picks the Chief of Staff's.
+          onToggle: () => {
+            if (onChatsPage) {
+              setCalling(false);
+              setChatId(null);
+            } else if (chiefOpen) setDrawer(null);
+            else openChiefChat();
+          },
+        }}
+        unread={totalUnread - chiefUnread}
         assignments={openAssignments}
         assignmentsOpen={drawer === "assignments"}
         onToggleAssignments={() => togglePanel("assignments")}
-        unsafeCount={unsafeCount}
-        accessOpen={drawer === "access"}
-        onToggleAccess={() => (drawer === "access" ? setDrawer(null) : openAccess(null))}
-        policyPending={pendingPolicy(state.policies) !== null}
-        policyOpen={drawer === "policy"}
-        onTogglePolicy={() => togglePanel("policy")}
-        accountsWaiting={accountsOf(state.runtime).filter((account) => account.inUse && !account.signedIn).length}
-        accountsOpen={drawer === "accounts"}
-        onToggleAccounts={() => togglePanel("accounts")}
-        projectsOpen={drawer === "projects"}
-        onToggleProjects={() => togglePanel("projects")}
-        theme={theme}
-        onTheme={setTheme}
-        turnLimit={state.office?.dailyTurnLimit ?? null}
-        onTurnLimit={commands.setTurnLimit}
+        settings={settingsWaiting}
       />
       <div className="app-column">
         <TopBar
           office={state.office}
           floor={page === "office" ? { rosterOpen, onToggleRoster: () => setRosterOpen((open) => !open) } : null}
           runtime={state.runtime}
-          onOpenAccounts={() => setDrawer("accounts")}
+          onOpenAccounts={() => openSettings("models")}
           connection={state.connection}
           error={state.error}
           sources={state.connections}
           now={now}
-          chat={{
-            name: chief?.name ?? "the Chief of Staff",
-            open: chiefOpen,
-            unread: chiefUnread,
-            // On the Chats page the chat is already there: this picks the Chief of Staff's.
-            onToggle: () => (onChatsPage ? setChatId(null) : chiefOpen ? setDrawer(null) : openChiefChat()),
-          }}
         />
         {state.error && (
           <p className="banner" role="status">
@@ -390,6 +470,7 @@ export function App() {
             <Roster entries={roster} runs={state.runs} now={now} selectedId={profileId} onSelect={setProfileId} onClose={() => setRosterOpen(false)} />
           )}
           <main className="main" id="main">
+            <Toasts entries={state.activity} loaded={state.loaded} agentName={agentName} context={toastContext} onOpenLog={() => setDrawer("activity")} onOpenToday={() => goTo("today")} />
             {page === "office" && (
               <OfficeFloor
                 state={state}
@@ -484,64 +565,77 @@ export function App() {
                 onSelectAgent={setProfileId}
               />
             )}
+            {page === "settings" && (
+              <SettingsPage
+                section={shownSection}
+                onSection={setSettingsSection}
+                badges={settingsBadges}
+                theme={theme}
+                onTheme={setTheme}
+                turnLimit={state.office?.dailyTurnLimit ?? null}
+                onTurnLimit={commands.setTurnLimit}
+              >
+                {shownSection === "policy" && (
+                  <PolicyDrawer policies={state.policies} agentName={agentName} onSave={commands.savePolicy} onOpenProposal={openChiefChat} onClose={closeSettings} />
+                )}
+                {shownSection === "access" && (
+                  <AccessPanel
+                    services={state.services}
+                    grants={state.serviceGrants}
+                    connections={state.connections}
+                    readers={state.readers}
+                    agents={state.agents}
+                    focusId={accessFocus}
+                    onFocus={setAccessFocus}
+                    agentName={agentName}
+                    onSelectAgent={setProfileId}
+                    onRevokeGrant={commands.revokeServiceGrant}
+                    onRevokeSource={commands.revokeSource}
+                    onSetWeb={commands.setWeb}
+                    onSetTrustedDeveloper={commands.setTrustedDeveloper}
+                    onSignIn={commands.signInService}
+                    onRefresh={commands.refreshService}
+                    onRemove={commands.removeService}
+                    onAnswerLook={commands.answerLook}
+                    chiefName={chief?.name ?? "The Chief of Staff"}
+                    chiefLooksUnasked={state.chiefPermissions.lookIntoAccounts}
+                    onClose={closeSettings}
+                  />
+                )}
+                {shownSection === "projects" && (
+                  <ProjectsDrawer
+                    projects={state.projects}
+                    agents={state.agents}
+                    onAdd={commands.addProject}
+                    onRemove={commands.removeProject}
+                    onGrant={commands.grantProject}
+                    onClose={closeSettings}
+                  />
+                )}
+                {shownSection === "models" && (
+                  <AccountsDrawer
+                    runtime={state.runtime}
+                    agents={state.agents}
+                    models={models}
+                    officeDefault={officeDefault}
+                    workerModel={workerModel}
+                    onLoadModels={commands.loadModels}
+                    onSignIn={commands.signInAccount}
+                    onSubmitCode={commands.submitAccountCode}
+                    onCancel={commands.cancelAccountSignIn}
+                    onSignOut={commands.signOutAccount}
+                    onSetDefault={commands.setOfficeDefault}
+                    onSetWorkerModel={commands.setWorkerModel}
+                    onSetModel={(agentId, model) => commands.setModel(agentId, { model, effort: null })}
+                    onClose={closeSettings}
+                  />
+                )}
+              </SettingsPage>
+            )}
           </main>
 
           {drawerChatOpen && chat?.kind !== "meeting" && chatPanel("drawer")}
           {drawer === "activity" && <ActivityLog entries={state.activity} agentName={agentName} onClose={() => setDrawer(null)} />}
-          {drawer === "policy" && (
-            <PolicyDrawer policies={state.policies} agentName={agentName} onSave={commands.savePolicy} onOpenProposal={openChiefChat} onClose={() => setDrawer(null)} />
-          )}
-          {drawer === "access" && (
-            <AccessPanel
-              services={state.services}
-              grants={state.serviceGrants}
-              connections={state.connections}
-              readers={state.readers}
-              agents={state.agents}
-              focusId={accessFocus}
-              onFocus={setAccessFocus}
-              agentName={agentName}
-              onSelectAgent={setProfileId}
-              onRevokeGrant={commands.revokeServiceGrant}
-              onRevokeSource={commands.revokeSource}
-              onSetWeb={commands.setWeb}
-              onSignIn={commands.signInService}
-              onRefresh={commands.refreshService}
-              onRemove={commands.removeService}
-              onAnswerLook={commands.answerLook}
-              chiefName={chief?.name ?? "The Chief of Staff"}
-              chiefLooksUnasked={state.chiefPermissions.lookIntoAccounts}
-              onClose={() => setDrawer(null)}
-            />
-          )}
-          {drawer === "projects" && (
-            <ProjectsDrawer
-              projects={state.projects}
-              agents={state.agents}
-              onAdd={commands.addProject}
-              onRemove={commands.removeProject}
-              onGrant={commands.grantProject}
-              onClose={() => setDrawer(null)}
-            />
-          )}
-          {drawer === "accounts" && (
-            <AccountsDrawer
-              runtime={state.runtime}
-              agents={state.agents}
-              models={models}
-              officeDefault={officeDefault}
-              workerModel={workerModel}
-              onLoadModels={commands.loadModels}
-              onSignIn={commands.signInAccount}
-              onSubmitCode={commands.submitAccountCode}
-              onCancel={commands.cancelAccountSignIn}
-              onSignOut={commands.signOutAccount}
-              onSetDefault={commands.setOfficeDefault}
-              onSetWorkerModel={commands.setWorkerModel}
-              onSetModel={(agentId, model) => commands.setModel(agentId, { model, effort: null })}
-              onClose={() => setDrawer(null)}
-            />
-          )}
           {drawer === "assignments" && (
             <AssignmentsDrawer assignments={state.assignments} agents={state.agents} now={now} onSelectAgent={setProfileId} onClose={() => setDrawer(null)} />
           )}
@@ -549,7 +643,6 @@ export function App() {
 
         <ActivityTicker entries={state.activity} agentName={agentName} onOpenLog={() => setDrawer("activity")} />
       </div>
-      <Toasts entries={state.activity} loaded={state.loaded} agentName={agentName} context={toastContext} onOpenLog={() => setDrawer("activity")} onOpenToday={() => goTo("today")} />
 
       {profile && (
         <ProfileCard
@@ -572,6 +665,7 @@ export function App() {
           onOpenNote={openNote}
           onUpdate={(changes) => commands.updateAgent(profile.id, changes)}
           onSetWeb={(web) => commands.setWeb(profile.id, web)}
+          onSetTrustedDeveloper={(enabled) => commands.setTrustedDeveloper(profile.id, enabled)}
           onOpenAccess={() => openAccess(profile.id)}
           models={models}
           onLoadModels={commands.loadModels}

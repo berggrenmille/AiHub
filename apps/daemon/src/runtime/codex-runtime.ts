@@ -1,5 +1,5 @@
 import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { RateLimitSnapshot } from "@aihub/codex-protocol/v2";
 import { AppServerProcess, LOCKED_DOWN_FEATURES, type AppServerCommand, type ThreadSettings } from "./app-server.ts";
@@ -46,11 +46,11 @@ export function pinnedCodexCommand(root: string): AppServerCommand {
 // Data runs read personal data, so they never share a process with any other run (DESIGN.md › Run profiles).
 // The connector process runs with ChatGPT apps on and holds services, and no turn ever runs in it.
 // Workspace runs get the shell, held by Codex's sandbox to their project copy, in a process of their own.
-type ProcessGroup = "data" | "conversation" | "connector" | "workspace";
+type ProcessGroup = RunProfile | "connector";
 
 /** The provider name AiHub shows for these models. */
 export const CODEX = "Codex";
-export const CODEX_SIGN_IN = "Sign in to Codex from Models in the side rail.";
+export const CODEX_SIGN_IN = "Sign in to Codex from Models in Settings.";
 
 /** The server Codex gives ChatGPT apps under. */
 const APPS_SERVER = "codex_apps";
@@ -111,16 +111,17 @@ export class CodexRuntime implements AgentRuntime {
 
   async startContext(options: ContextOptions & { ephemeral?: boolean }): Promise<string> {
     const settings = this.threadSettings(options);
-    const group = groupOf(options.profile);
+    const group = options.profile;
     const server = await this.process(group);
-    const threadId = await server.startThread(settings, options.tools.map(asDynamicTool), options.ephemeral ?? false);
+    const tools = settings.trustedDeveloper ? [] : options.tools.map(asDynamicTool);
+    const threadId = await server.startThread(settings, tools, options.ephemeral ?? false);
     this.contexts.set(threadId, { group, options, loadedIn: server });
     return threadId;
   }
 
   async resumeContext(contextId: string, options: ContextOptions): Promise<void> {
     const settings = this.threadSettings(options);
-    const group = groupOf(options.profile);
+    const group = options.profile;
     const server = await this.process(group);
     try {
       await server.resumeThread(contextId, settings);
@@ -252,7 +253,12 @@ export class CodexRuntime implements AgentRuntime {
     const forget = () => {
       if (this.processes.get(group) === started) this.processes.delete(group);
     };
-    const command = group === "connector" ? withApps(this.options.command) : group === "workspace" ? forWorkspace(this.options.command) : this.options.command;
+    const base = this.options.command;
+    const command =
+      group === "connector" ? withApps(base)
+      : group === "workspace" ? forWorkspace(base)
+      : group === "trusted_developer" ? enabling(enabling(base, "shell_tool"), "unified_exec")
+      : base;
     const started = AppServerProcess.start(command, env, forget);
     started.catch(forget);
     this.processes.set(group, started);
@@ -265,6 +271,9 @@ export class CodexRuntime implements AgentRuntime {
    * A workspace run works in its project copy, held there by its grant (DESIGN.md › Projects).
    */
   private threadSettings(options: ContextOptions): ThreadSettings {
+    if (options.profile === "trusted_developer") {
+      return { cwd: options.cwd ?? homedir(), developerInstructions: options.instructions, trustedDeveloper: true };
+    }
     if (options.profile === "workspace") {
       if (!options.cwd || !options.projectAccess) throw new Error("A workspace run needs a project copy to work in");
       return { cwd: options.cwd, developerInstructions: options.instructions, web: options.web ?? null, project: options.projectAccess };
@@ -305,10 +314,6 @@ function toServiceTool(tool: { name: string; title?: string; description?: strin
     inputSchema: tool.inputSchema,
     outputSchema: tool.outputSchema ?? null,
   };
-}
-
-function groupOf(profile: RunProfile): ProcessGroup {
-  return profile === "data" ? "data" : profile === "workspace" ? "workspace" : "conversation";
 }
 
 function asDynamicTool(tool: ContextOptions["tools"][number]) {

@@ -4,12 +4,19 @@ import { errorText } from "../api.ts";
 import { Icon } from "./Icon.tsx";
 
 // What the Chief of Staff may do without asking (DESIGN.md › Authority and data boundaries), on her
-// profile card. Each is off until the operator turns it on; the daemon enforces it, not her prompt.
+// profile card. Changing how staff already here work is on from the start, since each change leaves a receipt
+// with an undo; the rest are off until the operator turns them on. The daemon enforces them, not her prompt.
 
 interface ChiefPermissionsProps {
   name: string;
   permissions: Permissions;
   onChange(permissions: Permissions): Promise<void>;
+}
+
+/** One switch flipped. The unsafe one goes off with the last of the two it depends on. */
+function withChange(permissions: Permissions, key: keyof Permissions, on: boolean): Permissions {
+  const next = { ...permissions, [key]: on };
+  return next.setUpTeams || next.manageStaff ? next : { ...next, unsafeGrants: false };
 }
 
 export function ChiefPermissions({ name, permissions, onChange }: ChiefPermissionsProps) {
@@ -30,6 +37,11 @@ export function ChiefPermissions({ name, permissions, onChange }: ChiefPermissio
 
   const rows: Array<{ key: keyof Permissions; label: string; detail: string; unsafe?: boolean; disabled?: boolean }> = [
     {
+      key: "manageStaff",
+      label: "Change how staff already here work",
+      detail: `Web search, what they run on, their instructions, and the projects they work in. You get a receipt in her chat each time, with an undo.`,
+    },
+    {
       key: "lookIntoAccounts",
       label: "Look into connected accounts",
       detail: `${name} only reads, with what each service says only reads, to set staff up herself.`,
@@ -44,14 +56,14 @@ export function ChiefPermissions({ name, permissions, onChange }: ChiefPermissio
       label: "Also grant what breaks the data boundary",
       detail: "Such as running commands in a project, or operations that change things or reach others. Something staff read could then make them act outside the office.",
       unsafe: true,
-      disabled: !permissions.setUpTeams,
+      disabled: !permissions.setUpTeams && !permissions.manageStaff,
     },
   ];
 
   return (
     <section className="profile-section chief-permissions" aria-label={`What ${name} may do without asking`}>
       <h3>Without asking you</h3>
-      <p className="muted small">While these are off, {name} asks you on a card first. You can change them at any time.</p>
+      <p className="muted small">What is off here, {name} asks you about on a card first. You can change these at any time.</p>
       <ul className="plain-list">
         {rows.map((row) => (
           <li key={row.key} className={row.unsafe ? "permission-unsafe" : undefined}>
@@ -60,7 +72,7 @@ export function ChiefPermissions({ name, permissions, onChange }: ChiefPermissio
                 type="checkbox"
                 checked={permissions[row.key]}
                 disabled={busy || row.disabled}
-                onChange={(event) => void change({ ...permissions, [row.key]: event.target.checked, ...(row.key === "setUpTeams" && !event.target.checked && { unsafeGrants: false }) })}
+                onChange={(event) => void change(withChange(permissions, row.key, event.target.checked))}
               />
               <span>
                 <strong>{row.label}</strong>

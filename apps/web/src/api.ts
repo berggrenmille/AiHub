@@ -29,6 +29,7 @@ import type {
   Service,
   ServiceSignInResponse,
   SourcePreview,
+  OfficeChange,
   StaffChange,
   StateSnapshot,
   UpdateAgentRequest,
@@ -128,6 +129,10 @@ export function updateAgent(agentId: string, body: UpdateAgentRequest): Promise<
 export function setWebGrant(agentId: string, web: WebGrant | null): Promise<Agent> {
   const path = `/api/agents/${encodeURIComponent(agentId)}/web`;
   return request<Agent>(path, web ? json("PUT", web) : json("DELETE", {}));
+}
+
+export function setTrustedDeveloper(agentId: string, enabled: boolean): Promise<Agent> {
+  return request<Agent>(`/api/agents/${encodeURIComponent(agentId)}/trusted-developer`, json("PUT", { enabled }));
 }
 
 /** The models Codex offers. Answers 409 when Codex can't be asked. */
@@ -317,6 +322,20 @@ export function approveStaffChange(changeId: number, unsafe: string[] = []): Pro
 
 export function declineStaffChange(changeId: number): Promise<StaffChange> {
   return request<StaffChange>(`/api/staff-changes/${changeId}/decline`, json("POST", {}));
+}
+
+/** Approves an office change that waited. `unsafe` is the tick for an unsafe grant; `always` stops her asking for changes like it. */
+export function approveChange(changeId: number, options: { unsafe?: boolean; always?: boolean } = {}): Promise<OfficeChange> {
+  return request<OfficeChange>(`/api/changes/${changeId}/approve`, json("POST", options));
+}
+
+export function declineChange(changeId: number): Promise<OfficeChange> {
+  return request<OfficeChange>(`/api/changes/${changeId}/decline`, json("POST", {}));
+}
+
+/** Puts staff back as they stood before a change the Chief of Staff made. */
+export function undoChange(changeId: number): Promise<OfficeChange> {
+  return request<OfficeChange>(`/api/changes/${changeId}/undo`, json("POST", {}));
 }
 
 /** Starts the Chief of Staff's review of the staff. Its message and cards arrive in her chat. */

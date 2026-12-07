@@ -55,7 +55,7 @@ export function listedServices(services: Service[]): Service[] {
 /** A grant that breaks the data boundary, for the top of the Access panel. */
 export interface UnsafeRow {
   key: string;
-  kind: "operation" | "service" | "web";
+  kind: "operation" | "service" | "web" | "trusted_developer";
   /** What it grants, such as "send_message on Work mail". */
   what: string;
   /** Who holds it, or null for a service, which no staff member holds. */
@@ -89,8 +89,14 @@ export function unsafeRows(services: Service[], grants: ServiceGrant[], agents: 
     rows.push({ key: `service:${service.id}`, kind: "service", what: service.unsafe.what, agentId: null, risk: service.unsafe.risk, serviceId: service.id });
   }
   for (const agent of agents) {
-    if (!agent.web?.live) continue;
-    rows.push({
+    if (agent.trustedDeveloper) rows.push({
+      key: `trusted-developer:${agent.id}`,
+      kind: "trusted_developer",
+      what: "Trusted developer",
+      agentId: agent.id,
+      risk: "Can run commands, change files, install tools, and use the network with your account's access on engineering work you start.",
+    });
+    if (agent.web?.live) rows.push({
       key: `web:${agent.id}`,
       kind: "web",
       what: "Live web search",

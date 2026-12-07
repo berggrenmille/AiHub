@@ -2,7 +2,7 @@
 // tests of the Codex runtime. The turn's input text picks the scenario:
 //   tool <name> <json>  calls an AiHub tool, then reports what it returned
 //   shell               asks for approval to run a command, then reports the decision
-//   patch <path>...     starts a change to the files, asks for approval to make it, then reports the decision
+//   patch <json>        asks for approval to change an array of file paths, then reports the decision
 //   hang                never finishes until interrupted
 //   fail                finishes with an error
 //   crash               exits the process mid-turn
@@ -115,7 +115,7 @@ async function runTurn(threadId, turnId, input) {
     case "patch": {
       // As Codex does for a change outside its sandbox: the item first, naming the files, then the request.
       const itemId = randomUUID();
-      const changes = [name, ...rest].map((path) => ({ path, kind: { type: "add" }, diff: "+x\n" }));
+      const changes = JSON.parse(input.slice("patch ".length)).map((path) => ({ path, kind: { type: "add" }, diff: "+x\n" }));
       notify("item/started", { threadId, turnId, item: { type: "fileChange", id: itemId, changes, status: "inProgress" }, startedAtMs: Date.now() });
       const result = await serverRequest("item/fileChange/requestApproval", { threadId, turnId, itemId, startedAtMs: Date.now(), reason: null, grantRoot: null });
       const decision = result.result?.decision ?? result.error?.message;

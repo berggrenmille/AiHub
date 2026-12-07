@@ -4,7 +4,8 @@ import { errorText } from "../api.ts";
 import { formatAgo, formatClock, formatDateTime, formatLongDate, isSameDay, plainDetail, URGENCY_LABELS } from "../format.ts";
 import { lookFor } from "../lib/avatar.ts";
 import { closedItems } from "../lib/inbox.ts";
-import { needsLine, SECTION_STATUS_LABELS, sectionAsks, sectionsInOrder, toldState, type Decision } from "../lib/today.ts";
+import { SECTION_STATUS_LABELS, sectionAsks, sectionsInOrder, toldState, type Decision } from "../lib/today.ts";
+import { byUrgency, needsSummary, pressingFew } from "../lib/todayFold.ts";
 import { ViewFrame, type ViewActions } from "../views/LazyViewFrame.tsx";
 import { Icon, type IconName } from "./Icon.tsx";
 import { Markdown } from "./Markdown.tsx";
@@ -42,6 +43,7 @@ const DECISION_ICONS: Record<Decision["kind"], IconName> = {
   meeting: "team",
   proposal: "user",
   staff_change: "team",
+  change: "team",
   policy: "policy",
   service: "plug",
 };
@@ -68,13 +70,21 @@ export function Today(props: TodayProps) {
   const nextBriefing = props.routines.find((routine) => routine.kind === "briefing" && !routine.paused)?.nextRunAt ?? null;
   const total = waiting.length + decisions.length;
 
+  // The most pressing few items show; the rest fold behind one button. Left alone, the list opens up
+  // for an item the page was opened at.
+  const [fold, setFold] = useState<"auto" | "all" | "few">("auto");
+  useEffect(() => setFold("auto"), [focus]);
+  const foldable = pressingFew(waiting, false).length < waiting.length;
+  const shown = fold === "auto" ? pressingFew(waiting, false, focus ? (item) => item.responsibilityId === focus : undefined) : pressingFew(waiting, fold === "all");
+  const folded = shown.length < waiting.length;
+
   return (
     <section className="view today-view" aria-labelledby="today-title" ref={pageRef}>
       <header className="view-head">
         <div>
           <p className="eyebrow">{formatLongDate(today.toISOString())}</p>
           <h1 id="today-title">Today</h1>
-          <p className="muted">{needsLine(total)}</p>
+          <p className="muted">{needsSummary(decisions.length, waiting.length)}</p>
         </div>
       </header>
 
@@ -89,39 +99,59 @@ export function Today(props: TodayProps) {
           </div>
         ) : (
           <>
+            {/* The operator's own decisions lead, as one group: each row opens where it waits. */}
             {decisions.length > 0 && (
-              <ul className="today-decisions">
-                {decisions.map((decision) => (
-                  <li key={decision.key}>
-                    <button type="button" className="card today-decision" onClick={() => props.onOpenDecision(decision)}>
-                      <Icon name={DECISION_ICONS[decision.kind]} size={18} />
-                      <span className="today-decision-title">{decision.title}</span>
-                      <span className="tiny muted">{formatAgo(decision.createdAt, now)}</span>
-                      <Icon name="chevron" size={16} />
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              <div className="today-decide" role="group" aria-labelledby="decide-title">
+                <h3 id="decide-title" className="today-subheading">
+                  <Icon name="check" size={16} /> Your decisions <span className="chip-count">{decisions.length}</span>
+                </h3>
+                <ul className="today-decisions">
+                  {decisions.map((decision) => (
+                    <li key={decision.key}>
+                      <button type="button" className="today-decision" onClick={() => props.onOpenDecision(decision)}>
+                        <Icon name={DECISION_ICONS[decision.kind]} size={18} />
+                        <span className="today-decision-title">{decision.title}</span>
+                        <span className="tiny muted">{formatAgo(decision.createdAt, now)}</span>
+                        <span className="today-decision-go">
+                          Review <Icon name="chevron" size={14} />
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )}
-            {waiting.length > 0 && (
-              <ul className="item-list today-items">
-                {waiting.map((item) => {
-                  const responsibility = ownerOf(item.responsibilityId);
-                  const ownerId = responsibility?.ownerId ?? null;
-                  return (
-                    <ItemCard
-                      key={item.id}
-                      item={item}
-                      now={now}
-                      focused={focus === item.responsibilityId}
-                      from={responsibility ? `${responsibility.title}${ownerId ? ` · ${props.nameOf(ownerId)}` : ""}` : null}
-                      onDiscuss={ownerId ? () => props.onDiscuss(ownerId, `About "${item.title}": `) : null}
-                      onDismiss={props.onDismiss}
-                      onResolve={props.onResolve}
-                    />
-                  );
-                })}
-              </ul>
+            {/* Then the items, by urgency: the most pressing few, and the rest behind one button. */}
+            {byUrgency(shown).map((group) => (
+              <div key={group.urgency} className="today-urgency" role="group" aria-label={`${URGENCY_LABELS[group.urgency]} items`}>
+                <h3 className={`today-subheading urgency-${group.urgency}`}>
+                  <span className="urgency-dot" aria-hidden="true" /> {URGENCY_LABELS[group.urgency]}
+                </h3>
+                <ul className="item-list today-items">
+                  {group.items.map((item) => {
+                    const responsibility = ownerOf(item.responsibilityId);
+                    const ownerId = responsibility?.ownerId ?? null;
+                    return (
+                      <ItemCard
+                        key={item.id}
+                        item={item}
+                        now={now}
+                        focused={focus === item.responsibilityId}
+                        from={responsibility ? `${responsibility.title}${ownerId ? ` · ${props.nameOf(ownerId)}` : ""}` : null}
+                        onDiscuss={ownerId ? () => props.onDiscuss(ownerId, `About "${item.title}": `) : null}
+                        onDismiss={props.onDismiss}
+                        onResolve={props.onResolve}
+                      />
+                    );
+                  })}
+                </ul>
+              </div>
+            ))}
+            {foldable && (
+              <button type="button" className="today-fold" aria-expanded={!folded} onClick={() => setFold(folded ? "all" : "few")}>
+                <Icon name="chevron" size={14} />
+                {folded ? `Show all ${waiting.length}` : "Show fewer"}
+              </button>
             )}
           </>
         )}
@@ -404,16 +434,19 @@ function ItemCard({ item, now, focused, from, onDiscuss, onDismiss, onResolve }:
 
   return (
     <li className={`item-card urgency-${item.urgency} state-${item.state}${focused ? " focused" : ""}`} data-responsibility={item.responsibilityId} tabIndex={-1}>
-      <div className="item-top">
-        <span className={`urgency-chip urgency-${item.urgency}`}>{URGENCY_LABELS[item.urgency]}</span>
-        {item.state === "new" && <span className="pill new-pill">New</span>}
-        {from && <span className="tiny muted item-from">{from}</span>}
-        <time className="tiny muted" dateTime={item.firstSeenAt} title={`First seen ${formatDateTime(item.firstSeenAt)}`}>
-          {formatAgo(item.firstSeenAt, now)}
-        </time>
+      <div className="item-main">
+        <p className="item-title">
+          {item.title}
+          {item.state === "new" && <span className="pill new-pill">New</span>}
+        </p>
+        {item.detail && <p className="item-detail">{plainDetail(item.detail)}</p>}
+        <p className="item-meta tiny muted">
+          {from && <span className="item-from">{from}</span>}
+          <time dateTime={item.firstSeenAt} title={`First seen ${formatDateTime(item.firstSeenAt)}`}>
+            {formatAgo(item.firstSeenAt, now)}
+          </time>
+        </p>
       </div>
-      <p className="item-title">{item.title}</p>
-      {item.detail && <p className="item-detail">{plainDetail(item.detail)}</p>}
       {closing ? (
         <form className="resolve-form" onSubmit={submit}>
           <label htmlFor={noteId} className="small">
@@ -439,23 +472,26 @@ function ItemCard({ item, now, focused, from, onDiscuss, onDismiss, onResolve }:
           </div>
         </form>
       ) : (
-        <div className="button-row">
+        // One action shows. The others wait beside it, quiet until the pointer or the keyboard reaches the item.
+        <div className="item-actions">
+          <span className="item-more" role="group" aria-label="More actions">
+            {onDiscuss && (
+              <button type="button" className="button ghost small" onClick={onDiscuss}>
+                <Icon name="chat" size={14} /> Discuss
+              </button>
+            )}
+            {item.link && (
+              <a className="button ghost small" href={item.link} target="_blank" rel="noreferrer noopener">
+                <Icon name="expand" size={14} /> Open source
+              </a>
+            )}
+            <button type="button" className="button ghost small" onClick={() => setClosing("dismissed")} disabled={busy}>
+              Dismiss
+            </button>
+          </span>
           <button type="button" className="button small" onClick={() => setClosing("resolved")} disabled={busy}>
             <Icon name="check" size={14} /> Resolve
           </button>
-          <button type="button" className="button ghost small" onClick={() => setClosing("dismissed")} disabled={busy}>
-            Dismiss
-          </button>
-          {item.link && (
-            <a className="button ghost small" href={item.link} target="_blank" rel="noreferrer noopener">
-              <Icon name="expand" size={14} /> Open source
-            </a>
-          )}
-          {onDiscuss && (
-            <button type="button" className="button ghost small" onClick={onDiscuss}>
-              <Icon name="chat" size={14} /> Discuss
-            </button>
-          )}
         </div>
       )}
       {error && (
