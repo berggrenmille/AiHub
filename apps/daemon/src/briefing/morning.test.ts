@@ -51,7 +51,7 @@ async function setUp(clock?: { now: Date }) {
   office.start();
   store.upsertAgent({ id: "work-schedule", name: "Elin", title: "Work Schedule Supervisor", role: "supervisor", managerId: CHIEF_OF_STAFF_ID, profile: "data", charter: "" });
   const responsibility = store.createResponsibility({ ownerId: "work-schedule", title: "Work schedule", scope: "", standingInstructions: "", expiresAt: null });
-  store.createRoutine({ ownerId: "work-schedule", responsibilityId: responsibility.id, title: "Work schedule", trigger: { type: "briefing" }, timezone: "Europe/Stockholm", dailyTurnBudget: 4 });
+  store.createRoutine({ ownerId: "work-schedule", responsibilityId: responsibility.id, title: "Work schedule", trigger: { type: "briefing" }, timezone: "Europe/Stockholm" });
   const connection = store.createConnection({ kind: "ics_file", label: "Work calendar", path: calendar });
   store.grant("work-schedule", connection.id, ["read"]);
   await verifyConnection(store, connection.id, { now: MONDAY });
@@ -388,7 +388,7 @@ describe("Morning briefing from web research", () => {
     office.start();
     store.upsertAgent({ id: "nora", name: "Nora", title: "News Supervisor", role: "supervisor", managerId: CHIEF_OF_STAFF_ID, profile: "data", charter: "" });
     const responsibility = store.createResponsibility({ ownerId: "nora", title: "World news", scope: "Politics and economics.", standingInstructions: "", expiresAt: null });
-    store.createRoutine({ ownerId: "nora", responsibilityId: responsibility.id, title: "World news", trigger: { type: "briefing" }, timezone: "Europe/Stockholm", dailyTurnBudget: 4 });
+    store.createRoutine({ ownerId: "nora", responsibilityId: responsibility.id, title: "World news", trigger: { type: "briefing" }, timezone: "Europe/Stockholm" });
     office.setWebGrant("nora", { sites: [] });
     // The researcher searches once and files what it is told to; the Chief of Staff echoes its input.
     let filing: Array<{ title: string; sourceRef: string }> = [];

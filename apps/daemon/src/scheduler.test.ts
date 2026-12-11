@@ -232,7 +232,7 @@ describe("The scheduler", () => {
 
   it("keeps a briefing section on the briefing's days", () => {
     const { store, scheduler } = setUp(MONDAY_0700);
-    const section = store.createRoutine({ ownerId: CHIEF_OF_STAFF_ID, responsibilityId: null, title: "Section", trigger: { type: "briefing" }, timezone: "Europe/Stockholm", dailyTurnBudget: 1 });
+    const section = store.createRoutine({ ownerId: CHIEF_OF_STAFF_ID, responsibilityId: null, title: "Section", trigger: { type: "briefing" }, timezone: "Europe/Stockholm" });
     assert.throws(() => scheduler.setWeekends(section.id, true), InvalidRequestError);
   });
 });

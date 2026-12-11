@@ -50,8 +50,6 @@ export interface Agent extends StaffProfile {
   /** Seed for the generated look. */
   avatar: string;
   hiredAt: string;
-  /** Delivered results and resolved items. The office counts real work only. */
-  experience: number;
   /** The state of the agent's current run, or idle when none is in progress. */
   state: RunState | "idle";
   /** The connections it may read, through unrevoked grants. */
@@ -416,9 +414,6 @@ export interface MeetingOutcome {
 /** Rounds a meeting may have: every speaker once in the first, then those the chair names. */
 export const MEETING_ROUNDS = 3;
 
-/** The range the operator may set the day's turn budget in. The UI checks it too, so it lives here. */
-export const DAILY_TURN_RANGE = { min: 10, max: 2000 } as const;
-
 /**
  * Several staff discuss one topic with the operator (DESIGN.md › Meetings). The Chief of Staff
  * chairs, AiHub runs the rounds, and the outcome waits for the operator's approval.
@@ -660,7 +655,6 @@ export interface Routine {
   title: string;
   trigger: RoutineTrigger;
   timezone: string;
-  dailyTurnBudget: number;
   paused: boolean;
   /** The next scheduled time, for scheduled routines. */
   nextRunAt: string | null;
@@ -980,14 +974,10 @@ export interface Note extends NoteSummary {
   body: string;
 }
 
-/** The office's shared counters. Every number comes from records. */
+/** What the office shows about itself beyond its staff and work. */
 export interface OfficeStats {
-  turnsToday: number;
-  dailyTurnLimit: number;
-  activeSupervisors: number;
+  /** Supervisors the office may have at once: the floor lays out that many desks. */
   supervisorLimit: number;
-  /** Weekdays in a row with a delivered briefing. */
-  briefingStreak: number;
   /** When the Chief of Staff last reviewed the staff, if ever. */
   staffReviewAt: string | null;
 }

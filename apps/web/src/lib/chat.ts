@@ -32,7 +32,6 @@ export function chatPartner(conversation: Conversation, agents: Agent[], lastSee
       managerId: null,
       profile: "conversation",
       hiredAt: "",
-      experience: 0,
       state: "idle",
       connectionIds: [],
       web: null,

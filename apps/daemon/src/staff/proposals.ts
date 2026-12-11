@@ -14,9 +14,6 @@ import { allowedBy, callsOn, leftOutSentence, ticksOperations, unsafeKey } from 
 // Recruitment (DESIGN.md › Recruitment and delegation). The Chief of Staff proposes; the operator
 // approves from a card; the daemon checks the caps and creates everything in one transaction.
 
-/** Turns a briefing section's run budget into a daily cap per supervisor. */
-const SUPERVISOR_DAILY_TURNS = 4;
-
 /** The supervisor cap counts proposals still waiting, so approving them all can't exceed it. */
 function seatsLeft(office: Office): number {
   const pending = office.store.listProposals(200).filter((proposal) => proposal.status === "pending").length;
@@ -173,7 +170,6 @@ export async function approveProposal(
           title: `${responsibility.title} for the briefing`,
           trigger: { type: "briefing" },
           timezone: "Europe/Stockholm",
-          dailyTurnBudget: SUPERVISOR_DAILY_TURNS,
         })
       : null;
     const connection = source && (sourcePath || onService) ? store.createConnection(connectionFor(source, sourcePath ?? "")) : null;
@@ -197,7 +193,6 @@ export async function approveProposal(
   if (connection) bus.publish({ type: "connection", connection });
   for (const agent of [store.getAgent(hired.agentId), store.getAgent(CHIEF_OF_STAFF_ID)]) if (agent) bus.publish({ type: "agent", agent });
   if (operations.length) office.services.publishGrants();
-  bus.publish({ type: "office", office: office.officeStats() });
   bus.publish({
     type: "activity",
     entry: store.addActivity({ agentId: hired.agentId, runId: null, kind: "approved", summary: `${profile.name} joined as ${profile.title}` }),

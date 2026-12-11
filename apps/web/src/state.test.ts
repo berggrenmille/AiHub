@@ -14,7 +14,6 @@ function agent(overrides: Partial<Agent> = {}): Agent {
     workingStyle: "Brief.",
     avatar: "chief-of-staff",
     hiredAt: "2026-11-07T16:00:00.000Z",
-    experience: 0,
     connectionIds: [],
     web: null,
     model: null,
@@ -94,7 +93,7 @@ function snapshot(overrides: Partial<StateSnapshot> = {}): StateSnapshot {
     meetings: [],
     projects: [],
     briefing: null,
-    office: { turnsToday: 0, dailyTurnLimit: 80, activeSupervisors: 0, supervisorLimit: 8, briefingStreak: 0, staffReviewAt: null },
+    office: { supervisorLimit: 8, staffReviewAt: null },
     runtime: { signedIn: true, detail: "operator@example.com" },
     lastEventId: "boot-0",
     ...overrides,
@@ -350,13 +349,13 @@ function note(overrides: Partial<NoteSummary> = {}): NoteSummary {
 
 describe("office records", () => {
   it("loads responsibilities, connections, routines, proposals, items, notes and stats from the snapshot", () => {
-    const office = { turnsToday: 12, dailyTurnLimit: 80, activeSupervisors: 2, supervisorLimit: 8, briefingStreak: 3, staffReviewAt: null };
+    const office = { supervisorLimit: 12, staffReviewAt: null };
     const state = apply(initialOfficeState, {
       type: "snapshot",
       snapshot: snapshot({
         responsibilities: [responsibility()],
         connections: [{ id: "conn-1", kind: "ics_file", label: "Work calendar", path: "C:/work.ics", pattern: null, reader: null, service: null, status: "connected", detail: "12 events", verifiedAt: null }],
-        routines: [{ id: "routine-1", kind: "briefing", ownerId: "work-schedule", responsibilityId: "resp-1", title: "Check", trigger: { type: "briefing" }, timezone: "Europe/Stockholm", dailyTurnBudget: 4, paused: false, nextRunAt: null }],
+        routines: [{ id: "routine-1", kind: "briefing", ownerId: "work-schedule", responsibilityId: "resp-1", title: "Check", trigger: { type: "briefing" }, timezone: "Europe/Stockholm", paused: false, nextRunAt: null }],
         proposals: [proposal({ id: "old", createdAt: "2026-11-06T09:00:00.000Z" }), proposal({ id: "new" })],
         items: [item()],
         notes: [note()],
@@ -382,7 +381,7 @@ describe("office records", () => {
     state = events(state, { type: "connection", connection }, { type: "connection", connection: { ...connection, status: "failed", detail: "Not found" } });
     assert.deepEqual(state.connections.map((c) => [c.id, c.status]), [["conn-1", "failed"]]);
 
-    const routine = { id: "r-1", kind: "briefing" as const, ownerId: "work-schedule", responsibilityId: null, title: "Check", trigger: { type: "weekdays" as const, time: "07:00" }, timezone: "Europe/Stockholm", dailyTurnBudget: 4, paused: false, nextRunAt: null };
+    const routine = { id: "r-1", kind: "briefing" as const, ownerId: "work-schedule", responsibilityId: null, title: "Check", trigger: { type: "weekdays" as const, time: "07:00" }, timezone: "Europe/Stockholm", paused: false, nextRunAt: null };
     state = events(state, { type: "routine", routine }, { type: "routine", routine: { ...routine, paused: true } }, { type: "routine", routine: { ...routine, id: "r-2" } });
     assert.deepEqual(state.routines.map((r) => [r.id, r.paused]), [["r-1", true], ["r-2", false]]);
   });
@@ -422,7 +421,7 @@ describe("office records", () => {
   });
 
   it("replaces the office stats", () => {
-    const office = { turnsToday: 40, dailyTurnLimit: 80, activeSupervisors: 4, supervisorLimit: 8, briefingStreak: 5, staffReviewAt: null };
+    const office = { supervisorLimit: 8, staffReviewAt: "2026-11-03T08:00:00.000Z" };
     assert.deepEqual(events(loaded(), { type: "office", office }).office, office);
   });
 
@@ -523,7 +522,7 @@ describe("staff leaving", () => {
   it("doesn't bring back a departed agent on a late update, until a snapshot says so", () => {
     let state = events(loaded(), { type: "agent", agent: worker }, { type: "agent_left", agentId: "worker-1" });
     const left = state;
-    state = events(state, { type: "agent", agent: { ...worker, state: "idle", experience: 1 } });
+    state = events(state, { type: "agent", agent: { ...worker, state: "working" } });
     assert.equal(state, left);
 
     state = apply(state, { type: "snapshot", snapshot: snapshot({ agents: [agent(), worker] }) });

@@ -305,7 +305,6 @@ export class Office {
         title: "Morning briefing",
         trigger: { type: "weekdays", time: "07:00" },
         timezone: TIMEZONE,
-        dailyTurnBudget: 6,
       });
     }
     // And the standup, off until the operator turns it on: after the briefing, so there is news to share.
@@ -317,8 +316,6 @@ export class Office {
         title: "Standup",
         trigger: { type: "weekdays", time: "09:00" },
         timezone: TIMEZONE,
-        // Every supervisor once and the chair, in the first round.
-        dailyTurnBudget: SUPERVISOR_LIMIT + 1,
         paused: true,
       });
     }
@@ -710,19 +707,10 @@ export class Office {
     };
   }
 
-  /**
-   * The office's shared counters. Kontor dropped the game and the turn budget: energy, experience, the
-   * briefing streak and the day's turns are no longer counted, and money caps took the budget's place
-   * (docs/v2/03-technical-plan.md › Budgets and cost). The fields stay, at 0, until the shared types
-   * drop them.
-   */
+  /** What the office shows about itself beyond its staff and work. */
   officeStats(): OfficeStats {
     return {
-      turnsToday: 0,
-      dailyTurnLimit: 0,
-      activeSupervisors: this.store.countActive("supervisor"),
       supervisorLimit: SUPERVISOR_LIMIT,
-      briefingStreak: 0,
       staffReviewAt: this.staffReview.lastReviewAt,
     };
   }

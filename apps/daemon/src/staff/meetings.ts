@@ -108,7 +108,7 @@ export class Meetings {
     bus.publish({ type: "message", message });
     if (meeting.state === "waiting") {
       for (const outcome of meeting.outcomes) if (outcome.status === "proposed") store.decideMeetingOutcome(outcome.id, "superseded");
-      // A round the turn budget stopped carries on; otherwise the chair takes it in.
+      // A round the spending cap stopped carries on; otherwise the chair takes it in.
       this.publish(store.updateMeeting(meetingId, { state: "running", queue: meeting.queue.length ? meeting.queue : [meeting.chairId] }));
       this.advance(meetingId);
     }

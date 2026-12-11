@@ -133,7 +133,6 @@ export const DATA_TOOLS = {
       sources: { type: "array", items: text },
       webSearch: { type: "boolean" },
       model: { type: "string", description: "Its model, or office default." },
-      experience: number,
     }),
   },
   office_assignments: {

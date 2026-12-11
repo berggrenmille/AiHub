@@ -305,8 +305,7 @@ export class Store {
       const state = (row.run_state as RunState | null) ?? (row.waiting ? "waiting_for_access" : row.unassigned ? "done" : "idle");
       const connectionIds = row.connection_ids ? String(row.connection_ids).split(" ") : [];
       const web = row.web_sites === null || row.web_sites === undefined ? null : webGrantFrom(row.web_sites, row.web_live);
-      // Kontor dropped experience; the field stays at 0 until the shared types drop it.
-      return { ...agent, experience: 0, state, connectionIds, web };
+      return { ...agent, state, connectionIds, web };
     });
   }
 
@@ -647,7 +646,7 @@ export class Store {
     return row ? { summary: String(row.summary), body: JSON.parse(String(row.body)), createdAt: String(row.created_at) } : null;
   }
 
-  /** When delivered briefings finished, newest first: the office's streak counts weekdays from them. */
+  /** When delivered briefings finished, newest first. */
   briefingDeliveries(limit = 60): string[] {
     const rows = this.db
       .prepare("SELECT finished_at FROM runs WHERE kind = 'briefing' AND state = 'done' ORDER BY finished_at DESC LIMIT ?")
@@ -1271,8 +1270,8 @@ export class Store {
     const id = crypto.randomUUID();
     this.db
       .prepare(
-        `INSERT INTO routines (id, kind, owner_id, responsibility_id, title, trigger, timezone, daily_turn_budget, paused, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO routines (id, kind, owner_id, responsibility_id, title, trigger, timezone, paused, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -1282,7 +1281,6 @@ export class Store {
         input.title,
         JSON.stringify(input.trigger),
         input.timezone,
-        input.dailyTurnBudget,
         input.paused ? 1 : 0,
         this.timestamp(),
       );
@@ -2150,7 +2148,6 @@ function toRoutine(row: Row): Routine {
     title: String(row.title),
     trigger: JSON.parse(String(row.trigger)) as RoutineTrigger,
     timezone: String(row.timezone),
-    dailyTurnBudget: Number(row.daily_turn_budget),
     paused: Boolean(row.paused),
     nextRunAt: null,
   };

@@ -121,7 +121,6 @@ class OfficeData {
         sources: store.connectionsOf(agent.id).map((connection) => connection.label),
         webSearch: agent.web !== null,
         model: agent.model ? `${agent.model}${agent.effort ? `, ${agent.effort} reasoning` : ""}` : "office default",
-        experience: agent.experience,
       })),
     };
   }

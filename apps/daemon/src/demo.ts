@@ -33,7 +33,6 @@ export function seedDemoOffice(office: Office) {
       title: `${responsibility.title} for the briefing`,
       trigger: { type: "briefing" },
       timezone: "Europe/Stockholm",
-      dailyTurnBudget: 4,
     });
   }
 

@@ -32,7 +32,7 @@ describe("Meetings", () => {
   it("reads as live, waiting for the operator, paused or ended", () => {
     assert.equal(meetingStatus(meeting()), "live");
     assert.equal(meetingStatus(meeting({ state: "waiting", queue: [], outcomes: [outcome(1, "superseded"), outcome(2, "proposed")] })), "needs_you");
-    assert.equal(meetingStatus(meeting({ state: "waiting", queue: ["elin", "chief"] })), "paused", "the turn budget stopped it");
+    assert.equal(meetingStatus(meeting({ state: "waiting", queue: ["elin", "chief"] })), "paused", "the spending cap stopped it");
     assert.equal(meetingStatus(meeting({ state: "closed", queue: [] })), "ended");
     assert.equal(proposedOutcome(meeting({ outcomes: [outcome(1, "superseded"), outcome(2, "proposed")] }))?.id, 2);
   });

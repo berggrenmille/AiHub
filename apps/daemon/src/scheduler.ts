@@ -220,7 +220,6 @@ export class Scheduler {
       .catch((error: unknown) => this.fail(id, error instanceof Error ? error.message : String(error), null, manual))
       .finally(() => {
         this.running = null;
-        this.office.bus.publish({ type: "office", office: this.office.officeStats() });
         const updated = store.getRoutine(routine.id);
         if (updated) this.office.bus.publish({ type: "routine", routine: { ...updated, nextRunAt: this.nextRunAt(updated) } });
         this.power(this.now());

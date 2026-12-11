@@ -711,7 +711,8 @@ function RoutineList({
           <div>
             <strong>{routine.title}</strong>
             <span className="muted small block">
-              {triggerLabel(routine.trigger)} · {routine.kind === "standup" ? "a turn for each supervisor with news" : `${routine.dailyTurnBudget} turns a day`}
+              {triggerLabel(routine.trigger)}
+              {routine.kind === "standup" ? " · a turn for each supervisor with news" : ""}
               {routine.paused ? (routine.kind === "standup" ? " · off" : " · paused") : routine.nextRunAt ? ` · next ${formatShortWhen(routine.nextRunAt, new Date(now))}` : ""}
             </span>
             {routine.kind === "standup" && (

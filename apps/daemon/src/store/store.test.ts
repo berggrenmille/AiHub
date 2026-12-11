@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { describe, it } from "node:test";
 import { MIGRATIONS } from "./migrations.ts";
 import { Store } from "./store.ts";
@@ -29,6 +30,34 @@ describe("Store", () => {
       assert.equal(second.listAgents().length, 1);
       second.close();
       assert.ok(MIGRATIONS.length > 0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("opens a database whose routines still keep 1.0's turns a day", () => {
+    const dir = mkdtempSync(join(tmpdir(), "aihub-store-"));
+    try {
+      const path = join(dir, "aihub.db");
+      const older = new DatabaseSync(path);
+      const turnBudget = MIGRATIONS.findIndex((migration) => migration.includes("DROP COLUMN daily_turn_budget"));
+      for (const migration of MIGRATIONS.slice(0, turnBudget)) older.exec(migration);
+      older.exec(`PRAGMA user_version = ${turnBudget}`);
+      older.exec("INSERT INTO agents (id, name, role, manager_id, profile, charter, status, created_at) VALUES ('chief', 'Vera', 'chief_of_staff', NULL, 'conversation', '', 'active', '2026-11-09T06:00:00.000Z')");
+      older.exec(
+        `INSERT INTO routines (id, owner_id, responsibility_id, title, trigger, timezone, daily_turn_budget, paused, created_at)
+         VALUES ('r-1', 'chief', NULL, 'Morning briefing', '{"type":"weekdays","time":"07:00"}', 'Europe/Stockholm', 6, 0, '2026-11-09T06:00:00.000Z')`,
+      );
+      older.close();
+
+      const store = new Store(path);
+      assert.deepEqual(
+        store.listRoutines().map((routine) => [routine.id, routine.title]),
+        [["r-1", "Morning briefing"]],
+      );
+      store.createRoutine({ ownerId: "chief", responsibilityId: null, title: "Standup", trigger: { type: "weekdays", time: "09:00" }, timezone: "Europe/Stockholm" });
+      assert.equal(store.listRoutines().length, 2);
+      store.close();
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

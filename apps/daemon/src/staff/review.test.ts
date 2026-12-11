@@ -32,7 +32,7 @@ function setUp() {
   const hire = (id: string, name: string, title: string) => {
     store.upsertAgent({ id, name, title, role: "supervisor", managerId: CHIEF_OF_STAFF_ID, profile: "data", charter: "" });
     const responsibility = store.createResponsibility({ ownerId: id, title, scope: `${title}, all of it.`, standingInstructions: "Flag clashes.", expiresAt: null });
-    store.createRoutine({ ownerId: id, responsibilityId: responsibility.id, title: `${title} for the briefing`, trigger: { type: "briefing" }, timezone: "Europe/Stockholm", dailyTurnBudget: 4 });
+    store.createRoutine({ ownerId: id, responsibilityId: responsibility.id, title: `${title} for the briefing`, trigger: { type: "briefing" }, timezone: "Europe/Stockholm" });
     return responsibility;
   };
   const work = hire("nora", "Nora", "Work calendar");

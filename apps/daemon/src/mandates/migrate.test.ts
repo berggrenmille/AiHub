@@ -11,11 +11,11 @@ const tool = (name: string, annotations: ServiceTool["annotations"]): ServiceToo
 function legacyOffice() {
   const store = new Store(":memory:");
   store.upsertAgent(CHIEF_OF_STAFF);
-  store.createRoutine({ ownerId: CHIEF_OF_STAFF.id, responsibilityId: null, title: "Morning briefing", trigger: { type: "daily", time: "07:30" }, timezone: "Europe/Stockholm", dailyTurnBudget: 6 });
+  store.createRoutine({ ownerId: CHIEF_OF_STAFF.id, responsibilityId: null, title: "Morning briefing", trigger: { type: "daily", time: "07:30" }, timezone: "Europe/Stockholm" });
   const hire = (id: string, title: string, scope = "", paused = false) => {
     store.upsertAgent({ id, name: id[0]!.toUpperCase() + id.slice(1), role: "supervisor", managerId: CHIEF_OF_STAFF.id, profile: "data", charter: "" });
     const responsibility = store.createResponsibility({ ownerId: id, title, scope, standingInstructions: "Flag anything over 2 000 kr.", expiresAt: null });
-    const routine = store.createRoutine({ ownerId: id, responsibilityId: responsibility.id, title: `${title} for the briefing`, trigger: { type: "briefing" }, timezone: "Europe/Stockholm", dailyTurnBudget: 4, paused });
+    const routine = store.createRoutine({ ownerId: id, responsibilityId: responsibility.id, title: `${title} for the briefing`, trigger: { type: "briefing" }, timezone: "Europe/Stockholm", paused });
     return { responsibility, routine };
   };
   const mail = store.createService({
