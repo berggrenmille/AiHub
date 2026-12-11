@@ -16,7 +16,8 @@ import { demoClaudeRuntime, demoRuntime } from "./runtime/fake-runtime.ts";
 import { installToken } from "./security.ts";
 import { buildServer, SIGN_IN_CALLBACK } from "./server.ts";
 import { OfficeConnectors } from "./services/connectors.ts";
-import { CredentialVault, dpapiProtector, unprotectedKey } from "./services/credentials.ts";
+import { CredentialVault } from "./services/credentials.ts";
+import { platformProtector } from "./platform/key-stores.ts";
 import { McpConnectors } from "./services/mcp-connectors.ts";
 import { Store } from "./store/store.ts";
 import { daemonAction, iconPath, windowsNames } from "./windows/names.ts";
@@ -36,13 +37,13 @@ const codex = config.fakeRuntime ? null : new CodexRuntime({ command: pinnedCode
 const runtime = codex
   ? new MixedRuntime({ name: CODEX, runtime: codex }, { name: CLAUDE, runtime: new ClaudeRuntime({ claudeHome: config.claudeHome, cli: pinnedClaudeCommand(config.root) }), modelPrefix: "claude-" })
   : new MixedRuntime({ name: CODEX, runtime: demoRuntime() }, { name: CLAUDE, runtime: demoClaudeRuntime(), modelPrefix: "claude-" });
-// AiHub reaches MCP servers itself, with sign-ins sealed for the operator's Windows account; ChatGPT
+// AiHub reaches MCP servers itself, with sign-ins sealed by the system for the operator's account; ChatGPT
 // apps stay with Codex. The fake office keeps its fake services.
 const connectors = codex
   ? new OfficeConnectors({
       apps: codex.connectors,
       mcp: new McpConnectors({
-        vault: new CredentialVault(store, process.platform === "win32" ? dpapiProtector() : unprotectedKey()),
+        vault: new CredentialVault(store, platformProtector()),
         redirectUrl: `http://127.0.0.1:${config.port}${SIGN_IN_CALLBACK}`,
         version: pkg.version,
       }),

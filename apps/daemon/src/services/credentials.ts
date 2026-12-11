@@ -4,9 +4,10 @@ import type { Store } from "../store/store.ts";
 import { powershellArgs, powershellPath } from "../windows/powershell.ts";
 
 // Sign-ins AiHub keeps for services itself (DESIGN.md › Connectors and capabilities). Each one is
-// sealed with AES-256-GCM under one key, bound to its name, and the key is sealed by Windows for the
-// operator's account (DPAPI). A copy of the database opens on no other account or PC, and nothing
-// here is ever logged.
+// sealed with AES-256-GCM under one key, bound to its name, and the key is sealed by the operating
+// system for the operator's account: DPAPI on Windows, the Keychain on macOS, libsecret on Linux
+// (platform/key-stores.ts picks one). A copy of the database opens on no other account or computer,
+// and nothing here is ever logged.
 
 /** Seals and opens the vault's key. */
 export interface KeyProtector {
@@ -15,6 +16,8 @@ export interface KeyProtector {
   protect(key: Buffer): Promise<string>;
   /** Throws KeyLostError when the key can never be opened here, any other error when it can't be opened now. */
   unprotect(sealed: string): Promise<Buffer>;
+  /** True when a key this opens should be sealed again, such as one kept in the clear before a key store was used. */
+  outdated?(sealed: string): boolean;
 }
 
 /** The sealed key belongs to another Windows account or PC, so what it sealed is gone for good. */
@@ -56,7 +59,7 @@ export class CredentialVault {
 
   private loadKey(): Promise<Buffer> {
     this.key ??= this.openKey().catch((error: unknown) => {
-      // Windows may only have been busy: the next read tries again.
+      // The key store may only have been busy: the next read tries again.
       this.key = null;
       throw error;
     });
@@ -67,16 +70,27 @@ export class CredentialVault {
     const sealed = this.store.getSetting(KEY_SETTING);
     if (sealed) {
       try {
-        return await this.protector.unprotect(sealed);
+        const key = await this.protector.unprotect(sealed);
+        if (this.protector.outdated?.(sealed)) await this.reseal(key);
+        return key;
       } catch (error) {
         if (!(error instanceof KeyLostError)) throw error;
-        console.warn(`The key for saved sign-ins doesn't open on this Windows account (${error.message}), so services need signing in again.`);
+        console.warn(`The key for saved sign-ins doesn't open for this account (${error.message}), so services need signing in again.`);
         this.store.clearCredentials();
       }
     }
     const key = randomBytes(32);
     this.store.setSetting(KEY_SETTING, await this.protector.protect(key));
     return key;
+  }
+
+  /** Seals a key that opened the old way under the protector's own. Failing only waits for the next start. */
+  private async reseal(key: Buffer) {
+    try {
+      this.store.setSetting(KEY_SETTING, await this.protector.protect(key));
+    } catch (error) {
+      console.warn(`The key for saved sign-ins stays as it was for now: ${(error as Error).message}`);
+    }
   }
 }
 
@@ -113,17 +127,23 @@ export function dpapiProtector(): KeyProtector {
   };
 }
 
+/** How a key kept in the clear starts, as `unprotectedKey` writes it. */
+export const PLAIN_PREFIX = "plain:";
+
 /**
- * Off Windows, where AiHub has no system key store yet, the key sits next to what it seals. It keeps
- * sign-ins out of plain sight, not away from someone who has the database.
+ * Where the system has no key store AiHub can reach, such as Linux without libsecret, the key sits
+ * next to what it seals. It keeps sign-ins out of plain sight, not away from someone who has the database.
  */
 export function unprotectedKey(): KeyProtector {
   return {
-    name: "none (not on Windows)",
-    protect: async (key) => `plain:${key.toString("base64")}`,
+    name: "none (no system key store)",
+    protect: async (key) => `${PLAIN_PREFIX}${key.toString("base64")}`,
     unprotect: async (sealed) => {
-      if (!sealed.startsWith("plain:")) throw new KeyLostError("it was sealed by Windows");
-      return Buffer.from(sealed.slice("plain:".length), "base64");
+      if (sealed.startsWith(PLAIN_PREFIX)) return Buffer.from(sealed.slice(PLAIN_PREFIX.length), "base64");
+      // A key store that is missing now may come back, such as libsecret after a reinstall: keep the sign-ins.
+      const store = /^(keychain|libsecret):/.exec(sealed)?.[1];
+      if (store) throw new Error(`the key is kept by ${store}, which can't be reached`);
+      throw new KeyLostError("it was sealed by Windows");
     },
   };
 }
