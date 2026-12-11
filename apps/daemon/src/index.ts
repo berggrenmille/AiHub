@@ -25,8 +25,8 @@ import { Tray } from "./windows/tray.ts";
 import { windowsPlatform } from "./windows/windows-platform.ts";
 
 const config = loadConfig();
-// Started by Windows, the daemon has no terminal anyone sees, so everything it says goes to the log.
-const log = config.background ? new LogFile(config.logFile) : null;
+// Started by Windows or the desktop shell, the daemon has no terminal anyone sees, so everything it says goes to the log.
+const log = config.background || config.shell ? new LogFile(config.logFile) : null;
 if (log) sendOutputTo(log);
 
 const store = new Store(join(config.dataDir, "aihub.db"));
@@ -54,7 +54,8 @@ const platform = config.osIntegration
       names: windowsNames(config.windowsName),
       port: config.port,
       action: daemonAction(config),
-      notifications: config.notifications,
+      // Under the desktop shell, the shell notifies.
+      notifications: config.notifications && !config.shell,
       // Only the installed daemon, which Windows starts in the background, keeps the wake task.
       wake: config.background,
     })
@@ -71,7 +72,7 @@ const app = await buildServer({
   port: config.port,
   webRoot,
   logger: log ? { level: "info", stream: log } : true,
-  onQuit: config.background ? () => void quit() : undefined,
+  onQuit: config.background || config.shell ? () => void quit() : undefined,
 });
 
 // Claim the port before the office starts, since starting closes out runs a daemon left unfinished:
@@ -162,7 +163,7 @@ async function stop() {
   if (config.background && readPid(pidFile) === process.pid) rmSync(pidFile, { force: true });
 }
 
-/** Stops the daemon for good: from the tray icon, or when `npm run windows` asks. */
+/** Stops the daemon for good: from the tray icon, when `npm run windows` asks, or when the desktop shell quits. */
 async function quit() {
   console.info("Quitting, as asked");
   await stop();
