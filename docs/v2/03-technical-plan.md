@@ -88,7 +88,7 @@ The daemon as it is, reorganised into packages so the cloud host can run it with
 | Package | Holds |
 | --- | --- |
 | `core` | Store, event log, mandates, ledger, budgets, scheduler, queue |
-| `gateway` | Authority checks, tool definitions |
+| `gateway` | Authority checks, tool definitions. Built inside `core`, since the two call each other: see [06-build.md](06-build.md) › Packages |
 | `runtimes` | The runtime interface and its implementations |
 | `connections` | MCP client, vault, collectors, readers |
 | `server` | Local HTTP API and event stream |
