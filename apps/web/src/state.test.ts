@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { ActivityEntry, Agent, Ask, Assignment, ChatMessage, DaemonEvent, Item, Meeting, NoteSummary, PolicyVersion, Proposal, Responsibility, Run, StaffChange, StaffReader, Spending, StateSnapshot, View } from "@aihub/shared";
-import { ACTIVITY_LIMIT, initialOfficeState, officeReducer, rosterOrder, SETTLED_ASSIGNMENT_LIMIT, type OfficeAction, type OfficeState } from "./state.ts";
+import type { ActivityEntry, Agent, Ask, Assignment, Mandate, Receipt, ChatMessage, DaemonEvent, Item, Meeting, NoteSummary, PolicyVersion, Proposal, Responsibility, Run, StaffChange, StaffReader, Spending, StateSnapshot, View } from "@aihub/shared";
+import { ACTIVITY_LIMIT, initialOfficeState, officeReducer, RECEIPT_LIMIT, rosterOrder, SETTLED_ASSIGNMENT_LIMIT, type OfficeAction, type OfficeState } from "./state.ts";
 
 const CHAT = "chief-of-staff";
 
@@ -816,5 +816,70 @@ describe("Kontor records", () => {
     assert.deepEqual(state.asks.map((a) => a.id), ["new", "old"]);
     state = events(state, { type: "ask", ask: ask("old", "2026-12-11T07:00:00.000Z", "answered") });
     assert.deepEqual(state.asks.map((a) => [a.id, a.status]), [["new", "waiting"], ["old", "answered"]]);
+  });
+  const mandate = (updatedAt: string, purpose = "Keep the inbox filed."): Mandate => ({
+    id: "m1",
+    spaceId: "home",
+    holderId: "a1",
+    purpose,
+    instructions: "",
+    level: "prepare",
+    rules: [],
+    reach: [],
+    triggers: [],
+    hours: null,
+    dailyCapUsd: null,
+    spendCap: null,
+    status: "active",
+    createdBy: "operator",
+    createdAt: "2026-12-01T08:00:00.000Z",
+    updatedAt,
+    spentTodayUsd: 0,
+    legacy: null,
+  });
+  const receipt = (id: string, at: string, doneAt: string | null = null): Receipt => ({
+    id,
+    at,
+    agentId: "a1",
+    mandateId: "m1",
+    runId: null,
+    operation: "aihub:aihub_write_note",
+    level: "prepare",
+    reversal: "undo",
+    summary: "Filed 23 newsletters",
+    costUsd: 0.11,
+    outcome: doneAt ? "undone" : "done",
+    undo: { kind: "undo", label: "Unfile them", doneAt, ok: doneAt ? true : null },
+  });
+
+  it("keep a mandate's newer edit when an older copy arrives late", () => {
+    let state = events(loaded(), { type: "mandate", mandate: mandate("2026-12-11T08:00:00.000Z") });
+    state = events(state, { type: "mandate", mandate: mandate("2026-12-11T09:00:00.000Z", "Keep the inbox answered.") });
+    state = events(state, { type: "mandate", mandate: mandate("2026-12-11T08:30:00.000Z", "Stale") });
+    assert.deepEqual(state.mandates.map((m) => m.purpose), ["Keep the inbox answered."]);
+  });
+
+  it("show a used undo as used, whatever order its copies come in", () => {
+    let state = events(loaded(), { type: "receipt", receipt: receipt("r1", "2026-12-11T06:41:00.000Z") });
+    state = events(state, { type: "receipt", receipt: receipt("r1", "2026-12-11T06:41:00.000Z", "2026-12-11T08:00:00.000Z") });
+    state = events(state, { type: "receipt", receipt: receipt("r1", "2026-12-11T06:41:00.000Z") });
+    assert.equal(state.receipts.length, 1);
+    assert.equal(state.receipts[0]!.outcome, "undone");
+    assert.equal(state.receipts[0]!.undo?.doneAt, "2026-12-11T08:00:00.000Z");
+  });
+
+  it("keep receipts newest first, up to the limit", () => {
+    const many = Array.from({ length: RECEIPT_LIMIT + 3 }, (_, index) => receipt(`r${String(index).padStart(4, "0")}`, new Date(Date.UTC(2026, 11, 11, 0, index)).toISOString()));
+    let state = apply(initialOfficeState, { type: "snapshot", snapshot: snapshot({ receipts: many.slice(0, 10) }) });
+    assert.equal(state.receipts[0]!.id, "r0009");
+    state = events(state, ...many.slice(10).map((r): DaemonEvent => ({ type: "receipt", receipt: r })));
+    assert.equal(state.receipts.length, RECEIPT_LIMIT);
+    assert.equal(state.receipts[0]!.id, many.at(-1)!.id);
+  });
+
+  it("don't reopen an answered ask, but let a held one come up", () => {
+    let state = events(loaded(), { type: "ask", ask: ask("held", "2026-12-11T05:00:00.000Z", "held") }, { type: "ask", ask: ask("done", "2026-12-11T06:00:00.000Z", "answered") });
+    state = events(state, { type: "ask", ask: ask("held", "2026-12-11T05:00:00.000Z", "waiting") }, { type: "ask", ask: ask("done", "2026-12-11T06:00:00.000Z", "waiting") });
+    assert.deepEqual(state.asks.map((a) => [a.id, a.status]), [["done", "answered"], ["held", "waiting"]]);
   });
 });
