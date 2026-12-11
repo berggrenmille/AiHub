@@ -1,0 +1,910 @@
+/* The office floor, drawn over the tokens. Motion is tied to state: people type while a run works,
+   nod over a review, wave a raised hand while they wait for an approval, and blink and breathe
+   otherwise. With reduced motion nothing moves but the state still shows. */
+
+/* The floor and its scaling */
+
+.viewport {
+  flex: 1;
+  display: flex;
+  overflow: auto;
+  padding: 4px 14px 8px;
+  min-height: 0;
+}
+
+.canvas {
+  position: relative;
+  flex: none;
+  margin: auto;
+}
+
+.world {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  border-radius: 22px;
+  font-family: var(--k-font);
+}
+
+.floorplan {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+.floorplan text {
+  font-family: var(--k-font);
+}
+
+.roomLabel {
+  font-size: 12px;
+  font-weight: var(--k-weight-strong);
+  fill: var(--k-label);
+}
+
+.vacantLabel {
+  font-size: 13px;
+  font-weight: var(--k-weight-strong);
+  fill: var(--k-vacant);
+}
+
+.podTag {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  pointer-events: auto;
+}
+
+.ring {
+  position: absolute;
+  z-index: 2;
+  border: 3px solid var(--k-text);
+  border-radius: 21px;
+  pointer-events: none;
+}
+
+/* A workstation and the person at it */
+
+.station {
+  position: absolute;
+  z-index: 3;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: transform var(--k-fast) var(--k-ease);
+}
+
+.station:hover {
+  z-index: 5;
+  transform: translateY(-2px);
+}
+
+.station:focus-visible {
+  z-index: 5;
+  outline: 3px solid var(--k-focus);
+  outline-offset: 4px;
+}
+
+.station.speaking {
+  z-index: 6;
+}
+
+.workstation {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* The name plate on the desk's front: the name, and under it what they are doing now. */
+.plate {
+  position: absolute;
+  left: 12.5%;
+  top: 71%;
+  width: 75%;
+  height: 20.4%;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  padding: 0 6px;
+  border-radius: calc(9px * var(--s, 1));
+  background: var(--k-plate);
+  color: var(--k-plate-text);
+  line-height: 1.15;
+  pointer-events: none;
+}
+
+.plateName {
+  max-width: 100%;
+  font-size: calc(12.5px * var(--s, 1));
+  font-weight: var(--k-weight-heavy);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.station[data-size="small"] .plateName {
+  font-size: 10px;
+}
+
+.plateLine {
+  max-width: 100%;
+  font-size: calc(9.4px * var(--s, 1));
+  font-weight: var(--k-weight-medium);
+  color: var(--k-plate-sub);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.plateAsking {
+  color: var(--k-ask-on-dark);
+}
+
+.away .plate {
+  opacity: 0.8;
+}
+
+/* The lamp lights the desk at night; the screen glows while there is work on it. */
+.lampPool {
+  opacity: var(--k-night);
+}
+
+/* Speech: what someone is writing right now, over their head */
+
+.speech {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% - 4px);
+  z-index: 2;
+  width: max-content;
+  max-width: 250px;
+  padding: 8px 12px;
+  border: 1px solid var(--k-line);
+  border-radius: 14px;
+  background: var(--k-card);
+  color: var(--k-text);
+  font-size: 12.5px;
+  line-height: 1.35;
+  text-align: left;
+  translate: -50% 0;
+  pointer-events: none;
+}
+
+.speech::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  width: 11px;
+  height: 11px;
+  border-right: 1px solid var(--k-line);
+  border-bottom: 1px solid var(--k-line);
+  background: inherit;
+  translate: -50% 0;
+  rotate: 45deg;
+}
+
+.station[data-size="small"] .speech {
+  max-width: 170px;
+  font-size: 11px;
+}
+
+.caret {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -2px;
+  background: currentColor;
+  animation: blink-caret 1s steps(2) infinite;
+}
+
+.answerBubble {
+  border-color: var(--k-done);
+}
+
+.answerTo {
+  display: block;
+  font-size: 11px;
+  font-weight: var(--k-weight-heavy);
+  color: var(--k-muted);
+}
+
+/* The bubble over a desk. In orange it is something waiting for the operator, and the one orange
+   thing on the floor besides the lock. */
+
+.floorBubble {
+  position: absolute;
+  z-index: 7;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 26px;
+  padding: 0 13px 0 6px;
+  border: 0;
+  border-radius: 13px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: var(--k-weight-heavy);
+  white-space: nowrap;
+  translate: -50% calc(-100% - 7px);
+  cursor: pointer;
+}
+
+.floorBubble::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  translate: -50% 0;
+  border: 6px solid transparent;
+  border-bottom: 0;
+  border-top: 7px solid var(--bubble-bg);
+}
+
+.floorBubble:focus-visible {
+  outline: 3px solid var(--k-focus);
+  outline-offset: 3px;
+}
+
+.floorBubble:hover {
+  filter: brightness(1.05);
+}
+
+.bubbleAsk {
+  --bubble-bg: var(--k-ask);
+  background: var(--k-ask);
+  color: var(--k-ask-ink);
+}
+
+.bubbleTag {
+  --bubble-bg: var(--k-tag);
+  padding-left: 13px;
+  background: var(--k-tag);
+  color: var(--k-tag-text);
+}
+
+.bubbleMark {
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  color: var(--k-ask);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+/* People on their feet: walking in, out, and over to a colleague */
+
+.walker {
+  position: absolute;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.leaving {
+  animation: walk-out 2.2s ease-in both;
+}
+
+.walker .walkingFigure {
+  animation: step 0.36s ease-in-out infinite alternate;
+}
+
+.station.arriving {
+  animation: walk-in 2.2s ease-out both;
+}
+
+.walkingFigure {
+  display: block;
+  overflow: visible;
+}
+
+.visitor {
+  position: absolute;
+  z-index: 6;
+  pointer-events: none;
+}
+
+.visitor[data-phase="out"] {
+  animation: visit-out 1.8s ease-in-out both;
+}
+
+.visitor[data-phase="there"] {
+  transform: translate(var(--dx), var(--dy));
+}
+
+.visitor[data-phase="back"] {
+  animation: visit-back 1.8s ease-in-out both;
+}
+
+.visitor.walking .walkingFigure {
+  animation: step 0.36s ease-in-out infinite alternate;
+}
+
+.visitor.walking .legLeft,
+.walker .legLeft {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  animation: stride 0.36s ease-in-out infinite alternate;
+}
+
+.visitor.walking .legRight,
+.walker .legRight {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  animation: stride 0.36s ease-in-out infinite alternate-reverse;
+}
+
+.visitBubble {
+  bottom: calc(100% + 2px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 230px;
+  font-size: 12px;
+  font-weight: var(--k-weight-strong);
+}
+
+.questionMark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #2e8fc7;
+  color: #fff;
+  font-weight: 800;
+}
+
+/* With reduced motion, an open question is a dashed line between the two desks. */
+.questionThreads {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.threadLine {
+  fill: none;
+  stroke: #2e8fc7;
+  stroke-width: 2.5;
+  stroke-dasharray: 7 6;
+  stroke-linecap: round;
+  opacity: 0.85;
+}
+
+.threadEnd {
+  fill: #2e8fc7;
+  stroke: #fff;
+  stroke-width: 2;
+}
+
+.threadMark {
+  font: 800 14px var(--k-font);
+  fill: #fff;
+}
+
+/* The meeting room */
+
+.meetingRoom {
+  position: absolute;
+  z-index: 3;
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+button.meetingRoom {
+  cursor: pointer;
+}
+
+button.meetingRoom:hover {
+  box-shadow: inset 0 0 0 2px var(--k-glass);
+}
+
+button.meetingRoom:focus-visible {
+  outline: 3px solid var(--k-focus);
+  outline-offset: 3px;
+}
+
+.meetingRoom > * {
+  position: absolute;
+}
+
+.meetingScreen {
+  left: 18px;
+  top: 20px;
+  width: 112px;
+  height: 64px;
+  display: grid;
+  align-content: center;
+  gap: 1px;
+  padding: 4px 9px;
+  border: 3px solid var(--k-frame);
+  border-radius: 6px;
+  background: #1b2130;
+  color: #e8edf5;
+  overflow: hidden;
+}
+
+.meetingScreenState {
+  font-size: 10px;
+  font-weight: var(--k-weight-heavy);
+  color: #8fd3ff;
+}
+
+.meetingScreenAsk .meetingScreenState {
+  color: var(--k-ask);
+}
+
+.meetingScreenTitle {
+  font-size: 11.5px;
+  font-weight: var(--k-weight-heavy);
+  line-height: 1.2;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.meetingScreenLine {
+  font-size: 9.5px;
+  color: #95a1b6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.meetingScreenIdle {
+  font-size: 11.5px;
+  font-weight: var(--k-weight-medium);
+  color: #95a1b6;
+  text-align: center;
+}
+
+.meetingFurniture {
+  overflow: visible;
+}
+
+.meetingSeat {
+  display: block;
+}
+
+.meetingSeat svg {
+  display: block;
+}
+
+.hasFloor svg {
+  filter: drop-shadow(0 0 5px rgba(143, 211, 255, 0.8));
+}
+
+.meetingSeat.arriving {
+  animation: walk-in 2.2s ease-out both;
+}
+
+.meetingName {
+  display: flex;
+  justify-content: center;
+  padding: 0 2px;
+  pointer-events: none;
+}
+
+.meetingName > span {
+  max-width: 100%;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: var(--k-plate);
+  color: var(--k-plate-text);
+  font-size: 10px;
+  font-weight: var(--k-weight-heavy);
+  line-height: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.meetingChair > span {
+  box-shadow: 0 0 0 1.5px var(--k-plate-sub);
+}
+
+.meetingSpeech {
+  max-width: 260px;
+}
+
+/* The 1.0 screens' round portrait */
+
+.portrait {
+  display: block;
+  flex: none;
+  border-radius: 50%;
+  overflow: hidden;
+}
+
+/* Motion, tied to state */
+
+.body {
+  animation: breathe 3.6s ease-in-out infinite;
+  animation-delay: var(--delay, 0s);
+}
+
+.eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: blink 5.2s infinite;
+  animation-delay: var(--delay, 0s);
+}
+
+.still .body,
+.still .eyes {
+  animation: none;
+}
+
+.mouthTalk {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: talk 0.22s ease-in-out infinite alternate;
+}
+
+.station[data-presence="working"] .handLeft {
+  animation: type 0.28s ease-in-out infinite alternate;
+}
+
+.station[data-presence="working"] .handRight {
+  animation: type 0.28s ease-in-out infinite alternate-reverse;
+}
+
+.codeScroll {
+  animation: code-scroll 2.4s linear infinite;
+}
+
+.screenGlow {
+  animation: glow 2.6s ease-in-out infinite;
+}
+
+.progress {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: progress 1.8s ease-in-out infinite;
+}
+
+.held {
+  transform-box: view-box;
+  transform-origin: 70px 86px;
+  animation: sway 2.4s ease-in-out infinite;
+}
+
+.station[data-presence="reviewing"] .head,
+.station[data-presence="collecting"] .head {
+  transform-box: view-box;
+  transform-origin: 70px 62px;
+  animation: nod 3s ease-in-out infinite;
+}
+
+.station[data-presence="failed"] .head {
+  transform-box: view-box;
+  transform-origin: 70px 62px;
+  transform: rotate(-7deg) translateY(2px);
+}
+
+.station[data-presence="waiting_for_access"] .head {
+  transform-box: view-box;
+  transform-origin: 70px 62px;
+  transform: rotate(5deg);
+}
+
+.raisedArm {
+  transform-box: view-box;
+  transform-origin: 86px 73px;
+  animation: wave 1.1s ease-in-out infinite;
+}
+
+.station[data-presence="done"] .body {
+  animation: hop 0.7s ease-out 2;
+}
+
+.steam path {
+  animation: steam 2.8s ease-in-out infinite;
+}
+
+.steam path:nth-child(2) {
+  animation-delay: 1.2s;
+}
+
+.coffeeSteam {
+  animation: steam 3s ease-in-out infinite;
+}
+
+.dot {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: dot-bounce 1.2s ease-in-out infinite;
+}
+
+.dot:nth-of-type(2) {
+  animation-delay: 0.15s;
+}
+
+.dot:nth-of-type(3) {
+  animation-delay: 0.3s;
+}
+
+.pop {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pop 0.45s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+.bob {
+  animation: bob 2s ease-in-out infinite;
+}
+
+.hourglass {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: flip 2.6s ease-in-out infinite;
+}
+
+.star {
+  animation: twinkle 3s ease-in-out infinite;
+}
+
+.star:nth-child(3n) {
+  animation-delay: 1s;
+}
+
+.star:nth-child(3n + 1) {
+  animation-delay: 2s;
+}
+
+@keyframes breathe {
+  50% {
+    transform: translateY(0.9px);
+  }
+}
+
+@keyframes blink {
+  0%,
+  95%,
+  100% {
+    transform: scaleY(1);
+  }
+  97% {
+    transform: scaleY(0.1);
+  }
+}
+
+@keyframes talk {
+  from {
+    transform: scaleY(0.35);
+  }
+  to {
+    transform: scaleY(1.1);
+  }
+}
+
+@keyframes type {
+  from {
+    transform: translateY(-2.4px);
+  }
+}
+
+@keyframes code-scroll {
+  to {
+    transform: translateY(-20px);
+  }
+}
+
+@keyframes glow {
+  0%,
+  100% {
+    opacity: 0.75;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes progress {
+  from {
+    transform: scaleX(0.05);
+  }
+}
+
+@keyframes sway {
+  0%,
+  100% {
+    transform: rotate(-2deg);
+  }
+  50% {
+    transform: rotate(2deg);
+  }
+}
+
+@keyframes nod {
+  50% {
+    transform: rotate(4deg) translateY(1px);
+  }
+}
+
+@keyframes wave {
+  0%,
+  100% {
+    transform: rotate(-4deg);
+  }
+  50% {
+    transform: rotate(9deg);
+  }
+}
+
+@keyframes hop {
+  40% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes steam {
+  0% {
+    transform: translateY(2px);
+    opacity: 0;
+  }
+  40% {
+    opacity: 0.7;
+  }
+  100% {
+    transform: translateY(-5px);
+    opacity: 0;
+  }
+}
+
+@keyframes dot-bounce {
+  30% {
+    transform: translateY(-2.5px);
+  }
+  60%,
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes pop {
+  from {
+    transform: scale(0.2);
+    opacity: 0;
+  }
+}
+
+@keyframes bob {
+  50% {
+    transform: translateY(-1.5px);
+  }
+}
+
+@keyframes flip {
+  0%,
+  70% {
+    transform: none;
+  }
+  100% {
+    transform: rotate(180deg);
+  }
+}
+
+@keyframes twinkle {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@keyframes blink-caret {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@keyframes walk-in {
+  0% {
+    transform: translate(var(--from-x, 0), var(--from-y, 0)) scale(0.55);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  80% {
+    transform: translate(0, 0) scale(0.9);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes walk-out {
+  85% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--to-x, 0), var(--to-y, 0)) scale(0.6);
+    opacity: 0;
+  }
+}
+
+@keyframes step {
+  from {
+    transform: translateY(0) rotate(-2deg);
+  }
+  to {
+    transform: translateY(-4px) rotate(2deg);
+  }
+}
+
+@keyframes stride {
+  from {
+    transform: rotate(-13deg);
+  }
+  to {
+    transform: rotate(13deg);
+  }
+}
+
+@keyframes visit-out {
+  to {
+    transform: translate(var(--dx), var(--dy));
+  }
+}
+
+@keyframes visit-back {
+  from {
+    transform: translate(var(--dx), var(--dy));
+  }
+}
+
+/* Motion off for those who ask: the state still shows, as a pose and a mark. Nobody walks; the
+   floor joins an open question's two desks with a line instead (Visits.tsx). */
+@media (prefers-reduced-motion: reduce) {
+  .body,
+  .eyes,
+  .mouthTalk,
+  .handLeft,
+  .handRight,
+  .codeScroll,
+  .screenGlow,
+  .progress,
+  .held,
+  .head,
+  .raisedArm,
+  .steam path,
+  .coffeeSteam,
+  .dot,
+  .pop,
+  .bob,
+  .hourglass,
+  .star,
+  .caret,
+  .walker,
+  .walkingFigure,
+  .legLeft,
+  .legRight,
+  .station.arriving,
+  .meetingSeat.arriving {
+    animation: none !important;
+  }
+
+  .station:hover {
+    transform: none;
+  }
+}

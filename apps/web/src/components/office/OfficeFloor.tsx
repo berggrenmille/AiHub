@@ -5,22 +5,30 @@ import { hashSeed, lookFor, type Look } from "../../lib/avatar.ts";
 import { daylightAt, stockholmTime } from "../../lib/daylight.ts";
 import { layoutOffice, meetingSeats, STATION, type MeetingSeat, type Seat } from "../../lib/layout.ts";
 import { runningMeeting } from "../../lib/meetings.ts";
+import { asksWaiting, chiefNeedLine, needOf, type Need } from "../../lib/needs.ts";
 import { bubbleText, currentRun, openItemCounts, presenceOf, speechOf, type Presence } from "../../lib/presence.ts";
 import { plainText } from "../../lib/markdown.ts";
 import { readersInHand } from "../../lib/sources.ts";
-import { doorOffset, walkerAt } from "../../lib/walk.ts";
+import { doorOffset, headOf, SEATED_HEAD, walkerAt } from "../../lib/walk.ts";
 import { officeIsNew } from "../../lib/welcome.ts";
-import { ROLE_LABELS, STATE_LABELS, URGENCY_LABELS } from "../../format.ts";
+import { ROLE_LABELS, STATE_LABELS } from "../../format.ts";
 import type { OfficeState } from "../../state.ts";
-import { WalkingFigure } from "./Figure.tsx";
+import { Chip } from "../../ui/Chip.tsx";
+import { cx } from "../../ui/cx.ts";
+import { FIGURE_HEAD, WalkingFigure } from "./Figure.tsx";
 import { FloorPlan } from "./FloorPlan.tsx";
 import { MeetingRoom } from "./MeetingRoom.tsx";
+import s from "./office.module.css";
 import { Workstation, type Cue } from "./Station.tsx";
 import { QuestionThreads, useQuestionMoments, useReducedMotion, Visitor, type Answer, type Visit } from "./Visits.tsx";
 
 interface OfficeFloorProps {
   state: OfficeState;
   now: number;
+  /** Things waiting in the Chief of Staff's chat and on Today: proposals, staff changes, meetings and the like. */
+  decisions: number;
+  /** The person whose panel is open, ringed on the floor. */
+  selectedId: string | null;
   onSelectAgent(agentId: string): void;
   onOpenChat(): void;
   onOpenToday(responsibilityId?: string): void;
@@ -33,13 +41,12 @@ const MIN_SCALE = 0.55;
 /** High enough that the floor fills a large window; the rest of the interface scales with it (lib/uiScale.ts). */
 const MAX_SCALE = 2.5;
 
-export function OfficeFloor({ state, now, onSelectAgent, onOpenChat, onOpenToday, onOpenMeeting }: OfficeFloorProps) {
+export function OfficeFloor({ state, now, decisions, selectedId, onSelectAgent, onOpenChat, onOpenToday, onOpenMeeting }: OfficeFloorProps) {
   const supervisorLimit = state.office?.supervisorLimit ?? 4;
   const layout = useMemo(() => layoutOffice(state.agents, supervisorLimit), [state.agents, supervisorLimit]);
   const looks = useLooks(state.agents);
   const daylight = daylightAt(new Date(now));
   const local = stockholmTime(new Date(now));
-  const dark = daylight.light < 0.45;
 
   const responsibilityOf = useMemo(() => {
     const map = new Map<string, Responsibility>();
@@ -49,12 +56,12 @@ export function OfficeFloor({ state, now, onSelectAgent, onOpenChat, onOpenToday
     return map;
   }, [state.responsibilities]);
   const itemCounts = useMemo(() => openItemCounts(state.items), [state.items]);
-  const pendingProposals =
-    state.proposals.filter((proposal) => proposal.status === "pending").length + state.staffChanges.filter((change) => change.status === "pending").length;
+  const asks = useMemo(() => asksWaiting(state.asks), [state.asks]);
 
+  // A pod wears its supervisor's clothes' colour, so pod and person read as one.
   const podColors = useMemo(() => {
     const colors: Record<string, string> = {};
-    for (const pod of layout.pods) if (pod.supervisorId) colors[pod.id] = looks.get(pod.supervisorId)?.accent ?? "#888";
+    for (const pod of layout.pods) if (pod.supervisorId) colors[pod.id] = looks.get(pod.supervisorId)?.clothing ?? "#888";
     return colors;
   }, [layout.pods, looks]);
   const chief = state.agents.find((agent) => agent.role === "chief_of_staff");
@@ -63,11 +70,11 @@ export function OfficeFloor({ state, now, onSelectAgent, onOpenChat, onOpenToday
   // A toolsmith at work: whoever is writing a reader or has just handed one in, and which one.
   const authoring = useMemo(() => readersInHand(state.readers), [state.readers]);
 
-  // Temporary workers wear a lanyard in their supervisor's color.
+  // Temporary workers wear a lanyard in their supervisor's colour.
   const lanyards = useMemo(() => {
     const colors = new Map<string, string>();
     for (const agent of state.agents) {
-      const color = agent.role === "worker" && agent.managerId ? looks.get(agent.managerId)?.accent : undefined;
+      const color = agent.role === "worker" && agent.managerId ? looks.get(agent.managerId)?.clothing : undefined;
       if (color) colors.set(agent.id, color);
     }
     return colors;
@@ -97,45 +104,42 @@ export function OfficeFloor({ state, now, onSelectAgent, onOpenChat, onOpenToday
   const { arriving, leaving } = useComings(state.agents, layout.seats, looks, lanyards, state.loaded);
   const { viewportRef, scale } = useFitScale(layout.width, layout.height);
 
+  const chiefSeat = chief ? layout.seats.find((seat) => seat.agentId === chief.id) : undefined;
+  const chiefTalking = chief ? speechOf(chief.id, state.streaming, state.runs) !== null && !inMeeting.has(chief.id) : false;
+
   return (
-    <section className="floor-viewport" aria-label="Office floor" ref={viewportRef}>
-      <div className="floor-canvas" style={{ width: layout.width * scale, height: layout.height * scale }}>
-        <div className={`floor-world phase-${daylight.phase}`} style={{ width: layout.width, height: layout.height, transform: `scale(${scale})` }}>
+    <section className={s.viewport} aria-label="Office floor" ref={viewportRef}>
+      <div className={s.canvas} style={{ width: layout.width * scale, height: layout.height * scale }}>
+        <div className={s.world} style={{ width: layout.width, height: layout.height, transform: `scale(${scale})` }}>
           <FloorPlan
             layout={layout}
             daylight={daylight}
             podColors={podColors}
-            chiefColor={chief ? (looks.get(chief.id)?.accent ?? "#888") : "#888"}
+            chiefColor={chief ? (looks.get(chief.id)?.clothing ?? "#888") : "#888"}
             clock={{ hour: Math.floor(local.hour), minute: Math.floor((local.hour % 1) * 60) }}
           />
-          <div className="daylight" style={{ opacity: (1 - daylight.light) * 0.45 }} aria-hidden="true" />
 
           {layout.pods.map((pod) => {
             if (!pod.supervisorId) return null;
             const responsibility = responsibilityOf.get(pod.supervisorId);
-            const counts = responsibility ? itemCounts.get(responsibility.id) : undefined;
             const owner = state.agents.find((agent) => agent.id === pod.supervisorId);
             const label = responsibility?.title ?? owner?.title ?? "Team pod";
             return (
-              <div key={pod.id} className="pod-sign" style={{ left: pod.x + 12, top: pod.y + 8, maxWidth: pod.w - 24 }}>
-                <span className="pod-title" title={responsibility?.scope}>
-                  {label}
-                  {responsibility?.status === "ended" && <span className="pod-ended"> · ended</span>}
-                </span>
-                {counts && counts.count > 0 && (
-                  <button
-                    type="button"
-                    className={`pod-items urgency-${counts.top}`}
-                    onClick={() => onOpenToday(responsibility!.id)}
-                    aria-label={`${counts.count} open item${counts.count === 1 ? "" : "s"} for ${label}, most pressing: ${URGENCY_LABELS[counts.top]}. Open Today.`}
-                  >
-                    {counts.count}
-                    {counts.fresh > 0 && <span className="pod-items-new">new</span>}
-                  </button>
-                )}
+              <div key={pod.id} className={s.podTag} style={{ left: pod.x + 10, top: pod.y + 10, maxWidth: pod.w - 20 }} title={responsibility?.scope}>
+                <Chip>{responsibility?.status === "ended" ? `${label}, ended` : label}</Chip>
               </div>
             );
           })}
+
+          {selectedId &&
+            (() => {
+              const pod = layout.pods.find((candidate) => candidate.supervisorId === selectedId);
+              const seat = layout.seats.find((candidate) => candidate.agentId === selectedId);
+              const ring = pod ?? (seat?.size === "large" ? layout.chiefRoom : null);
+              if (!ring && !seat) return null;
+              const box = ring ?? { x: seat!.x, y: seat!.y, w: STATION[seat!.size].w, h: STATION[seat!.size].h };
+              return <div className={s.ring} style={{ left: box.x - 4, top: box.y - 4, width: box.w + 8, height: box.h + 8 }} aria-hidden="true" />;
+            })()}
 
           {layout.seats.map((seat) => {
             const agent = state.agents.find((candidate) => candidate.id === seat.agentId);
@@ -146,9 +150,12 @@ export function OfficeFloor({ state, now, onSelectAgent, onOpenChat, onOpenToday
             const meetingTitle = inMeeting.has(agent.id) ? live!.title : null;
             // At the meeting table, they talk there, and they aren't off visiting anyone.
             const speech = meetingTitle ? null : speechOf(agent.id, state.streaming, state.runs);
-            const arrival = arriving.has(agent.id);
             const visit = meetingTitle ? null : (visits.find((candidate) => candidate.askerId === agent.id) ?? null);
             const answer = answers.find((candidate) => candidate.ownerId === agent.id) ?? null;
+            const responsibility = responsibilityOf.get(agent.id);
+            const items = responsibility ? (itemCounts.get(responsibility.id)?.count ?? 0) : 0;
+            // The Chief of Staff's own bubble counts what waits in her chat; others say what they need themselves.
+            const need = agent.role === "chief_of_staff" ? null : needOf(agent.id, presence, asks, items);
             return (
               <StationButton
                 key={agent.id}
@@ -163,10 +170,11 @@ export function OfficeFloor({ state, now, onSelectAgent, onOpenChat, onOpenToday
                 meeting={meetingTitle}
                 speech={speech && !visit ? bubbleText(speech.text, seat.size === "small" ? 90 : 150) : null}
                 answer={answer}
+                need={need}
                 lanyard={lanyards.get(agent.id)}
-                dark={dark}
-                arriving={arrival ? { dx: layout.door.x - seat.x, dy: layout.door.y - seat.y } : null}
+                arriving={arriving.has(agent.id) ? { dx: layout.door.x - seat.x, dy: layout.door.y - seat.y } : null}
                 onSelect={() => onSelectAgent(agent.id)}
+                onOpenNeed={() => onOpenToday(responsibility?.id)}
               />
             );
           })}
@@ -190,7 +198,7 @@ export function OfficeFloor({ state, now, onSelectAgent, onOpenChat, onOpenToday
             return (
               <div
                 key={`${ghost.agentId}-${ghost.since}`}
-                className="walker leaving"
+                className={cx(s.walker, s.leaving)}
                 style={{ left: box.left, top: box.top, width: box.width, height: box.height, "--to-x": `${dx}px`, "--to-y": `${dy}px` } as CSSProperties}
                 aria-hidden="true"
               >
@@ -199,33 +207,16 @@ export function OfficeFloor({ state, now, onSelectAgent, onOpenChat, onOpenToday
             );
           })}
 
-          {/* A new office, looked around first: the Chief of Staff still waits to hear what to handle. */}
-          {chief && pendingProposals === 0 && newOffice && (() => {
-            const seat = layout.seats.find((candidate) => candidate.agentId === chief.id);
-            if (!seat || speechOf(chief.id, state.streaming, state.runs)) return null;
-            return (
-              <button type="button" className="quest-marker quest-start" style={{ left: seat.x + STATION.large.w / 2, top: seat.y - 26 }} onClick={onOpenChat}>
-                <span className="quest-icon" aria-hidden="true">
-                  ?
-                </span>
-                Tell {chief.name} what to handle
-              </button>
-            );
-          })()}
-
-          {chief && pendingProposals > 0 && (() => {
-            const seat = layout.seats.find((candidate) => candidate.agentId === chief.id);
-            // The speech bubble takes the same spot; the marker comes back when she's done talking.
-            if (!seat || (!inMeeting.has(chief.id) && speechOf(chief.id, state.streaming, state.runs))) return null;
-            return (
-              <button type="button" className="quest-marker" style={{ left: seat.x + STATION.large.w / 2, top: seat.y - 26 }} onClick={onOpenChat}>
-                <span className="quest-icon" aria-hidden="true">
-                  !
-                </span>
-                {pendingProposals === 1 ? "A proposal awaits you" : `${pendingProposals} proposals await you`}
-              </button>
-            );
-          })()}
+          {/* Over the Chief of Staff: what waits in her chat, or, in a new office, the first thing to tell her. */}
+          {chief && chiefSeat && !chiefTalking && !inMeeting.has(chief.id) && (decisions > 0 || newOffice) && (
+            <FloorBubble
+              seat={chiefSeat}
+              tone={decisions > 0 ? "ask" : "tag"}
+              text={decisions > 0 ? chiefNeedLine(decisions) : `Tell ${chief.name} what to handle`}
+              label={decisions > 0 ? `${chiefNeedLine(decisions)}. Open Today.` : `Tell ${chief.name} what to handle. Open her chat.`}
+              onClick={decisions > 0 ? () => onOpenToday() : onOpenChat}
+            />
+          )}
         </div>
       </div>
     </section>
@@ -249,10 +240,12 @@ interface StationButtonProps {
   speech: string | null;
   /** An answer they just gave a colleague. */
   answer: Answer | null;
+  /** What they need from the operator, for the bubble over the desk. */
+  need: Need | null;
   lanyard?: string;
-  dark: boolean;
   arriving: { dx: number; dy: number } | null;
   onSelect(): void;
+  onOpenNeed(): void;
 }
 
 const CUES: Record<Errand["kind"], Cue> = {
@@ -262,9 +255,12 @@ const CUES: Record<Errand["kind"], Cue> = {
   awaiting_answer: null,
 };
 
+/** Name-plate lines that are about something waiting for the operator, drawn in the ask's orange. */
+const ASKING: ReadonlySet<Presence> = new Set(["waiting_for_access", "waiting_for_approval"]);
+
 /**
  * What the station says the person is doing: the run, or what an assignment has them doing. The
- * nameplate gets the short form; the label and tooltip get the whole line.
+ * name plate gets the short form; the label and tooltip get the whole line.
  */
 function statusLine(presence: Presence, task: string | null, errand: Errand | null, visit: Visit | null, reader: StaffReader | null, meeting: string | null): { plate: string; full: string } | null {
   const line = (plate: string, detail?: string | null) => ({ plate, full: detail ? `${plate}: ${detail}` : plate });
@@ -278,13 +274,15 @@ function statusLine(presence: Presence, task: string | null, errand: Errand | nu
       return line("Reviewing", errand.assignment?.title ?? task);
     case "waiting_on_team": {
       const { total, settled } = errand.wait;
-      const count = total > 0 ? ` · ${settled}/${total} in` : "";
-      return { plate: `Waiting on team${count}`, full: `Waiting on the team${total > 0 ? `, ${settled} of ${total} in` : ""}: ${errand.wait.task.title}` };
+      const count = total > 0 ? `, ${settled} of ${total} in` : "";
+      return { plate: `Waiting on the team${count}`, full: `Waiting on the team${count}: ${errand.wait.task.title}` };
     }
     case "awaiting_answer":
-      return line(`Waiting for ${errand.assignment.ownerName}'s answer`, errand.assignment.title);
+      return line(`Waiting for ${errand.assignment.ownerName}`, errand.assignment.title);
   }
   if (presence === "idle") return null;
+  // A run's title says what they are doing better than its state; the state is the fallback.
+  if (task && presence !== "done" && presence !== "failed" && !ASKING.has(presence)) return { plate: task, full: `${STATE_LABELS[presence]}: ${task}` };
   return line(STATE_LABELS[presence], task && presence !== "done" && presence !== "failed" ? task : null);
 }
 
@@ -293,61 +291,102 @@ function sentence(text: string): string {
   return /[.!?…]$/.test(text) ? text : `${text}.`;
 }
 
-function StationButton({ agent, look, seat, presence, task, errand, reader, visit, meeting, speech, answer, lanyard, dark, arriving, onSelect }: StationButtonProps) {
+function StationButton({ agent, look, seat, presence, task, errand, reader, visit, meeting, speech, answer, need, lanyard, arriving, onSelect, onOpenNeed }: StationButtonProps) {
   const size = STATION[seat.size];
   const line = statusLine(presence, task, errand, visit, reader, meeting);
   const status = line?.full ?? null;
   const answered = answer ? `Just answered ${answer.requesterName}. ` : "";
-  const label = `${agent.name}, ${agent.title || ROLE_LABELS[agent.role]}${agent.role === "worker" ? ", temporary worker" : ""}. ${sentence(status ?? "Idle")} ${answered}Open profile.`;
+  const label = `${agent.name}, ${agent.title || ROLE_LABELS[agent.role]}${agent.role === "worker" ? ", temporary worker" : ""}. ${sentence(status ?? "Idle")} ${answered}Open ${agent.name}.`;
   // A per-person offset so blinks and breaths don't run in step across the office.
   const style: CSSProperties & Record<string, string | number> = {
     left: seat.x,
     top: seat.y,
     width: size.w,
     height: size.h,
+    "--s": size.w / 160,
     "--delay": `-${hashSeed(agent.id) % 5000}ms`,
   };
   if (arriving) {
     style["--from-x"] = `${arriving.dx}px`;
     style["--from-y"] = `${arriving.dy}px`;
   }
-  const bubble = speech ?? null;
+  const away = visit !== null || meeting !== null;
+  const asking = ASKING.has(presence) && !away;
+  return (
+    <>
+      <button
+        type="button"
+        className={cx(s.station, arriving && s.arriving, (speech || answer) && s.speaking, away && s.away)}
+        data-presence={presence}
+        data-size={seat.size}
+        style={style}
+        aria-label={label}
+        title={`${agent.name}: ${status ?? "Idle"}`}
+        onClick={onSelect}
+      >
+        <Workstation
+          look={look}
+          presence={presence}
+          talking={speech !== null || answer !== null}
+          grand={seat.size === "large"}
+          away={away}
+          lanyard={lanyard}
+          cue={(errand ? CUES[errand.kind] : null) ?? (reader ? "toolsmith" : null)}
+        />
+        <span className={s.plate} aria-hidden="true">
+          <span className={s.plateName}>{agent.name}</span>
+          {seat.size !== "small" && <span className={cx(s.plateLine, asking && s.plateAsking)}>{line?.plate ?? (agent.title || ROLE_LABELS[agent.role])}</span>}
+        </span>
+        {speech ? (
+          <span className={s.speech} aria-hidden="true">
+            {speech}
+            <span className={s.caret} />
+          </span>
+        ) : (
+          answer && (
+            <span className={cx(s.speech, s.answerBubble)} aria-hidden="true">
+              <span className={s.answerTo}>To {answer.requesterName}</span>
+              {clip(plainText(answer.text), seat.size === "small" ? 80 : 130)}
+            </span>
+          )
+        )}
+      </button>
+      {need && !speech && !answer && !away && (
+        <FloorBubble
+          seat={seat}
+          tone="ask"
+          text={need.text}
+          label={`${agent.name}: ${sentence(need.full)} ${need.opens === "person" ? `Open ${agent.name}.` : "Open Today."}`}
+          onClick={need.opens === "person" ? onSelect : onOpenNeed}
+        />
+      )}
+    </>
+  );
+}
+
+/**
+ * A bubble over a desk. In the ask's orange it says what waits for the operator and opens where to
+ * answer it; the dark one is an invitation, such as the first thing to tell the Chief of Staff.
+ */
+function FloorBubble({ seat, tone, text, label, onClick }: { seat: Seat; tone: "ask" | "tag"; text: string; label: string; onClick(): void }) {
+  const head = headOf(seat);
+  // The tail's tip, just over the hair; the bubble stands on it (translate -50%, -100% in CSS).
+  const top = head.y - (FIGURE_HEAD.r * SEATED_HEAD.scale + 6) * head.scale;
   return (
     <button
       type="button"
-      className={`station size-${seat.size} presence-${presence}${errand ? ` errand-${errand.kind}` : ""}${arriving ? " arriving" : ""}${bubble || answer ? " speaking" : ""}${visit || meeting ? " away" : ""}${meeting ? " in-meeting" : ""}`}
-      style={style}
+      className={cx(s.floorBubble, tone === "ask" ? s.bubbleAsk : s.bubbleTag)}
+      style={{ left: head.x + 6, top, "--s": head.scale } as CSSProperties}
       aria-label={label}
-      title={`${agent.name} — ${status ?? "Idle"}`}
-      onClick={onSelect}
+      title={label}
+      onClick={onClick}
     >
-      <Workstation
-        look={look}
-        presence={presence}
-        talking={bubble !== null || answer !== null}
-        dark={dark}
-        grand={seat.size === "large"}
-        away={visit !== null || meeting !== null}
-        lanyard={lanyard}
-        cue={(errand ? CUES[errand.kind] : null) ?? (reader ? "toolsmith" : null)}
-      />
-      <span className="nameplate" aria-hidden="true">
-        <span className="nameplate-name">{agent.name}</span>
-        {seat.size !== "small" && <span className="nameplate-line">{line?.plate ?? (agent.title || ROLE_LABELS[agent.role])}</span>}
-      </span>
-      {bubble ? (
-        <span className="speech" aria-hidden="true">
-          {bubble}
-          <span className="caret" />
+      {tone === "ask" && (
+        <span className={s.bubbleMark} aria-hidden="true">
+          !
         </span>
-      ) : (
-        answer && (
-          <span className="speech answer-bubble" aria-hidden="true">
-            <span className="answer-to">To {answer.requesterName}</span>
-            {clip(plainText(answer.text), seat.size === "small" ? 80 : 130)}
-          </span>
-        )
       )}
+      <span>{text}</span>
     </button>
   );
 }
@@ -432,9 +471,9 @@ function useGathering(tableSeats: MeetingSeat[], desks: Seat[], loaded: boolean)
     for (const place of came) {
       const desk = desks.find((seat) => seat.agentId === place.agentId);
       if (!desk) continue;
-      // From the head at the desk to the head at the table.
-      const deskScale = STATION[desk.size].w / 160;
-      offsets.set(place.agentId, { dx: desk.x + 70 * deskScale - (place.x + 50 * place.scale), dy: desk.y + 37 * deskScale - (place.y + 24 * place.scale) });
+      // From the head at the desk to the head at the table, which sits at (50, 21.4) in its 100 frame.
+      const head = headOf(desk);
+      offsets.set(place.agentId, { dx: head.x - (place.x + 50 * place.scale), dy: head.y - (place.y + (FIGURE_HEAD.y - 20) * place.scale) });
     }
     setArriving((map) => new Map([...map, ...offsets]));
     setTimeout(() => setArriving((map) => new Map([...map].filter(([id]) => !offsets.has(id)))), WALK_MS);

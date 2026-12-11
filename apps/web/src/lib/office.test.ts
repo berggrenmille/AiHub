@@ -6,7 +6,7 @@ import { closedItems, openCount } from "./inbox.ts";
 import { itemsWaiting } from "./today.ts";
 import { STATION, layoutOffice, meetingSeats, meetingTable } from "./layout.ts";
 import { DONE_GLOW_MS, FAILED_MARK_MS, bubbleText, currentRun, openItemCounts, presenceOf } from "./presence.ts";
-import { doorOffset, visitOffset, WALKER, walkerAt } from "./walk.ts";
+import { doorOffset, SEATED_HEAD, visitOffset, WALKER, walkerAt } from "./walk.ts";
 
 function agent(id: string, overrides: Partial<Agent> = {}): Agent {
   return {
@@ -213,8 +213,8 @@ describe("walking", () => {
       const s = seat(id);
       const box = walkerAt(s);
       const scale = STATION[s.size].w / 160;
-      assert.ok(Math.abs(box.left + WALKER.headX * box.scale - (s.x + 70 * scale)) < 0.01, id);
-      assert.ok(Math.abs(box.top + WALKER.headY * box.scale - (s.y + 37 * scale)) < 0.01, id);
+      assert.ok(Math.abs(box.left + WALKER.headX * box.scale - (s.x + SEATED_HEAD.x * scale)) < 0.01, id);
+      assert.ok(Math.abs(box.top + WALKER.headY * box.scale - (s.y + SEATED_HEAD.y * scale)) < 0.01, id);
     }
   });
 
