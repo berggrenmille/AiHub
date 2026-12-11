@@ -19,7 +19,6 @@ import type {
   Note,
   OfficeDefault,
   NoteSummary,
-  OfficeStats,
   OpenChatResponse,
   PolicyVersion,
   RuntimeStatus,
