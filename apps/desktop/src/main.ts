@@ -13,7 +13,7 @@ import { pauseAll, resumeAll, statusChange, type MandateApi } from "./pause.ts";
 import { SettingsFile } from "./settings.ts";
 import { Supervisor, type DaemonProcess } from "./supervisor.ts";
 import { updateFeed } from "./updates.ts";
-import { WaitingList, type ShellNotification } from "./waiting.ts";
+import { officeNotification, WaitingList, type ShellNotification } from "./waiting.ts";
 
 // Kontor's desktop shell (docs/v2/03-technical-plan.md › Desktop shell): one window on the office the
 // daemon serves, a tray icon, notifications for what waits for the operator, and the daemon kept
@@ -107,7 +107,7 @@ function main() {
         return;
       }
       if (event.type === "mandate") hasMandates = true;
-      const notification = waiting.apply(event);
+      const notification = waiting.apply(event) ?? officeNotification(event);
       if (notification) notify(notification);
       refreshTray();
     },
@@ -284,7 +284,8 @@ function main() {
   // Notifications ----------------------------------------------------------------------------
 
   function notify(notification: ShellNotification) {
-    if (!Notification.isSupported()) return;
+    if (!Notification.isSupported()) return log(`Notifications aren't supported here: ${notification.title}`);
+    log(`Notifying: ${notification.title}`);
     const note = new Notification({ title: notification.title, body: notification.body, icon: assetPath("icon.png") });
     // Held until it closes, so its click still reaches the shell on Windows.
     shown.add(note);

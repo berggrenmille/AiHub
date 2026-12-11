@@ -415,9 +415,14 @@ export class Scheduler {
     this.office.postMessage(CHIEF_OF_STAFF_CONVERSATION_ID, CHIEF_OF_STAFF_ID, text, null, "notice");
   }
 
-  /** Notifications lead to the office, and say no more than counts and what to fix: they can show on a locked screen. */
+  /**
+   * Notifications lead to the office, and say no more than counts and what to fix: they can show on a
+   * locked screen. The desktop shell shows them from the event; a platform may show them itself.
+   */
   private notify(notification: Notification) {
-    return this.office.platform.notify({ path: "/", ...notification });
+    const sent = { path: "/", ...notification };
+    this.office.bus.publish({ type: "notification", notification: sent });
+    return this.office.platform.notify(sent);
   }
 
   private later(ms: number): string {

@@ -1078,6 +1078,19 @@ export interface StateSnapshot {
 }
 
 /** Messages on `/api/events`. Each SSE message's `id` is the daemon's boot ID and a sequence number. */
+/**
+ * A notification outside the window. Like every notification, it says counts and what to fix, never
+ * what a source holds: it can show on a locked screen.
+ */
+export interface OfficeNotification {
+  title: string;
+  body: string;
+  /** Where in the office a click leads, such as "/". */
+  path?: string;
+  /** A later notification with the same tag replaces this one. */
+  tag?: string;
+}
+
 export type DaemonEvent =
   | { type: "agent"; agent: Agent }
   | { type: "run"; run: Run }
@@ -1120,6 +1133,8 @@ export type DaemonEvent =
   | { type: "receipt"; receipt: Receipt }
   | { type: "ask"; ask: Ask }
   | { type: "spending"; spending: Spending }
+  /** Something to tell the operator outside the window, such as a briefing that is ready. The desktop shell shows it. */
+  | { type: "notification"; notification: OfficeNotification }
   /** The stream can't catch up from the client's last event. Reload `/api/state`, then reconnect. */
   | { type: "resync" };
 

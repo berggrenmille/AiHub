@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Ask, Proposal, StaffChange } from "@aihub/shared";
-import { WaitingList } from "./waiting.ts";
+import { officeNotification, WaitingList } from "./waiting.ts";
 
 const agents = [
   { id: "chief", name: "Vera" },
@@ -83,5 +83,24 @@ describe("What waits for the operator", () => {
     assert.equal(list.apply({ type: "ask", ask: ask("a1", "waiting") })?.title, "Someone on the staff asks");
     list.apply({ type: "agent", agent: { id: "inbox", name: "Oskar" } as never });
     assert.equal(list.apply({ type: "ask", ask: ask("a3", "waiting") })?.title, "Oskar asks");
+  });
+});
+
+describe("What the office says outside the window", () => {
+  it("shows a briefing or health notice as the daemon wrote it, leading to the office", () => {
+    assert.deepEqual(
+      officeNotification({ type: "notification", notification: { title: "Your briefing is ready", body: "3 sections.", tag: "briefing", path: "/" } }),
+      { title: "Your briefing is ready", body: "3 sections.", tag: "briefing", path: "/" },
+    );
+    assert.deepEqual(officeNotification({ type: "notification", notification: { title: "Before 07:00, one thing needs you", body: "Codex isn't signed in." } }), {
+      title: "Before 07:00, one thing needs you",
+      body: "Codex isn't signed in.",
+      tag: "office",
+      path: "/",
+    });
+  });
+
+  it("says nothing for other events", () => {
+    assert.equal(officeNotification({ type: "resync" }), null);
   });
 });

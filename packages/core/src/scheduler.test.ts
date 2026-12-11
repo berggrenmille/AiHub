@@ -390,6 +390,20 @@ describe("The scheduler when Codex can't run", () => {
     assert.match(alert!.body, /^Codex isn't signed in/);
   });
 
+  it("sends what it says outside the browser as an event too, for the desktop shell to show", async () => {
+    const { runtime, office, at, platform } = setUp("2026-11-09T05:10:00.000Z");
+    const sent: unknown[] = [];
+    office.bus.subscribe(({ event }) => {
+      if (event.type === "notification") sent.push(event.notification);
+    });
+    runtime.signedIn = false;
+    await at("2026-11-09T05:10:00.000Z");
+    runtime.signedIn = true;
+    await at(MONDAY_0700);
+    assert.deepEqual(platform.notifications.map((notification) => notification.tag), ["health", "briefing"]);
+    assert.deepEqual(sent, platform.notifications);
+  });
+
   it("has the Chief of Staff review the staff after a briefing when a sign calls for it", async () => {
     const { store, runtime, at } = setUp(MONDAY_0700, async (done) => ({
       run: done()!.run,

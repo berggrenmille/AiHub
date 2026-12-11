@@ -13,7 +13,18 @@ export interface ShellNotification {
   path: string;
 }
 
-type Waiting = { kind: "ask"; ask: Ask } | { kind: "proposal"; id: string; by: string };
+/**
+ * What the office itself says outside the window, such as a briefing that is ready or a health check
+ * that found problems, sent as a `notification` event. The daemon already keeps its text fit for a
+ * locked screen.
+ */
+export function officeNotification(event: DaemonEvent): ShellNotification | null {
+  if (event.type !== "notification") return null;
+  const { title, body, tag, path } = event.notification;
+  return { title, body, tag: tag ?? "office", path: path ?? "/" };
+}
+
+type Waiting ={ kind: "ask"; ask: Ask } | { kind: "proposal"; id: string; by: string };
 
 const ASK_BODY: Record<Ask["kind"], string> = {
   outside_mandate: "Wants to do something its mandate doesn't cover.",
