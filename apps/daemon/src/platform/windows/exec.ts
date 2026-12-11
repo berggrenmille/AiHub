@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { win32 } from "node:path";
 
 // Runs Windows' own tools (schtasks, reg, powershell) and collects what they say. Nothing here
 // throws: a tool that can't start or times out comes back as a failed result for the caller to log.
@@ -38,6 +39,11 @@ export const exec: Exec = (command, args, options = {}) =>
       finish(null, `${command} took longer than ${options.timeoutMs} ms and was stopped`);
     }, options.timeoutMs ?? 30_000);
   });
+
+/** A program in System32. Always the system's own copy: a PATH with Git's tools on it has a different whoami, for one. */
+export function systemTool(file: string, systemRoot = process.env.SystemRoot ?? "C:\\Windows"): string {
+  return win32.join(systemRoot, "System32", file);
+}
 
 /** The first line worth showing from a failed tool, for the log. */
 export function failure(result: ExecResult): string {

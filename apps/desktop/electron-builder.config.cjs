@@ -68,6 +68,8 @@ module.exports = {
     shortcutName: "Kontor",
     // The office lives in the user data folder; uninstalling leaves it.
     deleteAppDataOnUninstall: false,
+    // Removes the daemon's wake task on uninstall (build/installer.nsh).
+    include: "build/installer.nsh",
   },
   mac: {
     target: ["dmg", "zip"],

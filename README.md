@@ -53,7 +53,8 @@ Web search works on both; live search and ChatGPT apps need Codex for now. A pla
 | `npm run codex -- <args>` | Runs the pinned Codex CLI with AiHub's `CODEX_HOME`. |
 | `npm run claude -- <args>` | Runs the pinned Claude Code with AiHub's `CLAUDE_CONFIG_DIR`, such as `npm run claude -- auth status`. |
 | `npm run codex:protocol` | Regenerates the App Server protocol types after a Codex upgrade. |
-| `npm run windows -- install` | Runs AiHub in the background on Windows: now and at every sign-in, with no window, an icon in the notification area, a Start menu entry, and notifications (`AIHUB_NOTIFICATIONS=off` turns them off). Its log is `data/logs/daemon.log`. `uninstall` removes it all, and `status` says what's installed. |
+| `npm run desktop` | Runs Kontor's desktop shell from the repository: a window on the office, a tray icon, and the daemon, which keeps running when the window closes. `npm run desktop -- --fake-runtime` opens the fake office. |
+| `npm run desktop:build` | Builds the installer for this operating system in `apps/desktop/release/`. |
 | `npm run probe:failures` | Shows how AiHub reads a signed-out and an offline Codex, and the plan's usage, without touching the real sign-in. Spends no usage. |
 
 ## The morning briefing
@@ -68,15 +69,15 @@ A supervisor with web search and no source researches what is new since the last
 
 ## In the background
 
-`npm run windows -- install` keeps AiHub running without a window: it starts now and at every Windows sign-in.
+Kontor's desktop app keeps the office running without a window. Build its installer with `npm run desktop:build` and run it, or run the same shell from the repository with `npm run desktop`. Closing the window hides it and the office keeps working; the tray icon opens it again, turns on Open at sign-in, and quits Kontor. A notification tells you when something waits for you, such as an ask or a proposal to approve.
 
-AiHub's icon in the notification area opens the office with a click. Its menu says when the next briefing is and what needs you, such as items in your inbox or a proposal to approve, and a dot on the icon marks what can't wait. The menu also opens the staff notes and quits AiHub. Windows 11 puts a new icon under the ^ arrow at first; drag it onto the taskbar to keep it in sight. The Start menu entry opens the office too, and starts AiHub first if you quit it.
+Before each health check the installed app sets a Task Scheduler task, `\Kontor\Wake for scheduled work`, that wakes the PC from sleep and starts Kontor hidden if it isn't running, and the daemon keeps the PC awake until the briefing is done. Wake timers have to be allowed in the power plan; the daemon's log says when they aren't. `npm run desktop` sets no wake task.
 
-Before each health check it sets a Task Scheduler task that wakes the PC from sleep, and it keeps the PC awake until the briefing is done. Wake timers have to be allowed in the power plan; `npm run windows -- status` says whether they are, along with what is installed. Windows notifications tell you when the briefing is ready, with counts but none of its content, and when something needs you first. Clicking one opens the office.
+If Codex or Claude is signed out, offline, busy, or out of usage, the briefing waits instead of failing. The chat says why and when it tries again, and it keeps trying until the end of the day. Anything it didn't report shows up in the next briefing.
 
-If Codex or Claude is signed out, offline, busy, or out of usage, the briefing waits instead of failing. The chat and a notification say why and when it tries again, and it keeps trying until the end of the day. Anything it didn't report shows up in the next briefing.
+Uninstalling Kontor removes the wake task. Your office's data stays.
 
-`npm run windows -- uninstall` stops AiHub and removes the tasks, the Start menu entry, and the notification registration. Your office's data stays in `data/`.
+1.0's background service and `npm run windows` are gone. If you installed it, run `npm run windows -- uninstall` from a 1.0 checkout before updating, or its sign-in task keeps starting the daemon from the repository.
 
 `npm run dev:fake` opens a furnished sample office with the same flow, reading `apps/daemon/test/fixtures/work.ics`.
 

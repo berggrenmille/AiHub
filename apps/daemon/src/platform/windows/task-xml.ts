@@ -1,10 +1,8 @@
 import { escapeXml } from "./xml.ts";
 
-// Task Scheduler definitions for AiHub's two tasks (DESIGN.md › Windows lifecycle): one starts the
-// daemon at sign-in, the other wakes the PC shortly before a briefing. Both run the same command, so
-// whichever fires first starts the daemon and a second copy finds it running and exits. They run as
-// the operator, only while signed in, without elevation, which is what lets a normal user register
-// them.
+// The Task Scheduler definition of the wake task (DESIGN.md › Windows lifecycle), which wakes the PC
+// shortly before scheduled work. It runs as the operator, only while signed in, without elevation,
+// which is what lets a normal user register it.
 
 export interface TaskAction {
   command: string;
@@ -56,39 +54,20 @@ function pad(value: number): string {
   return String(value).padStart(2, "0");
 }
 
-/** Starts the daemon when the operator signs in, and again if it fails to start. */
-export function signInTaskXml(task: TaskDefinition): string {
-  return taskXml(task, {
-    trigger: `<LogonTrigger><Enabled>true</Enabled><UserId>${escapeXml(task.userId)}</UserId></LogonTrigger>`,
-    wake: false,
-    // Task Scheduler only counts a launch that fails as a failure, so this covers a start that
-    // races sign-in, not a daemon that exits with an error.
-    restart: "<RestartOnFailure><Interval>PT1M</Interval><Count>3</Count></RestartOnFailure>",
-  });
-}
-
-/** Wakes the PC at one instant and makes sure the daemon is running. */
+/** Wakes the PC at one instant and runs the action, which makes sure the office is running. */
 export function wakeTaskXml(task: TaskDefinition, at: Date): string {
-  return taskXml(task, {
-    trigger: `<TimeTrigger><Enabled>true</Enabled><StartBoundary>${startBoundary(at)}</StartBoundary></TimeTrigger>`,
-    wake: true,
-    restart: "",
-  });
-}
-
-function taskXml(task: TaskDefinition, parts: { trigger: string; wake: boolean; restart: string }): string {
   const { action } = task;
-  // The daemon is the task's process, so it must never time out, stop on battery, or stop when the
-  // PC stops being idle. A missed time trigger is not run late: by then the sign-in task has started
-  // the daemon, or the PC was off and the briefing catches up when it's back.
+  // What the task starts may be what runs the office, so it must never time out, stop on battery, or
+  // stop when the PC stops being idle. A missed time trigger is not run late: by then the office has
+  // started at sign-in, or the PC was off and the work catches up when it's back.
   return `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
-    <Author>AiHub</Author>
+    <Author>Kontor</Author>
     <Description>${escapeXml(task.description)}</Description>
   </RegistrationInfo>
   <Triggers>
-    ${parts.trigger}
+    <TimeTrigger><Enabled>true</Enabled><StartBoundary>${startBoundary(at)}</StartBoundary></TimeTrigger>
   </Triggers>
   <Principals>
     <Principal id="Author">
@@ -112,9 +91,9 @@ function taskXml(task: TaskDefinition, parts: { trigger: string; wake: boolean; 
     <Enabled>true</Enabled>
     <Hidden>false</Hidden>
     <RunOnlyIfIdle>false</RunOnlyIfIdle>
-    <WakeToRun>${parts.wake}</WakeToRun>
+    <WakeToRun>true</WakeToRun>
     <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
-    <Priority>5</Priority>${parts.restart ? `\n    ${parts.restart}` : ""}
+    <Priority>5</Priority>
   </Settings>
   <Actions Context="Author">
     <Exec>

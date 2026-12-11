@@ -1,4 +1,4 @@
-import { systemTool } from "./names.ts";
+import { systemTool } from "./exec.ts";
 
 /** Windows PowerShell 5.1, which every Windows has and which can reach WinRT and Win32. */
 export function powershellPath(): string {

@@ -1,5 +1,5 @@
-// Text that goes into XML Windows parses: toasts and Task Scheduler tasks. Both reject a document
-// with a control character or a broken surrogate in it, so those are dropped rather than escaped.
+// Text that goes into XML Windows parses: Task Scheduler tasks. It rejects a document with a
+// control character or a broken surrogate in it, so those are dropped rather than escaped.
 
 const INVALID = /[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]|\p{Cs}/gu;
 
