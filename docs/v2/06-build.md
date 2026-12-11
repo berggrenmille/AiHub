@@ -51,6 +51,7 @@ Owned files don't overlap, except `apps/daemon/src/index.ts` (wiring), which eve
 | Date | What |
 | --- | --- |
 | 2026-12-11 | B, A and D1 merged into `v2`. All tests pass on the merge. Fixes at the merge: only API models named with their provider are priced (plan runs on Codex and Claude Code count $0); the turn budget left Settings and the meeting dialog; the provider status type moved into the contract. D2 started. |
+| 2026-12-11 | C merged. The vault picks its key store by platform; Electron's install script is allowed in `package.json` so a fresh clone gets the binary. Verified by stream C on Windows: dev shell, hide on close, quit, daemon restart, the packaged app. Not verified: tray clicks and notifications on screen, real sleep and wake, macOS and Linux, updates, signing. |
 
 ### Open requests from the streams
 
