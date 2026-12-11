@@ -32,6 +32,11 @@ import {
   type StateSnapshot,
   type View,
   type Project,
+  type Ask,
+  type Mandate,
+  type Receipt,
+  type Space,
+  type Spending,
 } from "@aihub/shared";
 import { compareAssignments, isOpenAssignment } from "./lib/assignments.ts";
 
@@ -101,6 +106,14 @@ export interface OfficeState {
   projects: Project[];
   /** The latest delivered briefing, which the Today page shows. */
   briefing: Briefing | null;
+  /** Kontor's records. Empty, or null for spending, until a daemon sends them: nothing is made up in their place. */
+  spaces: Space[];
+  mandates: Mandate[];
+  /** The latest receipts, newest first. */
+  receipts: Receipt[];
+  /** Asks that wait or are held, and recent answered ones, newest first. */
+  asks: Ask[];
+  spending: Spending | null;
 }
 
 export type OfficeAction =
@@ -114,6 +127,8 @@ export type OfficeAction =
 
 /** How many activity entries the feed keeps. */
 export const ACTIVITY_LIMIT = 200;
+/** How many receipts the view keeps; the ledger page asks the daemon for older ones. */
+export const RECEIPT_LIMIT = 500;
 /** How many settled assignments the view keeps. Open ones are always kept. */
 export const SETTLED_ASSIGNMENT_LIMIT = 200;
 
@@ -149,6 +164,11 @@ export const initialOfficeState: OfficeState = {
   meetings: [],
   projects: [],
   briefing: null,
+  spaces: [],
+  mandates: [],
+  receipts: [],
+  asks: [],
+  spending: null,
 };
 
 export function isActive(run: Run): boolean {
@@ -232,6 +252,11 @@ function applySnapshot(state: OfficeState, snapshot: StateSnapshot): OfficeState
     meetings: [...(snapshot.meetings ?? [])].sort(newestMeetingFirst),
     projects: snapshot.projects ?? [],
     briefing: snapshot.briefing ?? null,
+    spaces: snapshot.spaces ?? [],
+    mandates: snapshot.mandates ?? [],
+    receipts: [...(snapshot.receipts ?? [])].sort(newestReceiptFirst).slice(0, RECEIPT_LIMIT),
+    asks: [...(snapshot.asks ?? [])].sort(newestAskFirst),
+    spending: snapshot.spending ?? null,
   };
 }
 
@@ -356,6 +381,16 @@ function applyEvent(state: OfficeState, event: DaemonEvent): OfficeState {
     case "view_removed":
       if (!state.views[event.viewId]) return state;
       return { ...state, views: without(state.views, event.viewId) };
+    case "space":
+      return { ...state, spaces: upsert(state.spaces, event.space, (space) => space.id) };
+    case "mandate":
+      return { ...state, mandates: upsert(state.mandates, event.mandate, (mandate) => mandate.id) };
+    case "receipt":
+      return { ...state, receipts: upsert(state.receipts, event.receipt, (receipt) => receipt.id).sort(newestReceiptFirst).slice(0, RECEIPT_LIMIT) };
+    case "ask":
+      return { ...state, asks: upsert(state.asks, event.ask, (ask) => ask.id).sort(newestAskFirst) };
+    case "spending":
+      return { ...state, spending: event.spending };
     case "resync":
       // The connection reloads the snapshot and applies it; until then the current view stands.
       return state;
@@ -445,4 +480,12 @@ function byIdDescending(a: { id: number }, b: { id: number }): number {
 
 function newestFirst(a: { createdAt: string; id: string }, b: { createdAt: string; id: string }): number {
   return b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id);
+}
+
+function newestReceiptFirst(a: Receipt, b: Receipt): number {
+  return b.at.localeCompare(a.at) || b.id.localeCompare(a.id);
+}
+
+function newestAskFirst(a: Ask, b: Ask): number {
+  return b.at.localeCompare(a.at) || b.id.localeCompare(a.id);
 }

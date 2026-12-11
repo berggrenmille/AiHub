@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { ActivityEntry, Agent, Assignment, ChatMessage, DaemonEvent, Item, Meeting, NoteSummary, PolicyVersion, Proposal, Responsibility, Run, StaffChange, StaffReader, StateSnapshot, View } from "@aihub/shared";
+import type { ActivityEntry, Agent, Ask, Assignment, ChatMessage, DaemonEvent, Item, Meeting, NoteSummary, PolicyVersion, Proposal, Responsibility, Run, StaffChange, StaffReader, Spending, StateSnapshot, View } from "@aihub/shared";
 import { ACTIVITY_LIMIT, initialOfficeState, officeReducer, rosterOrder, SETTLED_ASSIGNMENT_LIMIT, type OfficeAction, type OfficeState } from "./state.ts";
 
 const CHAT = "chief-of-staff";
@@ -781,5 +781,40 @@ describe("roster order", () => {
       agent({ id: "b", role: "worker", managerId: "a" }),
     ];
     assert.deepEqual(rosterOrder(agents).map(({ agent }) => agent.id), ["chief-of-staff", "orphan", "a", "b"]);
+  });
+});
+
+describe("Kontor records", () => {
+  const spending = (todayUsd: number): Spending => ({ day: "2026-12-11", todayUsd, dailyCapUsd: 5, plans: [] });
+  const ask = (id: string, at: string, status: Ask["status"] = "waiting"): Ask => ({
+    id,
+    at,
+    agentId: "a1",
+    mandateId: null,
+    runId: null,
+    kind: "question",
+    question: "Order for 612 kr?",
+    operation: null,
+    levelNeeded: null,
+    urgent: false,
+    options: [],
+    status,
+    heldUntil: null,
+    answer: null,
+  });
+
+  it("stay empty when the daemon sends none, so nothing is made up", () => {
+    const state = loaded();
+    assert.deepEqual([state.asks, state.receipts, state.mandates, state.spaces, state.spending], [[], [], [], [], null]);
+  });
+
+  it("come from the snapshot and follow the stream", () => {
+    let state = apply(initialOfficeState, { type: "snapshot", snapshot: snapshot({ spending: spending(1.2), asks: [ask("old", "2026-12-11T07:00:00.000Z")] }) });
+    assert.equal(state.spending?.todayUsd, 1.2);
+    state = events(state, { type: "spending", spending: spending(1.84) }, { type: "ask", ask: ask("new", "2026-12-11T08:00:00.000Z") });
+    assert.equal(state.spending?.todayUsd, 1.84);
+    assert.deepEqual(state.asks.map((a) => a.id), ["new", "old"]);
+    state = events(state, { type: "ask", ask: ask("old", "2026-12-11T07:00:00.000Z", "answered") });
+    assert.deepEqual(state.asks.map((a) => [a.id, a.status]), [["new", "waiting"], ["old", "answered"]]);
   });
 });
