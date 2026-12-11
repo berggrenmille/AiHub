@@ -2,9 +2,12 @@
 // one to forget, and a test call. Keys go into the credential vault and never come back out.
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import type { ApiProviderStatus } from "@aihub/shared";
 import type { ApiRuntime } from "./api-runtime.ts";
 import { PROVIDERS, providerInfo, type ProviderInfo } from "./providers.ts";
 import type { ProviderSettings } from "./settings.ts";
+
+export type { ApiProviderStatus };
 
 export interface ProviderRoutesOptions {
   /** One runtime per provider, as the daemon runs them. */
@@ -12,21 +15,6 @@ export interface ProviderRoutesOptions {
   settings: ProviderSettings;
   /** Called after a provider's setup changed, so the office asks who is signed in again. */
   onChange?: () => void;
-}
-
-/** What GET /api/providers says about each provider. A key is only ever said to be there. */
-export interface ApiProviderStatus {
-  id: string;
-  name: string;
-  kind: "cloud" | "local";
-  /** Set up: a key saved, or a local server turned on. */
-  configured: boolean;
-  hasKey: boolean;
-  needsKey: boolean;
-  /** The address the operator gave, or null for the provider's own. */
-  baseUrl: string | null;
-  defaultBaseUrl: string;
-  keyHint: string;
 }
 
 const Url = z

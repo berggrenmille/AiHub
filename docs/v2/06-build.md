@@ -45,3 +45,18 @@ Owned files don't overlap, except `apps/daemon/src/index.ts` (wiring), which eve
 2. D1.
 3. D2 starts from `v2` with everything above in it.
 4. Then: remove 1.0's game fields from the shared types, retire `apps/daemon/src/windows/`, and split the daemon into packages.
+
+## Progress
+
+| Date | What |
+| --- | --- |
+| 2026-12-11 | B, A and D1 merged into `v2`. All tests pass on the merge. Fixes at the merge: only API models named with their provider are priced (plan runs on Codex and Claude Code count $0); the turn budget left Settings and the meeting dialog; the provider status type moved into the contract. D2 started. |
+
+### Open requests from the streams
+
+| From | Request | Decision |
+| --- | --- | --- |
+| B | `cacheWritePerMTok` and price tiers on `ModelPrice` | Later. Cache writes count as fresh input until then, which undercounts Anthropic slightly. |
+| B | `office.ts` drops the model catalogue when a key changes | Do with D2's key settings. |
+| A | A `mandate` run kind; `spaceId` on Receipt and Ask; a note-removed event; a Vera permission for mandates apart from `manageStaff` | After D2, with the removal of 1.0's game fields. |
+| A | 1.0 approval cards mapped to asks; later grant changes updating a mandate's reach | Phase 1 follow-up. |

@@ -239,3 +239,35 @@ export function costOf(
 /** `POST /api/mandates` and `PATCH /api/mandates/:id`. */
 export type MandateInput = Pick<Mandate, "spaceId" | "holderId" | "purpose" | "instructions" | "level"> &
   Partial<Pick<Mandate, "rules" | "reach" | "triggers" | "hours" | "dailyCapUsd" | "spendCap" | "status">>;
+
+/** What `GET /api/providers` says about a model provider the API runtime runs. A key is only ever said to be there. */
+export interface ApiProviderStatus {
+  id: string;
+  name: string;
+  kind: "cloud" | "local";
+  /** Set up: a key saved, or a local server turned on. */
+  configured: boolean;
+  hasKey: boolean;
+  needsKey: boolean;
+  /** The address the operator gave, or null for the provider's own. */
+  baseUrl: string | null;
+  defaultBaseUrl: string;
+  keyHint: string;
+}
+
+/** `GET /api/providers`. */
+export interface ProvidersResponse {
+  providers: ApiProviderStatus[];
+}
+
+/** `PUT /api/providers/:provider`. A null address goes back to the provider's own. */
+export interface SetProviderRequest {
+  apiKey?: string;
+  baseUrl?: string | null;
+}
+
+/** `POST /api/providers/:provider/test`: one small call to the provider. */
+export interface ProviderTestResult {
+  ok: boolean;
+  detail: string;
+}
