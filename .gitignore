@@ -17,3 +17,6 @@ data/
 # AiHub's own CLAUDE_CONFIG_DIR: holds the Claude sign-in, sessions, and config. Never commit it.
 .claude-home/
 .claude/worktrees/
+
+# The desktop shell's packaged apps (apps/desktop, electron-builder).
+release/
