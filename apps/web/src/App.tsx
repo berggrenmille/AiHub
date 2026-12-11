@@ -30,6 +30,10 @@ import { unsafeRows } from "./lib/access.ts";
 import { resolveWikilink } from "./lib/notes.ts";
 import { decisionsWaiting, itemsWaiting, type Decision } from "./lib/today.ts";
 import { pendingPolicy } from "./lib/policy.ts";
+import { asksWaiting } from "./lib/needs.ts";
+import { daylightAt } from "./lib/daylight.ts";
+import { presenceOf, type Presence } from "./lib/presence.ts";
+import { clockShift, paletteFor, parseThemeChoice } from "./lib/theme.ts";
 import type { ToastContext } from "./lib/toasts.ts";
 import { dashboardsOf, viewsByMessage } from "./lib/views.ts";
 import { isActive, rosterOrder } from "./state.ts";
@@ -39,9 +43,17 @@ import { useUnread } from "./useUnread.ts";
 
 type Drawer = "chat" | "activity" | "assignments" | null;
 
+/** In development, `?at=22:40` or `?t=night` moves the office's clock, to check it at another hour. */
+const CLOCK_SHIFT = import.meta.env.DEV ? clockShift(window.location.search, new Date()) : 0;
+
+/** Presences that count as working in the top bar. */
+const WORKING: ReadonlySet<Presence> = new Set(["collecting", "working", "reviewing"]);
+
 export function App() {
   const { state, commands, models, officeDefault, workerModel } = useOffice();
-  const now = useNow(1000);
+  const realNow = useNow(1000);
+  // The office's own clock, which a development address can move to another hour (lib/theme.ts).
+  const now = realNow + CLOCK_SHIFT;
   useUiScale();
   // The hiring card and the profile card name models, so ask for the list once the session has its
   // token, with the first snapshot. The profile card asks again if this fails.
@@ -68,7 +80,7 @@ export function App() {
   const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null);
   // A message a dashboard's button puts in a chat box, for the operator to edit or send.
   const [prefill, setPrefill] = useState<{ conversationId: string; text: string; key: number } | null>(null);
-  const [theme, setTheme] = useTheme();
+  const [theme, setTheme] = useTheme(now);
 
   const roster = useMemo(() => rosterOrder(state.agents), [state.agents]);
   const chief = state.agents.find((agent) => agent.role === "chief_of_staff") ?? null;
@@ -102,6 +114,20 @@ export function App() {
     () => decisionsWaiting({ meetings, proposals, staffChanges, changes, policies, services, messages }, models),
     [meetings, proposals, staffChanges, changes, policies, services, messages, models],
   );
+  const asks = useMemo(() => asksWaiting(state.asks), [state.asks]);
+  // Everything that waits for the operator: asks, decisions in the Chief of Staff's chat, and items.
+  const needsYou = asks.length + decisions.length + waiting.length;
+  const floorCounts = useMemo(() => {
+    let supervisors = 0;
+    let helpers = 0;
+    let working = 0;
+    for (const agent of state.agents) {
+      if (agent.role === "supervisor") supervisors += 1;
+      if (agent.role === "worker") helpers += 1;
+      if (WORKING.has(presenceOf(agent, state.runs, now))) working += 1;
+    }
+    return { supervisors, helpers, working };
+  }, [state.agents, state.runs, now]);
   const asksEveryTime = !state.chiefPermissions.manageStaff;
   const changeCards = useMemo(
     () => ({ changes, asksEveryTime, approve: commands.approveChange, decline: commands.declineChange, undo: commands.undoChange }),
@@ -138,15 +164,15 @@ export function App() {
   // What waits for the operator in Settings, by section, and summed on the rail.
   const settingsBadges = useMemo<Partial<Record<SettingsSection, Badge>>>(
     () => ({
-      ...(accountsWaiting > 0 && { models: { count: accountsWaiting, tone: "urgent", label: `${accountsWaiting} signed out` } }),
-      ...(unsafeCount > 0 && { access: { count: unsafeCount, tone: "urgent", label: `${unsafeCount} unsafe grant${unsafeCount === 1 ? "" : "s"}` } }),
-      ...(policyPending && { policy: { count: 1, tone: "open", label: "a proposed change waits for you" } }),
+      ...(accountsWaiting > 0 && { models: { count: accountsWaiting, tone: "ask", label: `${accountsWaiting} signed out` } }),
+      ...(unsafeCount > 0 && { access: { count: unsafeCount, tone: "ask", label: `${unsafeCount} unsafe grant${unsafeCount === 1 ? "" : "s"}` } }),
+      ...(policyPending && { policy: { count: 1, tone: "ask", label: "a proposed change waits for you" } }),
     }),
     [accountsWaiting, unsafeCount, policyPending],
   );
   const settingsWaiting = useMemo(() => {
     const badges = Object.values(settingsBadges);
-    return { count: badges.reduce((sum, badge) => sum + badge.count, 0), urgent: badges.some((badge) => badge.tone === "urgent"), label: badges.map((badge) => badge.label).join(", ") };
+    return { count: badges.reduce((sum, badge) => sum + badge.count, 0), label: badges.map((badge) => badge.label).join(", ") };
   }, [settingsBadges]);
 
   // Workers who have left still have names: their assignments keep them.
@@ -427,21 +453,7 @@ export function App() {
       <Rail
         page={page}
         onPage={goTo}
-        today={{ waiting: waiting.length + decisions.length, urgent: inbox.urgent > 0 }}
-        chief={{
-          name: chief?.name ?? "Chief of Staff",
-          look: chiefLook,
-          open: chiefShown,
-          unread: chiefUnread,
-          // On the Chats page the chat is already there: this picks the Chief of Staff's.
-          onToggle: () => {
-            if (onChatsPage) {
-              setCalling(false);
-              setChatId(null);
-            } else if (chiefOpen) setDrawer(null);
-            else openChiefChat();
-          },
-        }}
+        today={{ waiting: needsYou }}
         unread={totalUnread - chiefUnread}
         assignments={openAssignments}
         assignmentsOpen={drawer === "assignments"}
@@ -450,8 +462,25 @@ export function App() {
       />
       <div className="app-column">
         <TopBar
-          office={state.office}
-          floor={page === "office" ? { rosterOpen, onToggleRoster: () => setRosterOpen((open) => !open) } : null}
+          floor={page === "office" ? { rosterOpen, onToggleRoster: () => setRosterOpen((open) => !open), ...floorCounts } : null}
+          waiting={{ count: needsYou, onOpen: () => goTo("today") }}
+          spending={state.spending}
+          chief={
+            chief && {
+              name: chief.name,
+              look: chiefLook,
+              open: chiefShown,
+              unread: chiefUnread,
+              // On the Chats page the chat is already there: this picks the Chief of Staff's.
+              onToggle: () => {
+                if (onChatsPage) {
+                  setCalling(false);
+                  setChatId(null);
+                } else if (chiefOpen) setDrawer(null);
+                else openChiefChat();
+              },
+            }
+          }
           runtime={state.runtime}
           onOpenAccounts={() => openSettings("models")}
           connection={state.connection}
@@ -475,6 +504,8 @@ export function App() {
               <OfficeFloor
                 state={state}
                 now={now}
+                decisions={decisions.length}
+                selectedId={profileId}
                 onSelectAgent={setProfileId}
                 onOpenChat={openChiefChat}
                 onOpenToday={(responsibilityId) => {
@@ -695,26 +726,32 @@ function useNow(intervalMs: number): number {
   return now;
 }
 
-const THEME_KEY = "aihub.theme";
+const THEME_KEY = "kontor.theme";
 
-/** Dark first; the light theme is a setting away and remembered in this browser. */
-function useTheme(): [Theme, (theme: Theme) => void] {
-  const [theme, setTheme] = useState<Theme>(() => {
+/**
+ * Day and night: by default the palette follows the light over the office, and the operator can fix
+ * one in Settings. The choice is remembered in this browser.
+ */
+function useTheme(now: number): [Theme, (theme: Theme) => void] {
+  const [choice, setChoice] = useState<Theme>(() => {
     try {
-      return localStorage.getItem(THEME_KEY) === "light" ? "light" : "dark";
+      return parseThemeChoice(localStorage.getItem(THEME_KEY));
     } catch {
-      return "dark";
+      return "auto";
     }
   });
+  const palette = paletteFor(choice, daylightAt(new Date(now)));
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
+    document.documentElement.dataset.theme = palette;
+  }, [palette]);
+  useEffect(() => {
     try {
-      localStorage.setItem(THEME_KEY, theme);
+      localStorage.setItem(THEME_KEY, choice);
     } catch {
-      // Storage can be unavailable; the theme still applies for this visit.
+      // Storage can be unavailable; the choice still applies for this visit.
     }
-  }, [theme]);
-  return [theme, setTheme];
+  }, [choice]);
+  return [choice, setChoice];
 }
 
 /**

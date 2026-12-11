@@ -1,0 +1,166 @@
+.bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--k-space-5);
+  height: 54px;
+  padding: 0 var(--k-space-5) 0 var(--k-space-4);
+  font-family: var(--k-font);
+  font-size: var(--k-text-s);
+  color: var(--k-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.fact {
+  white-space: nowrap;
+}
+
+.fact b {
+  color: var(--k-text);
+  font-weight: var(--k-weight-strong);
+}
+
+/* The one orange thing in the bar: what waits for the operator. */
+.need {
+  height: 26px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--k-radius-pill);
+  background: var(--k-ask);
+  color: var(--k-ask-ink);
+  font: inherit;
+  font-size: var(--k-text-s);
+  font-weight: var(--k-weight-heavy);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.need:hover {
+  filter: brightness(1.05);
+}
+
+.need:focus-visible,
+.chief:focus-visible,
+.health:focus-visible,
+.link:focus-visible {
+  outline: 2px solid var(--k-focus);
+  outline-offset: 2px;
+}
+
+.end {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--k-space-5);
+  min-width: 0;
+}
+
+.clock {
+  color: var(--k-text);
+  font-weight: var(--k-weight-strong);
+}
+
+.chief {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--k-space-2);
+  height: 36px;
+  padding: 0 12px 0 5px;
+  border: 1px solid var(--k-line-2);
+  border-radius: var(--k-radius-m);
+  background: var(--k-card);
+  color: var(--k-text);
+  font: inherit;
+  font-size: var(--k-text-s);
+  font-weight: var(--k-weight-strong);
+  cursor: pointer;
+}
+
+.chief:hover {
+  background: var(--k-chip);
+}
+
+.chief[aria-pressed="true"] {
+  background: var(--k-chip);
+  border-color: var(--k-text);
+}
+
+.unread {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: var(--k-radius-pill);
+  background: var(--k-text);
+  color: var(--k-bg);
+  font-size: var(--k-text-xs);
+  font-weight: var(--k-weight-heavy);
+  line-height: 18px;
+  text-align: center;
+}
+
+.health {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--k-space-2);
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid var(--k-line-2);
+  border-radius: var(--k-radius-pill);
+  background: var(--k-card);
+  color: var(--k-text);
+  font: inherit;
+  font-size: var(--k-text-s);
+  font-weight: var(--k-weight-medium);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.bad .dot {
+  background: var(--k-failed);
+}
+
+.warn .dot {
+  background: var(--k-muted);
+}
+
+.healthPanel {
+  width: 320px;
+  max-width: 80vw;
+}
+
+.healthTitle {
+  margin: 0 0 var(--k-space-2);
+  font-size: var(--k-text-m);
+  font-weight: var(--k-weight-heavy);
+}
+
+.healthList {
+  display: grid;
+  gap: var(--k-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.healthList p {
+  margin: var(--k-space-1) 0 0;
+}
+
+.muted {
+  color: var(--k-muted);
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--k-text);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

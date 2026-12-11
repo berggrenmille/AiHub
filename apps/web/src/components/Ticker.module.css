@@ -1,0 +1,67 @@
+/* The line along the bottom: the latest things the office did, newest first. */
+
+.ticker {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--k-space-5);
+  height: 42px;
+  padding: 0 var(--k-space-5);
+  overflow: hidden;
+  color: var(--k-muted);
+  font-family: var(--k-font);
+  font-size: var(--k-text-s);
+  white-space: nowrap;
+}
+
+.log {
+  flex: none;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--k-line);
+  border-radius: 8px;
+  background: none;
+  color: var(--k-text);
+  font: inherit;
+  font-weight: var(--k-weight-strong);
+  cursor: pointer;
+}
+
+.log:hover {
+  background: var(--k-chip);
+}
+
+.log:focus-visible {
+  outline: 2px solid var(--k-focus);
+  outline-offset: 2px;
+}
+
+.items {
+  display: flex;
+  gap: var(--k-space-5);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow: hidden;
+}
+
+.item {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+
+.item time {
+  font-variant-numeric: tabular-nums;
+}
+
+.item b {
+  color: var(--k-text);
+  font-weight: var(--k-weight-strong);
+}
+
+.summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
