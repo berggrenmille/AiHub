@@ -1,5 +1,10 @@
 // Types shared by the daemon and the web UI.
 // Records from DESIGN.md › Staff and work model land here as they are built.
+// Kontor (2.0) records live in ./kontor.ts.
+import type { Ask, Mandate, ModelPrice, Receipt, Space, Spending } from "./kontor.ts";
+
+export * from "./kontor.ts";
+export * from "./prices.ts";
 
 /** Run states that the roster, activity feed, and office render (DESIGN.md › The office experience). */
 export type RunState =
@@ -290,6 +295,7 @@ export interface AppListing {
 }
 
 export interface Usage {
+  /** Every input token, cached ones included. */
   inputTokens: number;
   cachedInputTokens: number;
   outputTokens: number;
@@ -326,6 +332,10 @@ export interface Run {
   model: string | null;
   /** That turn's reasoning level, when the runtime named one. */
   effort: string | null;
+  /** What the run cost in US dollars, from its tokens and the price table. Null: unknown or on a plan. Kontor. */
+  costUsd?: number | null;
+  /** The mandate the run works under. Kontor. */
+  mandateId?: string | null;
 }
 
 /**
@@ -1066,6 +1076,13 @@ export interface StateSnapshot {
   briefing: Briefing | null;
   office: OfficeStats;
   runtime: RuntimeStatus | null;
+  /** Kontor: spaces, mandates, the latest receipts (newest first), asks that wait or are held, money spent today, and model prices. */
+  spaces?: Space[];
+  mandates?: Mandate[];
+  receipts?: Receipt[];
+  asks?: Ask[];
+  spending?: Spending;
+  prices?: ModelPrice[];
   /** The last event this snapshot includes. Follow the stream with `/api/events?after=<lastEventId>`. */
   lastEventId: string;
 }
@@ -1107,6 +1124,12 @@ export type DaemonEvent =
   | { type: "briefing"; briefing: Briefing }
   /** A staff member left the office, such as a worker whose task is accepted. Its records stay. */
   | { type: "agent_left"; agentId: string }
+  /** Kontor records, each sent whole after any change. */
+  | { type: "space"; space: Space }
+  | { type: "mandate"; mandate: Mandate }
+  | { type: "receipt"; receipt: Receipt }
+  | { type: "ask"; ask: Ask }
+  | { type: "spending"; spending: Spending }
   /** The stream can't catch up from the client's last event. Reload `/api/state`, then reconnect. */
   | { type: "resync" };
 

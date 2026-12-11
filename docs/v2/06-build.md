@@ -1,0 +1,47 @@
+# Building 2.0: work streams
+
+Written 2026-12-11. How phases 0 and 1 of [03-technical-plan.md](03-technical-plan.md) are split into work that runs side by side. Everything branches from `v2` and merges back into it.
+
+## What this round covers
+
+Phase 0's code spikes and phase 1, Core 2.0. Not in this round, and why:
+
+| Left out | Why |
+| --- | --- |
+| Signed installers, notarization | Need the company, the Azure signing identity and the Apple account ([05-prerequisites.md](05-prerequisites.md)). The shell is built so signing is configuration only. |
+| Phases 2 to 4: first-run flow, docs site, cloud | Phase 2 starts once you run your own week on Core 2.0. The cloud waits for gate A. |
+| Splitting the daemon into packages (`core`, `gateway`, …) | It touches every file every stream touches. It is done once the streams have merged. |
+| Model evaluation spike against real providers | Needs API keys and money. The API runtime ships with a script to run it. |
+
+## The contract
+
+[`packages/shared/src/kontor.ts`](../../packages/shared/src/kontor.ts) defines spaces, mandates, the four levels, rules, receipts, asks, prices and spending. [`prices.ts`](../../packages/shared/src/prices.ts) holds the price table. `StateSnapshot` and `DaemonEvent` carry the new records as optional fields, and the runtime interface gained a `usage` event and an abort signal for caps that stop a streaming run.
+
+Streams build against these files and do not change them. A change goes through the tech lead on `v2`.
+
+## Streams
+
+| Stream | Branch | Owns | Delivers |
+| --- | --- | --- | --- |
+| **A. Mandates and the ledger** | `v2-mandates` | `apps/daemon/src/store/`, `gateway/`, `scheduler.ts`, `office.ts`, `server.ts`, `staff/`, `briefing/`, a new `apps/daemon/src/mandates/` | Tables and migration from 1.0; gateway checks by level and rule; a receipt for every tool call; undo; asks with asking hours; money caps before and during a run; API endpoints and events. Energy, experience, streaks and the turn budget stop being used. |
+| **B. API runtime** | `v2-api-runtime` | `apps/daemon/src/runtime/api/` (new), `runtime/mixed-runtime.ts`, `staff/models.ts`, `packages/shared/src/prices.ts` | Kontor's own agent loop on Anthropic, OpenAI, Google and any OpenAI-compatible endpoint (OpenRouter, Ollama, LM Studio). Streaming, tool calls through the gateway, prompt caching, usage events, abort. Keys kept in the vault. Default runtime. |
+| **C. Desktop shell** | `v2-desktop` | `apps/desktop/` (new), the vault's key protector in `services/credentials.ts` | Electron window and tray, the daemon as a process that outlives the window, start at sign-in, one instance, auto-update wired, build config for Windows and macOS with signing left as configuration. The vault's key sealed by the OS keychain on each platform. |
+| **D1. Design system and the office** | `v2-office` | `apps/web/` | Tokens and about twenty components; the office redrawn from [mock/art.js](mock/art.js), day and night; top bar with money against the cap; game elements gone from the screen. |
+| **D2. Today, Person, Mandate, Ledger** | `v2-screens` | `apps/web/` | The four screens from the mocks, on stream A's endpoints. Starts after A and D1 merge. |
+
+Owned files don't overlap, except `apps/daemon/src/index.ts` (wiring), which every stream may touch in a few lines and the tech lead reconciles at merge.
+
+## Rules every stream keeps
+
+- `npm run typecheck` and `npm test` pass on the branch before it is handed back.
+- No change to the contract files. Optional fields on 1.0 records stay until the merge removes them.
+- The fake runtime keeps working, so the test offices in `.claude/launch.json` still run.
+- Interface and copy go through the repo's `deslop` skill before they are called done.
+- Commits are small and say why.
+
+## Order of merging
+
+1. A, B and C, in any order. Each is checked on `v2` with the full test suite.
+2. D1.
+3. D2 starts from `v2` with everything above in it.
+4. Then: remove 1.0's game fields from the shared types, retire `apps/daemon/src/windows/`, and split the daemon into packages.

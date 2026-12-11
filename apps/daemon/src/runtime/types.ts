@@ -67,9 +67,12 @@ export type TurnEvent =
   /** The runtime asked for something AiHub never allows, such as running a command. */
   | { type: "blocked"; what: string }
   /** The run searched the web or opened a page. */
-  | { type: "web"; query: string | null; url: string | null };
+  | { type: "web"; query: string | null; url: string | null }
+  /** Tokens used so far in the turn, for checking a money cap while it streams. Kontor. */
+  | { type: "usage"; usage: TurnUsage; model: string | null };
 
 export interface TurnUsage {
+  /** Every input token, cached ones included. */
   inputTokens: number;
   cachedInputTokens: number;
   outputTokens: number;
@@ -102,6 +105,8 @@ export interface RunTurnOptions {
   timeoutMs?: number;
   /** The model and reasoning level for this turn. The runtime's default when left out. */
   model?: ModelSetting | null;
+  /** Stops the turn, such as when a money cap is reached while it streams. It ends "interrupted". Kontor. */
+  signal?: AbortSignal;
 }
 
 export interface RuntimeAccount {

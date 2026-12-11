@@ -18,6 +18,7 @@ Written 2026-12-07, revised 2026-12-11. The name for 2.0 is **Kontor**.
 | [03-technical-plan.md](03-technical-plan.md) | What to keep and rebuild, the architecture, the build sequence, the risks |
 | [04-business-strategy.md](04-business-strategy.md) | Open source and the paid cloud, the cost model, running it alone, gates, exit |
 | [05-prerequisites.md](05-prerequisites.md) | Skills, accounts and decisions needed before development starts |
+| [06-build.md](06-build.md) | How phases 0 and 1 are split into parallel work streams, and the shared contract |
 | [kontor-pitch.pptx](kontor-pitch.pptx) | A 14-slide sales pitch with speaker notes, using the screens below |
 
 ## Design mock
