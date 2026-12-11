@@ -52,6 +52,7 @@ Owned files don't overlap, except `apps/daemon/src/index.ts` (wiring), which eve
 | --- | --- |
 | 2026-12-11 | B, A and D1 merged into `v2`. All tests pass on the merge. Fixes at the merge: only API models named with their provider are priced (plan runs on Codex and Claude Code count $0); the turn budget left Settings and the meeting dialog; the provider status type moved into the contract. D2 started. |
 | 2026-12-11 | C merged. The vault picks its key store by platform; Electron's install script is allowed in `package.json` so a fresh clone gets the binary. Verified by stream C on Windows: dev shell, hide on close, quit, daemon restart, the packaged app. Not verified: tray clicks and notifications on screen, real sleep and wake, macOS and Linux, updates, signing. |
+| 2026-12-11 | D2 merged: Today, the person panel, the mandate page and list, the ledger, API keys in Settings, and a rail of Office, Today, Mandates, Ledger and Settings. The fake office now sets up API providers, so key settings can be tried there; a local server with no model downloaded fails its test. Phase 1's surface is in place on `v2`. Still to do: remove 1.0's game fields from the shared types, retire `apps/daemon/src/windows/`, split the daemon into packages, and the open requests below. |
 
 ### Open requests from the streams
 
@@ -61,3 +62,4 @@ Owned files don't overlap, except `apps/daemon/src/index.ts` (wiring), which eve
 | B | `office.ts` drops the model catalogue when a key changes | Do with D2's key settings. |
 | A | A `mandate` run kind; `spaceId` on Receipt and Ask; a note-removed event; a Vera permission for mandates apart from `manageStaff` | After D2, with the removal of 1.0's game fields. |
 | A | 1.0 approval cards mapped to asks; later grant changes updating a mandate's reach | Phase 1 follow-up. |
+| D2 | The floor restacks its pods on a phone, as phone.png draws it; today it scrolls | Phase 1 follow-up. |
