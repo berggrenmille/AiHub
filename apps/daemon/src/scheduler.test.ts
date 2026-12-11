@@ -235,21 +235,6 @@ describe("The scheduler", () => {
     const section = store.createRoutine({ ownerId: CHIEF_OF_STAFF_ID, responsibilityId: null, title: "Section", trigger: { type: "briefing" }, timezone: "Europe/Stockholm", dailyTurnBudget: 1 });
     assert.throws(() => scheduler.setWeekends(section.id, true), InvalidRequestError);
   });
-
-  it("counts a weekend briefing in the streak, and never breaks it for a weekend without one", () => {
-    const { store, office, clock, done } = setUp("2026-11-13T07:00:00.000Z");
-    const deliverOn = (iso: string) => {
-      clock.now = new Date(iso);
-      office.finishRun(done()!.run!.id, "done");
-    };
-    for (const day of ["2026-11-12", "2026-11-13"]) deliverOn(`${day}T06:30:00.000Z`);
-    clock.now = new Date("2026-11-16T05:00:00.000Z");
-    assert.equal(office.officeStats(clock.now).briefingStreak, 2, "Thursday and Friday, across an empty weekend");
-    deliverOn("2026-11-15T06:30:00.000Z");
-    clock.now = new Date("2026-11-16T05:00:00.000Z");
-    assert.equal(office.officeStats(clock.now).briefingStreak, 3, "and Sunday's");
-    assert.equal(store.briefingDeliveries().length, 3);
-  });
 });
 
 describe("The scheduler when Codex can't run", () => {

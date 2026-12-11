@@ -35,7 +35,7 @@ import { OFFICE_TOOLS } from "./gateway/tools.ts";
 import { RunQueue } from "./queue.ts";
 import { ContextUnavailableError, type AccountSignIn, type AgentRuntime, type ConnectorRuntime, type ContextOptions, type ModelSetting, type TurnBlocker, type TurnResult } from "./runtime/types.ts";
 import { defaultModel, describeModel, modelChoiceProblem, resolveModel } from "./staff/models.ts";
-import { DAILY_TURN_LIMIT, DAILY_TURN_RANGE, SUPERVISOR_LIMIT } from "./limits.ts";
+import { SUPERVISOR_LIMIT } from "./limits.ts";
 import { Notebook } from "./notes/notebook.ts";
 import { briefingText, sectionForChat } from "./briefing/briefing.ts";
 import { CHIEF_OF_STAFF, CHIEF_OF_STAFF_CONVERSATION_ID } from "./staff/chief-of-staff.ts";
@@ -129,8 +129,6 @@ interface ThreadInput {
 
 /** At most this many posted messages are brought into a turn at once. */
 const POSTED_LIMIT = 5;
-/** Where the operator's turn budget for the day is kept. */
-const TURN_LIMIT_SETTING = "daily_turn_limit";
 /** Where the office default model is kept, as OfficeDefault JSON. */
 const OFFICE_DEFAULT_SETTING = "office_default_model";
 const WORKER_MODEL_SETTING = "worker_model";
@@ -712,54 +710,31 @@ export class Office {
     };
   }
 
-  /** The office's shared counters, from records. */
-  officeStats(now = new Date()): OfficeStats {
-    const today = localDate(now, TIMEZONE);
-    const delivered = new Set(this.store.briefingDeliveries().map((at) => localDate(new Date(at), TIMEZONE)));
-    // A streak counts days in a row with a briefing. A weekend counts when it had one, and never breaks
-    // it. Today counts once delivered, and doesn't break it before.
-    let day = delivered.has(today) ? today : addDays(today, -1);
-    let briefingStreak = 0;
-    for (; ; day = addDays(day, -1)) {
-      if (!isWeekday(day) && !delivered.has(day)) continue;
-      if (!delivered.has(day)) break;
-      briefingStreak++;
-    }
+  /**
+   * The office's shared counters. Kontor dropped the game and the turn budget: energy, experience, the
+   * briefing streak and the day's turns are no longer counted, and money caps took the budget's place
+   * (docs/v2/03-technical-plan.md › Budgets and cost). The fields stay, at 0, until the shared types
+   * drop them.
+   */
+  officeStats(): OfficeStats {
     return {
-      turnsToday: this.store.usageSince(zonedInstant(today, "00:00", TIMEZONE)).turns,
-      dailyTurnLimit: this.dailyTurnLimit(),
+      turnsToday: 0,
+      dailyTurnLimit: 0,
       activeSupervisors: this.store.countActive("supervisor"),
       supervisorLimit: SUPERVISOR_LIMIT,
-      briefingStreak,
+      briefingStreak: 0,
       staffReviewAt: this.staffReview.lastReviewAt,
     };
-  }
-
-  /** The day's turn budget: the operator's number, or the default. */
-  dailyTurnLimit(): number {
-    const set = Number(this.store.getSetting(TURN_LIMIT_SETTING));
-    return Number.isInteger(set) && set >= DAILY_TURN_RANGE.min && set <= DAILY_TURN_RANGE.max ? set : DAILY_TURN_LIMIT;
-  }
-
-  /** Whether today's turns are used up, so background work, questions, and meetings wait. */
-  turnsUsedUp(): boolean {
-    return this.store.usageSince(zonedInstant(localDate(new Date(), TIMEZONE), "00:00", TIMEZONE)).turns >= this.dailyTurnLimit();
-  }
-
-  /** The operator sets the day's turn budget. It counts from midnight, so raising it lets waiting work go on today. */
-  setDailyTurnLimit(limit: number): OfficeStats {
-    if (!Number.isInteger(limit) || limit < DAILY_TURN_RANGE.min || limit > DAILY_TURN_RANGE.max) {
-      throw new InvalidRequestError(`The day's turn budget is a whole number from ${DAILY_TURN_RANGE.min} to ${DAILY_TURN_RANGE.max}.`);
-    }
-    this.store.setSetting(TURN_LIMIT_SETTING, String(limit));
-    const stats = this.officeStats();
-    this.bus.publish({ type: "office", office: stats });
-    return stats;
   }
 
   /** Whether the Home space spent its cap today, so background work without a mandate waits. */
   capReached(): boolean {
     return this.mandates.capReached();
+  }
+
+  /** Why background work waits for tomorrow, in a sentence, once the Home space spent its cap. */
+  capReachedText(): string {
+    return this.mandates.capReachedText();
   }
 
   /** The operator dismisses or resolves an item. Its supervisor's journal remembers it. */

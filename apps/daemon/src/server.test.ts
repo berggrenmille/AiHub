@@ -3,7 +3,6 @@ import type { AddressInfo } from "node:net";
 import { afterEach, describe, it } from "node:test";
 import type { ChatResponse, DaemonEvent, Meeting, OpenChatResponse, StateSnapshot } from "@aihub/shared";
 import type { FastifyInstance, LightMyRequestResponse } from "fastify";
-import { DAILY_TURN_LIMIT } from "./limits.ts";
 import { FakeRuntime } from "./runtime/fake-runtime.ts";
 import { Office } from "./office.ts";
 import { Scheduler } from "./scheduler.ts";
@@ -358,23 +357,43 @@ describe("HTTP server: profiles and notes", () => {
     assert.equal((await patch({})).statusCode, 400);
   });
 
-  it("sets the day's turn budget, which lets waiting work go on as soon as it is raised", async () => {
+  it("lets the operator set up spaces and mandates, read the ledger, undo, and answer asks", async () => {
     let office: Office;
     ({ app, office } = await server());
-    const put = (payload: object) => app!.inject({ method: "PUT", url: "/api/settings/turn-limit", headers: PAGE, payload });
-    assert.equal(office.officeStats().dailyTurnLimit, DAILY_TURN_LIMIT);
-    const set = await put({ dailyTurnLimit: 12 });
-    assert.equal(set.statusCode, 200);
-    assert.equal(set.json().dailyTurnLimit, 12);
-    assert.equal(office.snapshot().office.dailyTurnLimit, 12);
-    for (const bad of [5, 12.5, 5000, "12"]) assert.equal((await put({ dailyTurnLimit: bad })).statusCode, 400, `${bad}`);
-    assert.equal(office.officeStats().dailyTurnLimit, 12);
+    const send = (method: "GET" | "POST" | "PATCH", url: string, payload?: object) => app!.inject({ method, url, headers: PAGE, ...(payload && { payload }) });
+    office.store.upsertAgent({ id: "ines", name: "Ines", role: "supervisor", managerId: "chief-of-staff", profile: "data", charter: "" });
 
-    const run = office.store.createRun({ agentId: "chief-of-staff", kind: "chat", title: "Busy" });
-    for (let n = 0; n < 12; n++) office.store.addTurn(run.id, null);
-    assert.equal(office.turnsUsedUp(), true);
-    await put({ dailyTurnLimit: 20 });
-    assert.equal(office.turnsUsedUp(), false);
+    const space = await send("POST", "/api/spaces", { name: "Studio", dailyCapUsd: 2 });
+    assert.equal(space.statusCode, 201);
+    assert.equal((await send("PATCH", `/api/spaces/${space.json().id}`, { dailyCapUsd: 3 })).json().dailyCapUsd, 3);
+    assert.equal((await send("PATCH", "/api/spaces/nowhere", { dailyCapUsd: 3 })).statusCode, 404);
+
+    const created = await send("POST", "/api/mandates", { spaceId: space.json().id, holderId: "ines", purpose: "Keep the inbox filed.", instructions: "", level: "prepare" });
+    assert.equal(created.statusCode, 201, created.body);
+    const id = created.json().id as string;
+    assert.deepEqual([created.json().createdBy, created.json().triggers], ["operator", [{ type: "on_request" }]]);
+    assert.equal((await send("POST", "/api/mandates", { holderId: "ines", purpose: "x", level: "boss" })).statusCode, 400);
+    assert.equal((await send("PATCH", `/api/mandates/${id}`, { level: "watch" })).json().level, "watch");
+    assert.equal((await send("POST", `/api/mandates/${id}/pause`)).json().status, "paused");
+    assert.equal((await send("POST", `/api/mandates/${id}/resume`)).json().status, "active");
+    assert.deepEqual((await send("GET", "/api/mandates")).json().map((mandate: { id: string }) => mandate.id), [id]);
+    const state = (await send("GET", "/api/state")).json();
+    assert.deepEqual(Object.keys(state).filter((key) => ["spaces", "mandates", "receipts", "asks", "spending", "prices"].includes(key)).length, 6);
+    assert.ok(state.prices.some((price: { model: string }) => price.model === "claude-sonnet-5-5"));
+
+    // A note Ines writes leaves a receipt, which the operator undoes.
+    const run = office.store.createRun({ agentId: "ines", kind: "chat", title: "Reply" });
+    await office.gateway.call({ agentId: "ines", runId: run.id, profile: "data" }, { name: "aihub_write_note", arguments: { title: "Anna", body: "Hi." } });
+    const [receipt] = (await send("GET", `/api/receipts?limit=5`)).json();
+    assert.equal(receipt.summary, 'Wrote the note "Anna"');
+    assert.equal((await send("GET", "/api/receipts?limit=0")).statusCode, 400);
+    const undone = await send("POST", `/api/receipts/${receipt.id}/undo`);
+    assert.equal(undone.statusCode, 200, undone.body);
+    assert.equal(undone.json().outcome, "undone");
+    assert.equal((await send("POST", `/api/receipts/${receipt.id}/undo`)).statusCode, 409);
+
+    assert.equal((await send("POST", "/api/asks/nothing/answer", { optionId: "decline" })).statusCode, 404);
+    assert.equal((await send("POST", "/api/asks/nothing/answer", {})).statusCode, 400);
   });
 
   it("writes the office policy, and approves or declines proposals for it", async () => {

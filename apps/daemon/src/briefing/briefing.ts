@@ -230,8 +230,8 @@ async function reportSection(office: Office, section: BriefingSection, since: st
   if (section.unavailable) return { ...base, status: "unavailable", reason: section.unavailable };
   if (section.research) return research(office, section, base, undelivered, since, now, timeoutMs);
   if (section.changes.length === 0) return { ...base, status: "nothing_new", newItems: undelivered };
-  if (office.turnsUsedUp()) {
-    return { ...base, status: "missing", run: null, reason: "Deferred: today's turn budget is used up." };
+  if (office.capReached()) {
+    return { ...base, status: "missing", run: null, reason: `Deferred. ${office.capReachedText()}` };
   }
 
   const openItems = base.carried.map((item) => ({ title: item.title, sourceRef: item.sourceKey }));
@@ -288,8 +288,8 @@ async function research(
 ): Promise<SectionOutcome> {
   const { store } = office;
   const responsibilityId = section.responsibilityId ?? null;
-  if (office.turnsUsedUp()) {
-    return { ...base, status: "missing", run: null, reason: "Deferred: today's turn budget is used up." };
+  if (office.capReached()) {
+    return { ...base, status: "missing", run: null, reason: `Deferred. ${office.capReachedText()}` };
   }
   const now = at.getTime();
   const recent = responsibilityId

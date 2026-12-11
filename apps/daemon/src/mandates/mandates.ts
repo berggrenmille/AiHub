@@ -456,6 +456,12 @@ export class Mandates implements GatewayAuthority<Ticket> {
     return limit !== null && limit.leftUsd <= 0;
   }
 
+  /** The Home space's cap, as a sentence for work that waits on it. */
+  capReachedText(): string {
+    const limit = this.capFor(null);
+    return limit ? `Today's spending cap of ${money(limit.capUsd)} for ${limit.name} is reached.` : "Today's spending cap is reached.";
+  }
+
   /** Before a background run starts: why it may not, with an ask raised, or null. */
   refuseStart(run: Run): string | null {
     const mandate = run.mandateId ? this.kontor.getMandate(run.mandateId) : null;

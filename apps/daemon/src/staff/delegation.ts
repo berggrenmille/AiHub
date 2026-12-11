@@ -586,11 +586,11 @@ export class Delegation implements DelegationService {
   private reportInChat(assignment: Stored) {
     const conversationId = assignment.conversationId!;
     const what = assignment.kind === "question" ? "answer your question" : `finish "${assignment.title}"`;
-    if (assignment.status === "failed" || this.office.turnsUsedUp()) {
+    if (assignment.status === "failed" || this.office.capReached()) {
       const body =
         assignment.status === "failed"
           ? `${assignment.ownerName} couldn't ${what}: ${assignment.result}`
-          : `${assignment.ownerName} delivered "${assignment.title}", but today's turn budget is used up, so it waits on the assignment.`;
+          : `${assignment.ownerName} delivered "${assignment.title}", but today's spending cap is reached, so it waits on the assignment.`;
       // A failure's reason can come from the owner's run, which read source data.
       this.office.postMessage(conversationId, assignment.requesterId, body, null, "notice", null, assignment.status === "failed");
       return;
@@ -685,14 +685,14 @@ export class Delegation implements DelegationService {
   }
 
   private checkBudget() {
-    if (this.office.turnsUsedUp()) throw new Error("Today's turn budget is used up, so nobody can take this on until tomorrow.");
+    if (this.office.capReached()) throw new Error(`${this.office.capReachedText()} Nobody can take this on until tomorrow, or until the operator raises it.`);
   }
 
   /** Why the next run on an assignment can't start, if it can't. */
   private refusal(assignment: Stored, resumed = false): string | null {
     const { store } = this.office;
     if (!resumed && assignment.runsUsed >= assignment.runBudget) return `It used all ${assignment.runBudget} of its runs.`;
-    if (this.office.turnsUsedUp()) return "Today's turn budget is used up.";
+    if (this.office.capReached()) return this.office.capReachedText();
     if (assignment.responsibilityId && !store.isResponsibilityActive(assignment.responsibilityId)) return "The responsibility it works under has ended.";
     if (store.getAgentRecord(assignment.ownerId)?.status !== "active") return `${assignment.ownerName} has left the office.`;
     return null;

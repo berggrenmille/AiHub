@@ -293,10 +293,7 @@ export class Store {
          ) AS unassigned,
          (SELECT group_concat(g.connection_id, ' ') FROM grants g WHERE g.agent_id = a.id AND g.revoked_at IS NULL) AS connection_ids,
          (SELECT w.sites FROM web_grants w WHERE w.agent_id = a.id) AS web_sites,
-         (SELECT w.live FROM web_grants w WHERE w.agent_id = a.id) AS web_live,
-         (SELECT COUNT(*) FROM results x WHERE x.agent_id = a.id)
-           + (SELECT COUNT(*) FROM items i JOIN responsibilities r ON r.id = i.responsibility_id
-              WHERE r.owner_id = a.id AND i.state = 'resolved') AS experience
+         (SELECT w.live FROM web_grants w WHERE w.agent_id = a.id) AS web_live
          FROM agents a
          WHERE a.status = 'active' AND (? IS NULL OR a.id = ?)
          ORDER BY a.created_at, a.id`,
@@ -308,7 +305,8 @@ export class Store {
       const state = (row.run_state as RunState | null) ?? (row.waiting ? "waiting_for_access" : row.unassigned ? "done" : "idle");
       const connectionIds = row.connection_ids ? String(row.connection_ids).split(" ") : [];
       const web = row.web_sites === null || row.web_sites === undefined ? null : webGrantFrom(row.web_sites, row.web_live);
-      return { ...agent, experience: Number(row.experience), state, connectionIds, web };
+      // Kontor dropped experience; the field stays at 0 until the shared types drop it.
+      return { ...agent, experience: 0, state, connectionIds, web };
     });
   }
 

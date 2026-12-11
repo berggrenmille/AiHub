@@ -25,6 +25,7 @@ import type {
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyServerOptions } from "fastify";
 import { z } from "zod";
 import type { SequencedEvent } from "./events.ts";
+import { MandateInputSchema, MandatePatchSchema, SpaceInputSchema, SpacePatchSchema } from "./mandates/schema.ts";
 import { NoteRefusal } from "./notes/notebook.ts";
 import { checkNotePath } from "./notes/vault.ts";
 import { ConflictError, InvalidRequestError, NotFoundError } from "./errors.ts";
@@ -87,7 +88,14 @@ const RoutineBody = z
   .strict()
   .refine((body) => body.weekends !== undefined || body.paused !== undefined, "Say what to change: weekends or paused.");
 const PolicyBody = z.object({ body: z.string().max(20_000) }).strict();
-const TurnLimitBody = z.object({ dailyTurnLimit: z.number() }).strict();
+const AnswerAskBody = z.object({ optionId: z.string().trim().min(1).max(40), text: z.string().trim().max(2_000).optional() }).strict();
+const ReceiptsQuery = z
+  .object({
+    mandateId: z.string().min(1).max(80).optional(),
+    before: z.string().min(1).max(80).optional(),
+    limit: z.coerce.number().int().min(1).max(500).optional(),
+  })
+  .strict();
 const OfficeDefaultBody = z.object({ officeDefault: z.object({ provider: z.string().trim().min(1).max(40), model: z.string().trim().min(1).max(80).nullable() }).strict() }).strict();
 /** A code a provider's sign-in page showed: one line, as the page shows it. */
 const AccountCodeBody = z.object({ code: z.string().trim().min(1).max(500).regex(/^[^\r\n]+$/, "The code is one line.") }).strict();
@@ -774,12 +782,87 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     }
   });
 
-  // The day's turn budget, which the operator sets (DESIGN.md › Recruitment and delegation).
-  app.put("/api/settings/turn-limit", async (request, reply) => {
-    const body = bodyOf(TurnLimitBody, request.body);
+  // Kontor: mandates, the ledger, asks and spaces (docs/v2/03-technical-plan.md › Authority and undo).
+  // Vera has a gateway tool for each change here (gateway/mandate-tools.ts).
+  app.get("/api/mandates", async () => office.store.kontor.listMandates());
+
+  app.post("/api/mandates", async (request, reply) => {
+    const body = bodyOf(MandateInputSchema, request.body);
     if (!body.ok) return reply.code(400).send({ error: body.error });
     try {
-      return office.setDailyTurnLimit(body.data.dailyTurnLimit);
+      return reply.code(201).send(office.mandates.create(body.data, "operator"));
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
+  app.patch<{ Params: { id: string } }>("/api/mandates/:id", async (request, reply) => {
+    const body = bodyOf(MandatePatchSchema, request.body);
+    if (!body.ok) return reply.code(400).send({ error: body.error });
+    try {
+      return office.mandates.update(request.params.id, body.data, "operator");
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
+  for (const [action, status] of [["pause", "paused"], ["resume", "active"]] as const) {
+    app.post<{ Params: { id: string } }>(`/api/mandates/:id/${action}`, async (request, reply) => {
+      try {
+        return office.mandates.setStatus(request.params.id, status, "operator");
+      } catch (error) {
+        return sendError(reply, error);
+      }
+    });
+  }
+
+  app.post<{ Params: { id: string } }>("/api/mandates/:id/run", async (request, reply) => {
+    try {
+      return reply.code(202).send({ message: office.mandates.runNow(request.params.id, "The operator") });
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
+  app.get("/api/receipts", async (request, reply) => {
+    const query = bodyOf(ReceiptsQuery, request.query);
+    if (!query.ok) return reply.code(400).send({ error: query.error });
+    return office.store.kontor.listReceipts(query.data);
+  });
+
+  app.post<{ Params: { id: string } }>("/api/receipts/:id/undo", async (request, reply) => {
+    try {
+      return await office.mandates.undoReceipt(request.params.id, "operator");
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
+  app.post<{ Params: { id: string } }>("/api/asks/:id/answer", async (request, reply) => {
+    const body = bodyOf(AnswerAskBody, request.body);
+    if (!body.ok) return reply.code(400).send({ error: body.error });
+    try {
+      return await office.mandates.answer(request.params.id, body.data);
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
+  app.post("/api/spaces", async (request, reply) => {
+    const body = bodyOf(SpaceInputSchema, request.body);
+    if (!body.ok) return reply.code(400).send({ error: body.error });
+    try {
+      return reply.code(201).send(office.mandates.createSpace(body.data));
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
+  app.patch<{ Params: { id: string } }>("/api/spaces/:id", async (request, reply) => {
+    const body = bodyOf(SpacePatchSchema, request.body);
+    if (!body.ok) return reply.code(400).send({ error: body.error });
+    try {
+      return office.mandates.updateSpace(request.params.id, body.data);
     } catch (error) {
       return sendError(reply, error);
     }

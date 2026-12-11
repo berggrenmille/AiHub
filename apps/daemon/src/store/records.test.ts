@@ -155,13 +155,13 @@ describe("Store records", () => {
     assert.equal(store.closedItemsSince(responsibility.id, "2026-11-09T06:00:00.000Z").length, 1);
   });
 
-  it("counts delivered results and resolved items as experience", () => {
+  it("no longer counts experience, which Kontor dropped", () => {
     const { store, responsibility } = setup();
     const run = store.createRun({ agentId: "schedule", kind: "report", title: "Report", responsibilityId: responsibility.id });
     store.addResult({ runId: run.id, agentId: "schedule", summary: "Filed", body: {} });
     const { item } = store.upsertItem({ responsibilityId: responsibility.id, ...record("v1") });
     store.closeItem(item.id, "resolved", "Handled");
-    assert.equal(store.getAgent("schedule")!.experience, 2);
+    assert.equal(store.getAgent("schedule")!.experience, 0);
     assert.equal(store.getRun(run.id)!.responsibilityId, responsibility.id);
   });
 
