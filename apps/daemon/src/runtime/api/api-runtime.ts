@@ -260,7 +260,7 @@ export class ApiRuntime implements AgentRuntime {
       if (!endpoint) return [];
       const ids = (await this.adapter.listModels(endpoint, AbortSignal.timeout(LOCAL_CHECK_MS))).filter(isChatModel);
       this.localModels = ids;
-      return ids.map((id, index) => this.option({ id, name: id, description: `Runs on this PC through ${this.name}, at no cost per token.`, efforts: [], defaultEffort: "", contextWindow: this.info.fallbackContextWindow, isDefault: index === 0 }));
+      return ids.map((id, index) => this.option({ id, name: id, description: `Runs on this PC through ${this.name}. No cost per token.`, efforts: [], defaultEffort: "", contextWindow: this.info.fallbackContextWindow, isDefault: index === 0 }));
     }
     if (!(await this.options.settings.apiKey(this.info.id))) return [];
     return this.info.models.map((model) => this.option(model));
@@ -283,7 +283,7 @@ export class ApiRuntime implements AgentRuntime {
     const endpoint = await this.endpoint();
     if (!endpoint) return { signedIn: false, detail: `No API key. ${signIn}`, signIn };
     const custom = this.options.settings.baseUrl(this.info.id);
-    return { signedIn: true, detail: `An API key, billed per token${custom ? `, through ${custom}` : ""}`, signIn };
+    return { signedIn: true, detail: `API key saved, billed per token${custom ? `, through ${custom}` : ""}`, signIn };
   }
 
   /** Paid per token: there is no plan window to run out of. */
@@ -327,7 +327,7 @@ export class ApiRuntime implements AgentRuntime {
   }
 
   private setupHint(): string {
-    return this.info.needsKey ? `Add a ${this.name} API key under Models in Settings. ${this.info.keyHint}` : `Turn on ${this.name} under Models in Settings. ${this.info.keyHint}`;
+    return this.info.needsKey ? `Add an API key for ${this.name} under Models in Settings. ${this.info.keyHint}` : `Turn on ${this.name} under Models in Settings. ${this.info.keyHint}`;
   }
 
   /** One call to the model, tried again with backoff when the provider is busy or the network drops. */

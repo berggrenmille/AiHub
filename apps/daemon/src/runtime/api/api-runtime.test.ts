@@ -299,7 +299,7 @@ describe("ApiRuntime", () => {
     assert.deepEqual(await runtime.models(), []);
     const account = await runtime.account();
     assert.equal(account.signedIn, false);
-    assert.match(account.detail, /Add a Anthropic API key|Add an? Anthropic API key/);
+    assert.match(account.detail, /Add an API key for Anthropic under Models in Settings/);
     const id = await runtime.startContext(conversation);
     const result = await runtime.runTurn(id, turn("Hello"));
     assert.equal(result.blocker, "signed_out");
