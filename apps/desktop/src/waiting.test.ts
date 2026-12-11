@@ -69,7 +69,7 @@ describe("What waits for the operator", () => {
   it("sums up what already waits when the shell starts, and stays quiet after a resync", () => {
     const list = new WaitingList();
     const waiting = snapshot({ asks: [ask("a1", "waiting"), ask("a2", "held")], proposals: [proposal("p1", "pending"), proposal("p0", "declined")] });
-    assert.deepEqual(list.load(waiting, true), { title: "2 things wait for you", body: "Open Kontor to answer them.", tag: "waiting", path: "/" });
+    assert.deepEqual(list.load(waiting, true), { title: "2 waiting for you", body: "1 ask, 1 proposal.", tag: "waiting", path: "/" });
     assert.equal(list.load(waiting, false), null);
     assert.equal(list.apply({ type: "ask", ask: ask("a1", "waiting") }), null, "told already");
 

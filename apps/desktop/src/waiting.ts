@@ -19,8 +19,8 @@ const ASK_BODY: Record<Ask["kind"], string> = {
   outside_mandate: "Wants to do something its mandate doesn't cover.",
   cap_reached: "Reached today's spending cap.",
   question: "Needs an answer to go on.",
-  widen: "Suggests giving a mandate more room.",
-  narrow: "Suggests tightening a mandate.",
+  widen: "Suggests widening a mandate.",
+  narrow: "Suggests narrowing a mandate.",
 };
 
 export class WaitingList {
@@ -53,7 +53,10 @@ export class WaitingList {
     for (const key of this.waiting.keys()) this.told.add(key);
     if (!announce || fresh.length === 0) return null;
     if (fresh.length === 1) return this.notificationFor(fresh[0]!);
-    return { title: `${fresh.length} things wait for you`, body: "Open Kontor to answer them.", tag: "waiting", path: "/" };
+    const asks = fresh.filter((key) => key.startsWith("ask:")).length;
+    const proposals = fresh.length - asks;
+    const body = [asks && `${asks} ${asks === 1 ? "ask" : "asks"}`, proposals && `${proposals} ${proposals === 1 ? "proposal" : "proposals"}`].filter(Boolean).join(", ");
+    return { title: `${fresh.length} waiting for you`, body: `${body[0]!.toUpperCase()}${body.slice(1)}.`, tag: "waiting", path: "/" };
   }
 
   /** Follows one event. Returns the notification it calls for, if any. */

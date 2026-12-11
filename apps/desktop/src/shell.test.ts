@@ -131,13 +131,13 @@ describe("The tray", () => {
   const labels = (s: TrayState) => trayMenu(s).map((item) => (item.kind === "separator" ? "-" : item.kind === "status" ? `(${item.label})` : `${item.label}${item.enabled ? "" : " [off]"}${item.checked ? " [x]" : ""}`));
 
   it("offers Open, Pause all, Open at sign-in and Quit", () => {
-    assert.deepEqual(labels(state()), ["(The office is running)", "-", "Open Kontor", "Pause all", "-", "Open at sign-in [x]", "-", "Quit Kontor"]);
+    assert.deepEqual(labels(state()), ["(The office is running)", "-", "Open Kontor", "Pause all mandates", "-", "Open at sign-in [x]", "-", "Quit Kontor"]);
     assert.equal(trayTooltip(state()), "Kontor");
   });
 
   it("says what waits, and offers Resume all after a pause", () => {
-    assert.deepEqual(labels(state({ waiting: 2, pausedByShell: 3, openAtLogin: false })).slice(0, 5), ["(The office is running)", "(2 things wait for you)", "-", "Open Kontor", "Resume all"]);
-    assert.equal(trayTooltip(state({ waiting: 1 })), "Kontor: 1 thing waits for you");
+    assert.deepEqual(labels(state({ waiting: 2, pausedByShell: 3, openAtLogin: false })).slice(0, 5), ["(The office is running)", "(2 waiting for you)", "-", "Open Kontor", "Resume mandates"]);
+    assert.equal(trayTooltip(state({ waiting: 1 })), "Kontor: 1 waiting for you");
     assert.equal(trayTooltip(state({ pausedByShell: 1 })), "Kontor: paused");
     assert.equal(needsAttention(state({ waiting: 1 })), true);
   });
@@ -145,8 +145,8 @@ describe("The tray", () => {
   it("shows a daemon that stopped, and can't pause what isn't running or has no mandates", () => {
     const down = state({ daemon: { kind: "waiting", failures: 3, retryAt: 4_000, reason: "exit 1" } });
     assert.equal(labels(down)[0], "(The office stopped. Starting it again in 4 s (3 tries so far))");
-    assert.ok(labels(down).includes("Pause all [off]"));
-    assert.ok(labels(state({ hasMandates: false })).includes("Pause all [off]"));
+    assert.ok(labels(down).includes("Pause all mandates [off]"));
+    assert.ok(labels(state({ hasMandates: false })).includes("Pause all mandates [off]"));
     assert.equal(needsAttention(down), true);
     assert.equal(trayTooltip(down), "Kontor: the office stopped. starting it again in 4 s (3 tries so far)");
   });

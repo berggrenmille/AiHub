@@ -32,8 +32,8 @@ export function trayMenu(state: TrayState): MenuItem[] {
     { kind: "separator" },
     { kind: "action", action: "open", label: "Open Kontor", enabled: true },
     state.pausedByShell > 0
-      ? { kind: "action", action: "resume", label: "Resume all", enabled: running && !state.pausing }
-      : { kind: "action", action: "pause", label: "Pause all", enabled: running && state.hasMandates && !state.pausing },
+      ? { kind: "action", action: "resume", label: "Resume mandates", enabled: running && !state.pausing }
+      : { kind: "action", action: "pause", label: "Pause all mandates", enabled: running && state.hasMandates && !state.pausing },
     { kind: "separator" },
     { kind: "action", action: "toggle-login", label: "Open at sign-in", enabled: true, checked: state.openAtLogin },
     { kind: "separator" },
@@ -56,5 +56,5 @@ export function needsAttention(state: TrayState): boolean {
 }
 
 function waitingLine(count: number): string {
-  return count === 1 ? "1 thing waits for you" : `${count} things wait for you`;
+  return `${count} waiting for you`;
 }
