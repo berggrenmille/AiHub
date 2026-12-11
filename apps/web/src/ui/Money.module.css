@@ -1,0 +1,43 @@
+.figure {
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--k-weight-strong);
+  color: var(--k-text);
+}
+
+.meterLine {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--k-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.lead {
+  margin-right: 2px;
+}
+
+.cap {
+  color: var(--k-muted);
+}
+
+.track {
+  display: block;
+  width: 92px;
+  height: 6px;
+  margin-left: 6px;
+  border-radius: 3px;
+  background: var(--k-line);
+  overflow: hidden;
+}
+
+.fill {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--k-text);
+}
+
+.reached .fill {
+  background: var(--k-ask);
+}

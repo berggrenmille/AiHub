@@ -1,22 +1,21 @@
 import { useEffect, useId, useState } from "react";
-import type { Look } from "../lib/avatar.ts";
+import type { ThemeChoice } from "../lib/theme.ts";
+import { cx } from "../ui/cx.ts";
 import { Icon, type IconName } from "./Icon.tsx";
-import { Portrait } from "./office/Figure.tsx";
+import s from "./Rail.module.css";
 
-// The office's navigation, down the left edge. Three places come first: the office, Today, and the
-// Chief of Staff's chat. The rest of the pages fold into one quiet group, and everything the operator
-// sets up (models, access, policy, projects, the theme and the turn budget) is one Settings page.
+// The office's navigation, down the left edge. The office and Today come first. The rest of the pages
+// fold into one quiet group, and everything the operator sets up is one Settings page. The Chief of
+// Staff's chat opens from the top bar.
 
 export type Page = "office" | "today" | "chats" | "notes" | "dashboards" | "settings";
-export type Theme = "dark" | "light";
+export type Theme = ThemeChoice;
 
 interface RailProps {
   page: Page;
   onPage(page: Page): void;
-  /** What waits for the operator on the Today page: items and decisions, and whether any item is urgent. */
-  today: { waiting: number; urgent: boolean };
-  /** The Chief of Staff's chat: whether it is on screen, and what she sent that the operator hasn't seen. */
-  chief: { name: string; look: Look | null; open: boolean; unread: number; onToggle(): void };
+  /** What waits for the operator on the Today page. */
+  today: { waiting: number };
   /** Staff messages the operator hasn't seen in everyone else's chats, and in meetings. */
   unread: number;
   /** Open and waiting assignments. */
@@ -24,13 +23,13 @@ interface RailProps {
   assignmentsOpen: boolean;
   onToggleAssignments(): void;
   /** What waits for the operator in Settings, across its sections. */
-  settings: { count: number; urgent: boolean; label: string };
+  settings: { count: number; label: string };
 }
 
 const MORE_KEY = "aihub.rail.more";
 
 export function Rail(props: RailProps) {
-  const { page, onPage, today, chief } = props;
+  const { page, onPage, today } = props;
   const moreId = useId();
   // The quiet group stays folded until the operator opens it, or goes to something inside it.
   const inside = page === "chats" || page === "notes" || page === "dashboards" || props.assignmentsOpen;
@@ -55,67 +54,53 @@ export function Rail(props: RailProps) {
   };
   const link = (target: Page, icon: IconName, label: string, badge?: Badge) => (
     <li>
-      <button type="button" className="rail-item" aria-current={page === target ? "page" : undefined} onClick={() => onPage(target)} title={label}>
-        <Icon name={icon} />
-        <span className="rail-label">{label}</span>
-        {badge && <CountBadge {...badge} />}
-      </button>
-    </li>
-  );
-  const panel = (open: boolean, onToggle: () => void, icon: IconName, label: string, title: string, badge?: Badge) => (
-    <li>
-      <button type="button" className="rail-item" aria-pressed={open} onClick={onToggle} title={title}>
-        <Icon name={icon} />
-        <span className="rail-label">{label}</span>
+      <button type="button" className={s.item} aria-current={page === target ? "page" : undefined} onClick={() => onPage(target)} title={label}>
+        <Icon name={icon} size={19} />
+        <span className={s.label}>{label}</span>
         {badge && <CountBadge {...badge} />}
       </button>
     </li>
   );
 
   return (
-    <nav className="rail" aria-label="AiHub">
-      <div className="rail-brand">
+    <nav className={s.rail} aria-label="Kontor">
+      <div className={s.brand}>
         <Logo />
-        <span className="rail-label">AiHub</span>
+        <span className={s.label}>Kontor</span>
       </div>
-      <ul className="rail-group rail-primary">
+      <ul className={s.group}>
         {link("office", "office", "Office")}
-        {link("today", "sun", "Today", { count: today.waiting, tone: today.urgent ? "urgent" : "open", label: `${today.waiting} need${today.waiting === 1 ? "s" : ""} you${today.urgent ? ", some urgent" : ""}` })}
-        <li>
-          <button type="button" className="rail-item rail-chief" aria-pressed={chief.open} onClick={chief.onToggle} title={`Chat with ${chief.name}`}>
-            {chief.look ? <Portrait look={chief.look} size={24} animated={false} /> : <Icon name="chat" />}
-            <span className="rail-label">{chief.name}</span>
-            <CountBadge count={chief.unread} tone="accent" label={`${chief.unread} unread`} />
-          </button>
-        </li>
+        {link("today", "sun", "Today", { count: today.waiting, tone: "ask", label: `${today.waiting} need${today.waiting === 1 ? "s" : ""} you` })}
       </ul>
-      <div className={`rail-more${more ? " open" : ""}`}>
+      <div className={s.more}>
         <button
           type="button"
-          className={`rail-item rail-more-toggle${inside && !more ? " holds-current" : ""}`}
+          className={cx(s.item, s.small, inside && !more && s.holdsCurrent)}
           aria-expanded={more}
           aria-controls={moreId}
           onClick={toggleMore}
           title="More: chats, assignments, notes and dashboards"
         >
-          <Icon name="more" />
-          <span className="rail-label">More</span>
-          {!more && <CountBadge count={props.unread} tone="accent" label={`${props.unread} unread in other chats`} />}
-          <Icon name="chevron" size={14} className="rail-more-chevron" />
+          <Icon name="more" size={19} />
+          <span className={s.label}>More</span>
+          {!more && <CountBadge count={props.unread} label={`${props.unread} unread in chats`} />}
+          <Icon name="chevron" size={14} className={cx(s.chevron, more && s.open)} />
         </button>
-        <ul id={moreId} className="rail-group rail-secondary" hidden={!more}>
-          {link("chats", "chats", "Chats", { count: props.unread, tone: "accent", label: `${props.unread} unread` })}
-          {panel(props.assignmentsOpen, props.onToggleAssignments, "task", "Assignments", "Assignments: questions and tasks between staff", {
-            count: props.assignments,
-            tone: "open",
-            label: `${props.assignments} open`,
-          })}
+        <ul id={moreId} className={s.group} hidden={!more}>
+          {link("chats", "chats", "Chats", { count: props.unread, label: `${props.unread} unread` })}
+          <li>
+            <button type="button" className={s.item} aria-pressed={props.assignmentsOpen} onClick={props.onToggleAssignments} title="Assignments: questions and tasks between staff">
+              <Icon name="task" size={19} />
+              <span className={s.label}>Assignments</span>
+              <CountBadge count={props.assignments} label={`${props.assignments} open`} />
+            </button>
+          </li>
           {link("notes", "notes", "Notes")}
           {link("dashboards", "dashboard", "Dashboards")}
         </ul>
       </div>
-      <ul className="rail-group rail-bottom">
-        {link("settings", "settings", "Settings", props.settings.count > 0 ? { count: props.settings.count, tone: props.settings.urgent ? "urgent" : "open", label: props.settings.label } : undefined)}
+      <ul className={cx(s.group, s.bottom)}>
+        {link("settings", "settings", "Settings", props.settings.count > 0 ? { count: props.settings.count, tone: "ask", label: props.settings.label } : undefined)}
       </ul>
     </nav>
   );
@@ -123,29 +108,31 @@ export function Rail(props: RailProps) {
 
 export interface Badge {
   count: number;
-  tone?: "urgent" | "open" | "accent";
+  /** "ask" for things that wait for the operator, in orange; otherwise a plain count, such as unread messages. */
+  tone?: "ask" | "plain";
   /** What the count means, for screen readers. */
   label: string;
 }
 
-export function CountBadge({ count, tone, label }: Badge) {
+export function CountBadge({ count, tone = "plain", label }: Badge) {
   if (count <= 0) return null;
   return (
-    <span className={`count-badge${tone ? ` tone-${tone}` : ""}`}>
+    <span className={cx(s.badge, tone === "ask" && s.ask)}>
       <span aria-hidden="true">{count}</span>
       <span className="visually-hidden">, {label}</span>
     </span>
   );
 }
 
+/** A small house in the ask's orange: Kontor's mark. */
 export function Logo() {
   return (
-    <svg className="logo" viewBox="0 0 32 32" aria-hidden="true">
-      <rect x="3" y="7" width="26" height="20" rx="5" fill="var(--accent)" />
-      <rect x="7" y="11" width="7" height="6" rx="1.5" fill="var(--on-accent)" opacity="0.9" />
-      <rect x="18" y="11" width="7" height="6" rx="1.5" fill="var(--on-accent)" opacity="0.9" />
-      <rect x="13" y="19" width="6" height="8" rx="1.5" fill="var(--on-accent)" />
-      <path d="M8 7 L16 2 L24 7" stroke="var(--accent)" strokeWidth="2.4" fill="none" strokeLinejoin="round" />
+    <svg className={s.logo} viewBox="0 0 30 30" aria-hidden="true">
+      <rect x="1" y="5" width="28" height="24" rx="7" fill="var(--k-ask)" />
+      <path d="M6 6 L15 1 L24 6 Z" fill="var(--k-ask)" />
+      <rect x="7" y="12" width="6" height="6" rx="1.6" fill="#fff" />
+      <rect x="17" y="12" width="6" height="6" rx="1.6" fill="#fff" />
+      <rect x="12" y="21" width="6" height="8" rx="1.6" fill="var(--k-ask-ink)" />
     </svg>
   );
 }

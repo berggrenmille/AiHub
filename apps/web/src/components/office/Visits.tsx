@@ -4,7 +4,9 @@ import type { Look } from "../../lib/avatar.ts";
 import { clip, openQuestions } from "../../lib/assignments.ts";
 import { STATION, type Seat } from "../../lib/layout.ts";
 import { visitOffset, walkerAt } from "../../lib/walk.ts";
+import { cx } from "../../ui/cx.ts";
 import { WalkingFigure } from "./Figure.tsx";
+import s from "./office.module.css";
 
 // Asking a colleague, on the floor (DESIGN.md › The office experience): the asker walks over to the
 // colleague's desk, asks, and walks back; the answer pops up on the colleague when it's in. With
@@ -164,11 +166,11 @@ export function Visitor({ visit, look, from, to, lanyard }: { visit: Visit; look
     "--dy": `${dy}px`,
   } as CSSProperties;
   return (
-    <div className={`visitor phase-${visit.phase}${visit.phase === "there" ? "" : " walking"}`} style={style} aria-hidden="true">
+    <div className={cx(s.visitor, visit.phase !== "there" && s.walking)} data-phase={visit.phase} style={style} aria-hidden="true">
       <WalkingFigure look={look} lanyard={lanyard} />
       {visit.phase === "there" && (
-        <span className="speech visit-bubble">
-          <span className="ask-mark">?</span>
+        <span className={cx(s.speech, s.visitBubble)}>
+          <span className={s.questionMark}>?</span>
           <span>{clip(visit.title, 70)}</span>
         </span>
       )}
@@ -181,7 +183,7 @@ export function Visitor({ visit, look, from, to, lanyard }: { visit: Visit; look
  * question mark on both desks. Decorative; the stations' labels say the same in words.
  */
 export function QuestionThreads({ assignments, seats, width, height }: { assignments: Assignment[]; seats: Seat[]; width: number; height: number }) {
-  const anchor = (seat: Seat) => ({ x: seat.x + STATION[seat.size].w * 0.44, y: seat.y + 6 });
+  const anchor = (seat: Seat) => ({ x: seat.x + STATION[seat.size].w * 0.44, y: seat.y });
   const threads = openQuestions(assignments).flatMap((question) => {
     const from = seats.find((seat) => seat.agentId === question.requesterId);
     const to = seats.find((seat) => seat.agentId === question.ownerId);
@@ -189,14 +191,14 @@ export function QuestionThreads({ assignments, seats, width, height }: { assignm
   });
   if (threads.length === 0) return null;
   return (
-    <svg className="question-threads" viewBox={`0 0 ${width} ${height}`} width={width} height={height} aria-hidden="true" focusable="false">
+    <svg className={s.questionThreads} viewBox={`0 0 ${width} ${height}`} width={width} height={height} aria-hidden="true" focusable="false">
       {threads.map(({ id, a, b }) => (
         <g key={id}>
-          <path d={`M${a.x} ${a.y} Q${(a.x + b.x) / 2} ${Math.min(a.y, b.y) - 60} ${b.x} ${b.y}`} className="thread-line" />
+          <path d={`M${a.x} ${a.y} Q${(a.x + b.x) / 2} ${Math.min(a.y, b.y) - 60} ${b.x} ${b.y}`} className={s.threadLine} />
           {[a, b].map((point, index) => (
             <g key={index} transform={`translate(${point.x} ${point.y})`}>
-              <circle r={11} className="thread-end" />
-              <text y={4.5} textAnchor="middle" className="thread-mark">
+              <circle r={11} className={s.threadEnd} />
+              <text y={4.5} textAnchor="middle" className={s.threadMark}>
                 ?
               </text>
             </g>

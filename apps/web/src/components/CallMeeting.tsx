@@ -118,7 +118,7 @@ export function CallMeeting({ supervisors, chief, running, office, onCall, onCal
                 </ul>
               </fieldset>
               <p className="muted small call-meeting-cost">
-                <Icon name="energy" size={14} /> The first round takes {turns.first} turns: one from each supervisor and one from {chair}. {chair} can ask for up to two
+                The first round takes {turns.first} turns: one from each supervisor and one from {chair}. {chair} can ask for up to two
                 more rounds, so at most {turns.most}.{left !== null && ` ${left} turns are left today.`}
               </p>
               {left === 0 && (

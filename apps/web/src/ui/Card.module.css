@@ -1,0 +1,27 @@
+.card {
+  display: grid;
+  gap: var(--k-space-3);
+  padding: var(--k-space-4);
+  border: 1px solid var(--k-line);
+  border-radius: var(--k-radius-l);
+  background: var(--k-card);
+  color: var(--k-text);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--k-space-3);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--k-text-l);
+  font-weight: var(--k-weight-heavy);
+}
+
+.actions {
+  margin-left: auto;
+  display: flex;
+  gap: var(--k-space-2);
+}

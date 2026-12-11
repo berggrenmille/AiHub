@@ -1,0 +1,178 @@
+.rail {
+  position: relative;
+  z-index: 35;
+  flex: none;
+  width: 196px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--k-space-1);
+  padding: 18px 12px;
+  border-right: 1px solid var(--k-line);
+  background: var(--k-panel);
+  font-family: var(--k-font);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 8px 16px;
+  font-size: var(--k-text-xl);
+  font-weight: var(--k-weight-heavy);
+  letter-spacing: -0.02em;
+}
+
+.logo {
+  width: 30px;
+  height: 30px;
+  flex: none;
+}
+
+.group {
+  display: grid;
+  gap: var(--k-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.group[hidden] {
+  display: none;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  height: 42px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--k-muted);
+  font: inherit;
+  font-size: var(--k-text-m);
+  font-weight: var(--k-weight-medium);
+  text-align: left;
+  cursor: pointer;
+}
+
+.item:hover {
+  color: var(--k-text);
+}
+
+.item:focus-visible {
+  outline: 2px solid var(--k-focus);
+  outline-offset: -2px;
+}
+
+.item[aria-current="page"],
+.item[aria-pressed="true"] {
+  background: var(--k-chip);
+  color: var(--k-text);
+  font-weight: var(--k-weight-strong);
+}
+
+.small {
+  height: 36px;
+  font-size: var(--k-text-s);
+}
+
+.more .group .item {
+  height: 36px;
+  font-size: var(--k-text-s);
+}
+
+.holdsCurrent {
+  color: var(--k-text);
+}
+
+.label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.more {
+  display: grid;
+  gap: var(--k-space-1);
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--k-line);
+}
+
+.chevron {
+  flex: none;
+  opacity: 0.7;
+  transition: transform var(--k-fast) var(--k-ease);
+}
+
+.open {
+  transform: rotate(90deg);
+}
+
+.bottom {
+  margin-top: auto;
+}
+
+.badge {
+  flex: none;
+  min-width: 20px;
+  padding: 1px 7px;
+  border-radius: var(--k-radius-pill);
+  background: var(--k-chip);
+  color: var(--k-text);
+  font-size: var(--k-text-xs);
+  font-weight: var(--k-weight-heavy);
+  line-height: 17px;
+  text-align: center;
+}
+
+.ask {
+  background: var(--k-ask);
+  color: var(--k-ask-ink);
+}
+
+/* Icons alone in narrow windows; the labels stay for screen readers and tooltips. */
+@media (max-width: 1200px) {
+  .rail {
+    width: 60px;
+    padding-inline: 8px;
+  }
+
+  .label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .brand {
+    justify-content: center;
+    padding-inline: 0;
+  }
+
+  .item {
+    position: relative;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .badge {
+    position: absolute;
+    top: 1px;
+    right: 0;
+    min-width: 17px;
+    padding: 0 4px;
+    font-size: 10.5px;
+    line-height: 16px;
+  }
+
+  .chevron {
+    display: none;
+  }
+}

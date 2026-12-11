@@ -3,8 +3,11 @@
 
 import { STATION, type Seat } from "./layout.ts";
 
-/** The standing figure's frame: an 80 × 124 box with the head centred at (40, 34). */
-export const WALKER = { w: 80, h: 124, headX: 40, headY: 34 } as const;
+/** The standing figure's frame (Figure.tsx, STANDING): an 80 × 134 box with the head centred at (40, 37.4). */
+export const WALKER = { w: 80, h: 134, headX: 40, headY: 37.4 } as const;
+
+/** The seated head's centre in a workstation's 160-wide frame: the figure is drawn 1.24 times larger about (70, 92). */
+export const SEATED_HEAD = { x: 70, y: 92 + (41.4 - 92) * 1.24, scale: 1.24 } as const;
 
 export interface Box {
   left: number;
@@ -14,15 +17,15 @@ export interface Box {
   scale: number;
 }
 
-/** A seated head's centre: the workstation draws it at (70, 37) in its 160-wide frame. */
-function headOf(seat: Seat): { x: number; y: number; scale: number } {
+/** A seated head's centre on the floor. */
+export function headOf(seat: Seat): { x: number; y: number; scale: number } {
   const scale = STATION[seat.size].w / 160;
-  return { x: seat.x + 70 * scale, y: seat.y + 37 * scale, scale };
+  return { x: seat.x + SEATED_HEAD.x * scale, y: seat.y + SEATED_HEAD.y * scale, scale };
 }
 
-/** How big someone looks on their feet. Workers at small desks still read as people. */
+/** How big someone looks on their feet: as big as at their desk. Workers at small desks still read as people. */
 function walkerScale(seat: Seat): number {
-  return Math.max(0.72, STATION[seat.size].w / 160) * 0.92;
+  return Math.max(0.72, STATION[seat.size].w / 160) * SEATED_HEAD.scale * 0.92;
 }
 
 /** The standing figure where the seated one was, so getting up doesn't jump. */

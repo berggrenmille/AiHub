@@ -4,6 +4,7 @@ import { activityLine, activityTone, formatDateTime, formatFeedTime } from "../f
 import { tickerLines } from "../lib/ticker.ts";
 import { briefingIn, MAX_TOASTS, toastWorthy, type ToastContext } from "../lib/toasts.ts";
 import { Icon } from "./Icon.tsx";
+import t from "./Ticker.module.css";
 
 // Activity as a ticker along the bottom, in plain words; toasts for what needs the operator; and the
 // full log on demand, with every entry as the daemon wrote it.
@@ -18,20 +19,19 @@ export function ActivityTicker({ entries, agentName, onOpenLog }: TickerProps) {
   // Who is doing what, in plain words; a run's numbers and its model stay in the log (lib/ticker.ts).
   const latest = useMemo(() => tickerLines(entries, agentName), [entries, agentName]);
   return (
-    <footer className="ticker" aria-label="Latest activity">
-      <button type="button" className="ticker-log" onClick={onOpenLog}>
-        <Icon name="activity" size={16} /> Activity log
+    <footer className={t.ticker} aria-label="Latest activity">
+      <button type="button" className={t.log} onClick={onOpenLog}>
+        Activity
       </button>
-      <ol className="ticker-items">
-        {latest.length === 0 && <li className="muted">Quiet so far.</li>}
+      <ol className={t.items}>
+        {latest.length === 0 && <li>Quiet so far.</li>}
         {latest.map((line) => (
-          <li key={line.id} className={`ticker-item tone-${activityTone(line.kind)} kind-${line.kind}`}>
-            <span className="feed-marker" aria-hidden="true" />
+          <li key={line.id} className={t.item}>
             <time dateTime={line.at} title={formatDateTime(line.at)}>
               {formatFeedTime(line.at).slice(0, 5)}
             </time>
-            {line.who && <span className="ticker-agent">{line.who}</span>}
-            <span className="ticker-summary">{line.text}</span>
+            {line.who && <b>{line.who}</b>}
+            <span className={t.summary}>{line.text}</span>
           </li>
         ))}
       </ol>

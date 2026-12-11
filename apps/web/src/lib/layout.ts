@@ -58,12 +58,14 @@ const WALL = 64;
 const LEFT_WING = 330;
 const GAP = 18;
 const MARGIN = 20;
-const POD_TOP = 34;
+/** Room above a supervisor's desk for the pod's tag and a bubble saying what they need. A crowded hall gets less. */
+const POD_TOP = 78;
+const POD_TOP_CROWDED = 50;
 const WORKER_ROW = STATION.small.h + 26;
 const WORKERS_PER_ROW = 2;
-const MEETING_H = 156;
+const MEETING_H = 140;
 /** How far the meeting table's top edge is from the top of the room. */
-const TABLE_TOP = 104;
+const TABLE_TOP = 92;
 
 const byHire = (a: Agent, b: Agent) => a.hiredAt.localeCompare(b.hiredAt) || a.id.localeCompare(b.id);
 
@@ -87,6 +89,7 @@ export function layoutOffice(agents: Agent[], supervisorLimit: number): OfficeLa
   const wanted = Math.max(Math.ceil((supervisors.length + 1) / columns), 2) * columns;
   const slots = Math.max(supervisors.length, Math.min(limit, wanted));
   const rows = Math.ceil(slots / columns);
+  const podTop = rows > 2 ? POD_TOP_CROWDED : POD_TOP;
   const hall: Rect = { x: LEFT_WING + GAP, y: WALL + MARGIN, w: FLOOR_WIDTH - LEFT_WING - GAP - MARGIN, h: 0 };
   const podW = Math.floor((hall.w - GAP * (columns - 1)) / columns);
   // Each row is as tall as its pods' workers need. Up to two rows, every pod shows a row of spare
@@ -95,7 +98,7 @@ export function layoutOffice(agents: Agent[], supervisorLimit: number): OfficeLa
     const inRow = supervisors.slice(row * columns, (row + 1) * columns);
     return Math.max(rows > 2 ? 0 : 1, ...inRow.map((supervisor) => Math.ceil((team.get(supervisor.id)?.length ?? 0) / WORKERS_PER_ROW)));
   });
-  const rowHeights = rowWorkerRows.map((workerRows) => POD_TOP + STATION.medium.h + (workerRows ? 8 + workerRows * WORKER_ROW : 14));
+  const rowHeights = rowWorkerRows.map((workerRows) => podTop + STATION.medium.h + (workerRows ? 8 + workerRows * WORKER_ROW : 14));
   const rowTops = rowHeights.map((_, row) => hall.y + rowHeights.slice(0, row).reduce((sum, h) => sum + h + GAP, 0));
   hall.h = rowHeights.reduce((sum, h) => sum + h, 0) + (rows - 1) * GAP;
   const meetingRoom: Rect = { x: hall.x, y: hall.y + hall.h + GAP, w: hall.w, h: MEETING_H };
@@ -136,14 +139,14 @@ export function layoutOffice(agents: Agent[], supervisorLimit: number): OfficeLa
     };
     pods.push(pod);
     if (!supervisor) continue;
-    seats.push({ agentId: supervisor.id, x: pod.x + (pod.w - STATION.medium.w) / 2, y: pod.y + POD_TOP, size: "medium", podId: pod.id });
+    seats.push({ agentId: supervisor.id, x: pod.x + (pod.w - STATION.medium.w) / 2, y: pod.y + podTop, size: "medium", podId: pod.id });
     const members = team.get(supervisor.id) ?? [];
     const desks = rowWorkerRows[row]! * WORKERS_PER_ROW;
     const deskGap = Math.max(4, Math.min(24, pod.w - WORKERS_PER_ROW * STATION.small.w - 8));
     const rowW = WORKERS_PER_ROW * STATION.small.w + (WORKERS_PER_ROW - 1) * deskGap;
     for (let desk = 0; desk < desks; desk++) {
       const x = pod.x + (pod.w - rowW) / 2 + (desk % WORKERS_PER_ROW) * (STATION.small.w + deskGap);
-      const y = pod.y + POD_TOP + STATION.medium.h + 8 + Math.floor(desk / WORKERS_PER_ROW) * WORKER_ROW;
+      const y = pod.y + podTop + STATION.medium.h + 8 + Math.floor(desk / WORKERS_PER_ROW) * WORKER_ROW;
       const member = members[desk];
       if (member) seats.push({ agentId: member.id, x, y, size: "small", podId: pod.id });
       else pod.spareDesks.push({ x, y });
@@ -174,7 +177,7 @@ export interface MeetingSeat {
 
 /** The meeting table's top edge and its ends, in floor units. */
 export function meetingTable(room: Rect): { y: number; left: number; right: number } {
-  return { y: room.y + TABLE_TOP, left: room.x + 150, right: room.x + room.w - 70 };
+  return { y: room.y + TABLE_TOP, left: room.x + 150, right: room.x + room.w - 64 };
 }
 
 /**

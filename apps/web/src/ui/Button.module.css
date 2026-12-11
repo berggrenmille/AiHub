@@ -1,0 +1,68 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--k-space-2);
+  border: 1px solid transparent;
+  border-radius: var(--k-radius-m);
+  font: inherit;
+  font-weight: var(--k-weight-strong);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--k-fast) var(--k-ease), border-color var(--k-fast) var(--k-ease);
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--k-focus);
+  outline-offset: 2px;
+}
+
+.button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.m {
+  height: var(--k-control-m);
+  padding: 0 14px;
+  font-size: 14.5px;
+}
+
+.s {
+  height: var(--k-control-s);
+  padding: 0 10px;
+  font-size: var(--k-text-s);
+  border-radius: var(--k-radius-s);
+}
+
+.primary {
+  background: var(--k-text);
+  border-color: var(--k-text);
+  color: var(--k-bg);
+}
+
+.primary:not(:disabled):hover {
+  background: color-mix(in srgb, var(--k-text) 86%, var(--k-bg));
+}
+
+.secondary {
+  background: var(--k-card);
+  border-color: var(--k-line-2);
+  color: var(--k-text);
+}
+
+.secondary:not(:disabled):hover {
+  border-color: var(--k-muted);
+}
+
+.quiet {
+  background: none;
+  color: var(--k-text);
+  padding-inline: 4px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.quiet:not(:disabled):hover {
+  text-decoration-thickness: 2px;
+}
