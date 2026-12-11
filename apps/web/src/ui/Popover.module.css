@@ -1,0 +1,20 @@
+.content {
+  zoom: var(--ui-scale, 1);
+  z-index: 55;
+  width: max-content;
+  max-width: min(360px, calc(100vw - 24px));
+  padding: var(--k-space-3) var(--k-space-4);
+  border: 1px solid var(--k-line);
+  border-radius: var(--k-radius-m);
+  background: var(--k-card);
+  color: var(--k-text);
+  box-shadow: var(--k-shadow-over);
+  font-family: var(--k-font);
+  font-size: var(--k-text-s);
+  line-height: var(--k-leading);
+}
+
+.content:focus-visible {
+  outline: 2px solid var(--k-focus);
+  outline-offset: 2px;
+}

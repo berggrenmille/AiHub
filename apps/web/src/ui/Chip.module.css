@@ -1,0 +1,24 @@
+.chip {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  max-width: 100%;
+  padding: 0 11px;
+  border-radius: 12px;
+  font-size: 12.5px;
+  font-weight: var(--k-weight-heavy);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tag {
+  background: var(--k-tag);
+  color: var(--k-tag-text);
+}
+
+.plain {
+  background: var(--k-chip);
+  color: var(--k-muted);
+  font-weight: var(--k-weight-strong);
+}

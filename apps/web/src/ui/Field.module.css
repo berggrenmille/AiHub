@@ -1,0 +1,52 @@
+.field {
+  display: grid;
+  gap: 6px;
+}
+
+.label {
+  font-size: 14.5px;
+  font-weight: var(--k-weight-strong);
+  color: var(--k-text);
+}
+
+.input {
+  height: 40px;
+  padding: 0 13px;
+  border: 1px solid var(--k-line-2);
+  border-radius: 10px;
+  background: var(--k-card);
+  color: var(--k-text);
+  font: inherit;
+  font-size: var(--k-text-m);
+}
+
+.input::placeholder {
+  color: var(--k-muted);
+}
+
+.input:focus-visible {
+  outline: 2px solid var(--k-focus);
+  outline-offset: 1px;
+}
+
+.input[aria-invalid="true"] {
+  border-color: var(--k-failed);
+}
+
+.area {
+  height: auto;
+  min-height: 84px;
+  padding: 9px 13px;
+  resize: vertical;
+  line-height: var(--k-leading);
+}
+
+.note {
+  margin: 0;
+  font-size: var(--k-text-s);
+  color: var(--k-muted);
+}
+
+.error {
+  color: var(--k-failed);
+}

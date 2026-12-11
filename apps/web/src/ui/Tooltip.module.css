@@ -1,0 +1,12 @@
+.content {
+  zoom: var(--ui-scale, 1);
+  max-width: 280px;
+  padding: 6px 10px;
+  border-radius: var(--k-radius-s);
+  background: var(--k-plate);
+  color: var(--k-plate-text);
+  font-family: var(--k-font);
+  font-size: var(--k-text-s);
+  line-height: var(--k-leading);
+  z-index: 60;
+}

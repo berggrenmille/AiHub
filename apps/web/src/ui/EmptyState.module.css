@@ -1,0 +1,28 @@
+.empty {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  padding: var(--k-space-4) 0;
+  color: var(--k-text);
+}
+
+.figure {
+  margin-bottom: var(--k-space-2);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--k-text-m);
+  font-weight: var(--k-weight-strong);
+}
+
+.detail {
+  margin: 0;
+  max-width: 52ch;
+  color: var(--k-muted);
+  font-size: var(--k-text-s);
+}
+
+.action {
+  margin-top: var(--k-space-2);
+}

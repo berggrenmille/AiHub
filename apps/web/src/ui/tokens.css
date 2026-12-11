@@ -1,0 +1,175 @@
+/* Kontor's design tokens: colour, type, spacing, radius and shadow, as custom properties.
+   Two palettes, day and night, drawn from docs/v2/mock/art.js. The app sets data-theme on <html>
+   from the daylight over the office (lib/daylight.ts), or from the operator's choice in Settings:
+   "light" is day, "dark" is night. Components style themselves over these in CSS modules.
+
+   One colour has one job: --k-ask, the orange, means "this waits for you". It marks the bubble over
+   a desk, the lock on someone who needs access, and the count in the top bar. Nothing else is orange. */
+
+@import "@fontsource-variable/familjen-grotesk/wght.css";
+
+:root,
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  /* The app's frame */
+  --k-bg: #f1f2f5;
+  --k-panel: #f8f8fa;
+  --k-card: #ffffff;
+  --k-line: #dfe2e8;
+  --k-line-2: #cbd0d9;
+  --k-chip: #e6e9ef;
+  --k-text: #1b202b;
+  --k-muted: #5e6878;
+  --k-focus: #1b202b;
+  --k-scrim: rgba(16, 22, 38, 0.32);
+
+  /* The office */
+  --k-shell: #8f99aa;
+  --k-floor: #ebddc6;
+  --k-plank: #e0cfb4;
+  --k-wall: #e6eaf1;
+  --k-trim: #c3cbd8;
+  --k-frame: #ffffff;
+  --k-sky-a: #74bbff;
+  --k-sky-b: #d8eeff;
+  --k-carpet: #dce4f7;
+  --k-carpet-dot: #c9d4ee;
+  --k-tile: #f4f6f9;
+  --k-tile-line: #e2e6ec;
+  --k-glass: #86bce6;
+  --k-desk-top: #d7b189;
+  --k-desk-front: #b88d62;
+  --k-chair: #566074;
+  --k-chair-hi: #78849b;
+  --k-wood: #8b6b4d;
+  --k-plate: #1e222b;
+  --k-plate-text: #ffffff;
+  --k-plate-sub: #c3cad8;
+  --k-tag: #1e222b;
+  --k-tag-text: #ffffff;
+  --k-vacant: #b9c2d0;
+  --k-screen-off: #3a4557;
+  --k-label: #5e6878;
+  --k-lamp: #8a93a3;
+  --k-steam: #8a93a3;
+  /* Opacities: a pod's rug and its edge in the supervisor's colour, and shadows under furniture. */
+  --k-rug: 0.2;
+  --k-rug-edge: 0.5;
+  --k-shade: 0.14;
+  --k-sunbeam: 0.42;
+  --k-screen-glow: 0.32;
+  --k-night: 0;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --k-bg: #0e1118;
+  --k-panel: #11151d;
+  --k-card: #151a24;
+  --k-line: #232a38;
+  --k-line-2: #2e3748;
+  --k-chip: #1d2431;
+  --k-text: #e8edf5;
+  --k-muted: #95a1b6;
+  --k-focus: #e8edf5;
+  --k-scrim: rgba(3, 5, 10, 0.55);
+
+  --k-shell: #070a0f;
+  --k-floor: #2d2731;
+  --k-plank: #262029;
+  --k-wall: #1b2130;
+  --k-trim: #2c3750;
+  --k-frame: #3a4764;
+  --k-sky-a: #0b1430;
+  --k-sky-b: #23346a;
+  --k-carpet: #222b47;
+  --k-carpet-dot: #2d3960;
+  --k-tile: #252b37;
+  --k-tile-line: #1f242e;
+  --k-glass: #6fa8d6;
+  --k-desk-top: #a97f54;
+  --k-desk-front: #7a5839;
+  --k-chair: #2f3746;
+  --k-chair-hi: #424c63;
+  --k-wood: #4d3a2a;
+  --k-plate: #0c0f14;
+  --k-plate-text: #ffffff;
+  --k-plate-sub: #aeb8cc;
+  --k-tag: #0c0f14;
+  --k-tag-text: #e8edf5;
+  --k-vacant: #39445a;
+  --k-screen-off: #273142;
+  --k-label: #c5cedd;
+  --k-lamp: #ffd98a;
+  --k-steam: #ffffff;
+  --k-rug: 0.22;
+  --k-rug-edge: 0.6;
+  --k-shade: 0.34;
+  --k-sunbeam: 0;
+  --k-screen-glow: 0.6;
+  --k-night: 1;
+}
+
+:root {
+  /* What waits for the operator, and the ink on it. The same by day and by night. */
+  --k-ask: #ff8a5b;
+  --k-ask-ink: #2a1608;
+  /* The ask's text on a dark plate, such as "Waiting for access" under a name. */
+  --k-ask-on-dark: #ffa47e;
+  /* Marks on the floor that are not asks: a finished run, a review, a failed one. */
+  --k-done: #22c55e;
+  --k-review: #8b5cf6;
+  --k-failed: #e5484d;
+
+  /* Type. Familjen Grotesk, the face the operator chose for Kontor, bundled so nothing loads from
+     the network. Figures are tabular, so money and times line up. */
+  --k-font: "Familjen Grotesk Variable", "Familjen Grotesk", system-ui, sans-serif;
+  --k-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --k-text-xs: 12px;
+  --k-text-s: 13.5px;
+  --k-text-m: 15px;
+  --k-text-l: 17px;
+  --k-text-xl: 21px;
+  --k-text-xxl: 27px;
+  --k-weight-regular: 400;
+  --k-weight-medium: 500;
+  --k-weight-strong: 600;
+  --k-weight-heavy: 700;
+  --k-leading: 1.35;
+
+  /* Spacing, on a 4 px step with a few half steps the mock uses. */
+  --k-space-1: 4px;
+  --k-space-2: 8px;
+  --k-space-3: 12px;
+  --k-space-4: 16px;
+  --k-space-5: 20px;
+  --k-space-6: 24px;
+  --k-space-8: 32px;
+  --k-space-10: 40px;
+
+  /* Radius: small for controls, larger for panels, round for pills. */
+  --k-radius-s: 6px;
+  --k-radius-m: 9px;
+  --k-radius-l: 16px;
+  --k-radius-pill: 999px;
+
+  /* Heights for controls, so a row of buttons, fields and selects lines up. */
+  --k-control-s: 28px;
+  --k-control-m: 36px;
+
+  /* One shadow, for what lies over the page: a dialog, a popover, a side panel. Nothing else has one. */
+  --k-shadow-over: 0 12px 34px rgba(16, 22, 38, 0.2);
+
+  --k-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --k-fast: 120ms;
+  --k-slow: 240ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --k-fast: 0ms;
+    --k-slow: 0ms;
+  }
+}

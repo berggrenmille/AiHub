@@ -1,0 +1,9 @@
+.face {
+  display: block;
+  flex: none;
+  background: color-mix(in srgb, var(--face-tint) 20%, transparent);
+}
+
+:global([data-theme="dark"]) .face {
+  background: color-mix(in srgb, var(--face-tint) 33%, transparent);
+}

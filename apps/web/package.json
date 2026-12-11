@@ -8,14 +8,16 @@
     "build": "tsc -p . && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -p .",
-    "test": "node --import tsx --test --test-reporter=spec \"src/**/*.test.ts\""
+    "test": "node --import tsx --import ./test/css.mjs --test --test-reporter=spec \"src/**/*.test.ts\""
   },
   "dependencies": {
     "@aihub/shared": "*",
     "@aihub/views": "*",
+    "@fontsource-variable/familjen-grotesk": "5.3.1",
     "@openuidev/dashboard-library": "1.0.1",
     "@openuidev/lang-core": "1.1.1",
     "@openuidev/react-lang": "1.1.1",
+    "radix-ui": "1.8.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

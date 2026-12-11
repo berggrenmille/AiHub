@@ -1,0 +1,38 @@
+.button {
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--k-radius-m);
+  background: none;
+  color: var(--k-muted);
+  cursor: pointer;
+  transition: background-color var(--k-fast) var(--k-ease), color var(--k-fast) var(--k-ease);
+}
+
+.button:hover,
+.button[aria-pressed="true"],
+.button[aria-expanded="true"] {
+  background: var(--k-chip);
+  color: var(--k-text);
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--k-focus);
+  outline-offset: 2px;
+}
+
+.button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.m {
+  width: var(--k-control-m);
+  height: var(--k-control-m);
+}
+
+.s {
+  width: var(--k-control-s);
+  height: var(--k-control-s);
+  border-radius: var(--k-radius-s);
+}
