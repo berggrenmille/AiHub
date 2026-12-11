@@ -53,6 +53,40 @@ Owned files don't overlap, except `apps/daemon/src/index.ts` (wiring), which eve
 | 2026-12-11 | B, A and D1 merged into `v2`. All tests pass on the merge. Fixes at the merge: only API models named with their provider are priced (plan runs on Codex and Claude Code count $0); the turn budget left Settings and the meeting dialog; the provider status type moved into the contract. D2 started. |
 | 2026-12-11 | C merged. The vault picks its key store by platform; Electron's install script is allowed in `package.json` so a fresh clone gets the binary. Verified by stream C on Windows: dev shell, hide on close, quit, daemon restart, the packaged app. Not verified: tray clicks and notifications on screen, real sleep and wake, macOS and Linux, updates, signing. |
 | 2026-12-11 | D2 merged: Today, the person panel, the mandate page and list, the ledger, API keys in Settings, and a rail of Office, Today, Mandates, Ledger and Settings. The fake office now sets up API providers, so key settings can be tried there; a local server with no model downloaded fails its test. Phase 1's surface is in place on `v2`. Still to do: remove 1.0's game fields from the shared types, retire `apps/daemon/src/windows/`, split the daemon into packages, and the open requests below. |
+| 2026-12-11 | The daemon is split into workspace packages on `v2-packages`, with no change in behaviour: the same 485 daemon tests pass, now spread over the packages below. |
+
+### Packages
+
+The daemon is five packages and the app that wires them. Each package imports only from those to its left, lists only those in its `package.json`, and `npm test` starts with `scripts/check-packages.mjs`, which fails when one doesn't.
+
+```
+shared → runtimes → connections → core → server → apps/daemon
+```
+
+| Package | Holds |
+| --- | --- |
+| `@aihub/shared` | The contract the web app also imports, plus `time.ts` and `errors.ts` (as `@aihub/shared/time` and `@aihub/shared/errors`), which every layer uses. Browser-safe. `@aihub/views` and `@aihub/codex-protocol` sit beside it. |
+| `@aihub/runtimes` | `runtime/`: Codex, Claude, the API runtime and its providers, the mixed and fake runtimes, and the `AgentRuntime` contract. |
+| `@aihub/connections` | `sources/` (calendar, folder, service sources, readers, the QuickJS sandbox), the MCP clients, the credential vault, and the Windows `exec` and PowerShell helpers the vault needs. |
+| `@aihub/core` | The office: store, mandates, staff, briefing, the gateway, queue, scheduler, events, limits, security, notes, projects, views, `Services` and the service catalogue, `sources/collect.ts`, and the `Platform` interface. |
+| `@aihub/server` | `server.ts`: the HTTP API and event stream. |
+| `apps/daemon` | `index.ts` (wiring), config, single instance, demo office, log file, and the platform glue (key stores, the Windows platform). |
+
+Packages export their files by path, without a build: `@aihub/core/office` is `packages/core/src/office.ts`, and tests are not exported. A test lives with its code, or in the first package that can reach everything it uses: the vault's and the folder source's tests are in core because they open a Store; the API-key routes' and the MCP clients' tests are in server because they start it.
+
+The plan's separate `gateway` package ([03-technical-plan.md](03-technical-plan.md) › Core) would need a redesign, so the gateway stays inside core. The cycles, and how each was broken:
+
+| Cycle | What ties it | Resolution |
+| --- | --- | --- |
+| core ↔ gateway | The office builds the `Gateway` and the briefing uses its tools; the tools call staff, projects, mandates, limits and the store at run time, and `gateway.ts` takes the office's store, notebook and mandates. | The gateway stays in core. |
+| core ↔ connections | The office builds `Services`, which takes the whole `Office` and the Chief of Staff's ids; `sources/collect.ts` and the vault took the `Store`. | `services.ts`, `catalog.ts` and `collect.ts` work on the office and its store, so they live in core. The vault declares the six store methods it uses (`CredentialStore`). |
+| gateway ↔ connections | The gateway's tools call `sources/collect`, `folder` and `readers`; `services.ts` takes a gateway `Caller`, and the gateway holds `Services`. | With `services.ts` and `collect.ts` in core, connections no longer reach back. |
+| every layer → `errors.ts`, `time.ts` | Imported by runtimes, connections, core and the app. | Moved into `@aihub/shared`: both are pure and browser-safe. |
+| runtimes → connections | Provider settings typed the vault as `CredentialVault`. | They declare the three vault methods they use (`SecretVault`). |
+| connections → app | The vault's DPAPI key protector runs PowerShell through the Windows platform's helpers. | `exec.ts` and `powershell.ts` moved down into connections. |
+| core → app | The office and scheduler take a `Platform`. | `platform.ts` (the interface, `NO_PLATFORM`, `RecordingPlatform`) moved into core; the Windows platform stays in the app. |
+
+`services/` importing the Chief of Staff from `staff/` was to be replaced by injection. Instead `services.ts` moved into core: it also takes the whole `Office` (its store, notebook, event bus, chats and Vera's permissions) and the gateway's `Caller`, so injecting the ids alone would not have freed it, and an interface for the rest would be most of the office.
 
 ### Open requests from the streams
 
