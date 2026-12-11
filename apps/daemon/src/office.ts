@@ -54,6 +54,7 @@ import { proposeStaffChange } from "./staff/staff-changes.ts";
 import { Services } from "./services/services.ts";
 import { Meetings } from "./staff/meetings.ts";
 import { Projects } from "./projects/projects.ts";
+import { Mandates } from "./mandates/mandates.ts";
 import type { SourceContext } from "./sources/source.ts";
 import type { Scheduler } from "./scheduler.ts";
 import { NO_PLATFORM, type Platform } from "./platform.ts";
@@ -76,6 +77,8 @@ export interface Task {
   timeoutMs?: number;
   /** The responsibility the run works under. The gateway refuses its tools once that has ended. */
   responsibilityId?: string | null;
+  /** The mandate the run works under: the gateway checks every call against it, and its caps apply. */
+  mandateId?: string | null;
   /** The input holds source data or reports written from it, so the run's notes count as source data. */
   sourceData?: boolean;
   /** The question or task the run works on. */
@@ -201,6 +204,8 @@ export interface OfficeOptions {
   connectors?: ConnectorRuntime | null;
   /** Where project tasks get their copies. A temporary folder, when left out. */
   workDir?: string;
+  /** The clock for asking hours and mandate runs. Tests set it. */
+  now?: () => Date;
 }
 
 /**
@@ -235,6 +240,7 @@ export class Office {
   readonly services: Services;
   readonly meetings: Meetings;
   readonly projects: Projects;
+  readonly mandates: Mandates;
 
   constructor(options: OfficeOptions) {
     this.store = options.store;
@@ -252,6 +258,7 @@ export class Office {
     this.services = new Services(this, options.connectors !== undefined ? options.connectors : (options.runtime.connectors ?? null));
     this.meetings = new Meetings(this);
     this.projects = new Projects(this, options.workDir ?? mkdtempSync(join(tmpdir(), "aihub-work-")));
+    this.mandates = new Mandates(this, options.now);
     this.gateway = new Gateway(this.store, options.tools ?? OFFICE_TOOLS, (entry) => this.bus.publish({ type: "activity", entry }), {
       notebook: this.notebook,
       proposeSupervisor: (caller, proposal) => proposeSupervisor(this, caller, proposal),
@@ -268,6 +275,8 @@ export class Office {
       sourceContext: () => this.sourceContext(),
       services: this.services,
       meetings: this.meetings,
+      mandates: this.mandates,
+      authority: this.mandates,
     });
   }
 
@@ -315,6 +324,8 @@ export class Office {
         paused: true,
       });
     }
+    // Kontor: each supervisor's 1.0 responsibility, routine and grants become one mandate, once.
+    this.mandates.adoptLegacy();
     this.delegation.resume();
     this.meetings.resume();
   }
@@ -696,6 +707,7 @@ export class Office {
       briefing,
       office: this.officeStats(),
       runtime: this.runtimeStatus,
+      ...this.mandates.snapshot(),
       lastEventId: this.bus.lastEventId,
     };
   }
@@ -743,6 +755,11 @@ export class Office {
     const stats = this.officeStats();
     this.bus.publish({ type: "office", office: stats });
     return stats;
+  }
+
+  /** Whether the Home space spent its cap today, so background work without a mandate waits. */
+  capReached(): boolean {
+    return this.mandates.capReached();
   }
 
   /** The operator dismisses or resolves an item. Its supervisor's journal remembers it. */
@@ -947,7 +964,7 @@ export class Office {
         context = taken(await this.rebuildContext(conversation, options, prompt, runId));
         result = await turn(context.contextId, context.input);
       }
-      this.publishRun(this.store.addTurn(runId, result.usage, result.model));
+      this.turnDone(runId, result);
       text = result.text;
       blocker = result.blocker ?? null;
       provider = result.provider ?? null;
@@ -977,15 +994,15 @@ export class Office {
     if (!agent) throw new NotFoundError(`No agent ${task.agentId}`);
     const run = task.runId
       ? this.store.getRun(task.runId)!
-      : this.openRun(agent.id, task.kind, task.title, task.responsibilityId, task.assignmentId);
+      : this.openRun(agent.id, task.kind, task.title, task.responsibilityId, task.assignmentId, task.mandateId ?? null);
     return new Promise((resolve, reject) =>
       this.queue.enqueue(task.lane ?? "background", () => this.executeTask(run.id, task).then(resolve, reject)),
     );
   }
 
   /** Records a new queued run. */
-  openRun(agentId: string, kind: RunKind, title: string, responsibilityId: string | null = null, assignmentId: string | null = null): Run {
-    const run = this.store.createRun({ agentId, kind, title, responsibilityId, assignmentId });
+  openRun(agentId: string, kind: RunKind, title: string, responsibilityId: string | null = null, assignmentId: string | null = null, mandateId: string | null = null): Run {
+    const run = this.store.createRun({ agentId, kind, title, responsibilityId, assignmentId, mandateId });
     this.publishRun(run);
     return run;
   }
@@ -1117,6 +1134,10 @@ export class Office {
       if (trusted && (agent.status !== "active" || agent.role !== "supervisor" || !agent.trustedDeveloper)) {
         throw new Error("The operator revoked Trusted developer access for this task.");
       }
+      // Money: a run whose cap is reached doesn't start, and one that reaches it while streaming stops.
+      const refused = this.mandates.refuseStart(this.store.getRun(runId)!);
+      if (refused) throw new Error(refused);
+      const guard = this.mandates.guard(this.store.getRun(runId)!);
       // A worker has no responsibility of its own: it works under its supervisor's, the run's.
       const responsibility =
         this.store.activeResponsibilityOf(agent.id) ?? (task.responsibilityId ? this.store.getResponsibility(task.responsibilityId) : null);
@@ -1143,8 +1164,10 @@ ${task.instructions}`,
         input: memory ? `${memory}\n\n${task.input}` : task.input,
         model,
         timeoutMs: task.timeoutMs ?? this.turnTimeoutMs,
+        ...(guard && { signal: guard.signal }),
         onToolCall: (call) => this.gateway.call(caller, call),
         onEvent: (event) => {
+          if (event.type === "usage") guard?.usage(event.usage, event.model ?? model?.model);
           if (event.type === "delta" && task.conversationId) this.bus.publish({ type: "delta", runId, conversationId: task.conversationId, text: event.text });
           if (event.type === "blocked") this.activity(agent.id, runId, "blocked", `Blocked an attempt to ${event.what}`);
           if (event.type === "web") {
@@ -1153,11 +1176,12 @@ ${task.instructions}`,
           }
         },
       });
-      this.publishRun(this.store.addTurn(runId, result.usage, result.model));
+      const run = this.turnDone(runId, result);
       text = result.text;
       blocker = result.blocker ?? null;
       provider = result.provider ?? null;
-      if (result.status === "completed") this.finishRun(runId, "done");
+      if (guard?.stopped) this.finishRun(runId, "failed", this.mandates.stoppedAtCap(run, guard.stopped));
+      else if (result.status === "completed") this.finishRun(runId, "done");
       else this.finishRun(runId, "failed", result.error ?? `The turn was ${result.status}`);
     } catch (error) {
       this.finishRun(runId, "failed", errorText(error));
@@ -1291,6 +1315,14 @@ ${task.instructions}`,
     const summary =
       state === "done" ? `${run.title}: done, ${run.turns} turn${run.turns === 1 ? "" : "s"}, ${tokens} tokens${on}` : `${run.title}: failed. ${error}`;
     this.activity(run.agentId, runId, state === "done" ? "run_finished" : "run_failed", summary);
+  }
+
+  /** Records a turn's usage and cost, and publishes the run and the money spent. */
+  private turnDone(runId: string, result: TurnResult): Run {
+    const run = this.store.addTurn(runId, result.usage, result.model);
+    this.publishRun(run);
+    this.mandates.spent(run);
+    return run;
   }
 
   private publishRun(run: Run) {

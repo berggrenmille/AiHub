@@ -588,6 +588,12 @@ export class Store {
     });
   }
 
+  /** A run of the mandate still queued or under way, if there is one. */
+  runningRunOf(mandateId: string): Run | null {
+    const row = this.db.prepare(`SELECT * FROM runs WHERE mandate_id = ? AND state IN (${ACTIVE_STATES_SQL}) LIMIT 1`).get(mandateId) as Row | undefined;
+    return row ? toRun(row) : null;
+  }
+
   /** Runs left in progress when the daemon stopped can't continue. Marks them failed and returns them. */
   failUnfinishedRuns(reason: string): Run[] {
     const ids = this.db.prepare(`SELECT id FROM runs WHERE state IN (${ACTIVE_STATES_SQL})`).all() as Array<{ id: string }>;
