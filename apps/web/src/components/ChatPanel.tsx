@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import type { Agent, ApproveTeamRequest, Briefing, ChatMessage, Conversation, Item, Meeting, ModelOption, PolicyVersion, Proposal, Run, Service, SourcePreview, StaffChange, StaffReader, TeamProposal, View } from "@aihub/shared";
 import { errorText } from "../api.ts";
 import { lookFor } from "../lib/avatar.ts";
@@ -43,8 +43,12 @@ export interface TeamCardActions {
 }
 
 interface ChatPanelProps {
-  /** Beside the office in a drawer, or full screen on the Chats page. */
-  variant: "drawer" | "page";
+  /** Beside the office in a drawer, full screen on the Chats page, or inside a person's panel, which has its own header. */
+  variant: "drawer" | "page" | "embedded";
+  /** The embedded chat's root, laid out by the panel it sits in. */
+  className?: string;
+  /** What a run did while the operator talked, such as its receipts, shown under the run's last message. */
+  runNotes?(runId: string): ReactNode;
   agent: Agent;
   /** False once the staff member has left the office: the history stays, and the chat is closed. */
   present: boolean;
@@ -209,9 +213,13 @@ export function ChatPanel(props: ChatPanelProps) {
   const inputId = `chat-input-${conversation.id}`;
   const hintId = `chat-hint-${conversation.id}`;
   const page = variant === "page";
+  const embedded = variant === "embedded";
   // The chief's chat is titled after the role, which the subtitle already says.
   const subtitle = [agent.title, conversation.kind === "topic" ? null : conversation.title].filter((part, index, parts) => part && part !== agent.name && parts.indexOf(part) === index).join(" · ");
-  const Root = page ? "section" : "aside";
+  const Root = page || embedded ? "section" : "aside";
+  // A run's notes go under the last message that belongs to it: the reply, or the question while it works.
+  const lastOfRun = new Map<string, number>();
+  messages.forEach((message) => message.runId && lastOfRun.set(message.runId, message.id));
   const empty = conversation.kind === "topic"
     ? `A new topic with ${agent.name}, in a thread of its own. What you say first names it.`
     : present
@@ -220,11 +228,11 @@ export function ChatPanel(props: ChatPanelProps) {
 
   return (
     <Root
-      className={`${page ? "chat-page" : "drawer chat-drawer"}${back && !page ? " chat-elsewhere" : ""}`}
+      className={embedded ? props.className : `${page ? "chat-page" : "drawer chat-drawer"}${back && !page ? " chat-elsewhere" : ""}`}
       aria-label={`Chat with ${agent.name}${conversation.kind === "topic" ? `: ${conversation.title}` : ""}`}
       style={{ "--chat-accent": look.accent } as CSSProperties}
     >
-      {back && !page && (
+      {back && variant === "drawer" && (
         <button type="button" className="chat-back" onClick={props.onBack}>
           <Icon name="back" size={16} />
           <span>Back to {back.name}'s chat</span>
@@ -235,6 +243,7 @@ export function ChatPanel(props: ChatPanelProps) {
           )}
         </button>
       )}
+      {!embedded && (
       <header className="drawer-head chat-head">
         {present ? (
           <button type="button" className="drawer-avatar" onClick={props.onOpenProfile} title={`Open ${agent.name}'s profile`}>
@@ -276,6 +285,7 @@ export function ChatPanel(props: ChatPanelProps) {
               </>
             )}
       </header>
+      )}
       {!page && (props.chats.length > 1 || present) && (
         <div className="chat-topics">
           <label className="visually-hidden" htmlFor={`chat-topic-${conversation.id}`}>
@@ -308,9 +318,11 @@ export function ChatPanel(props: ChatPanelProps) {
         <div className="chat-column">
           {messages.length === 0 && streaming.length === 0 && <p className="empty">{empty}</p>}
           <ol className="messages" aria-label={`Messages with ${agent.name}`}>
-            {messages.map((message) => (
+            {messages.map((message) => {
+              const notes = message.runId && lastOfRun.get(message.runId) === message.id ? props.runNotes?.(message.runId) : null;
+              return (
+              <Fragment key={message.id}>
               <MessageView
-                key={message.id}
                 message={message}
                 agentName={agent.name}
                 run={message.runId ? runs[message.runId] : undefined}
@@ -344,7 +356,10 @@ export function ChatPanel(props: ChatPanelProps) {
                 renderView={renderView}
                 nameOf={nameOf}
               />
-            ))}
+              {notes && <li className="message">{notes}</li>}
+              </Fragment>
+              );
+            })}
           </ol>
           <div className="messages streaming" aria-live="polite">
             {streaming.map((reply) => (

@@ -37,6 +37,12 @@ export function receiptsSince(receipts: readonly Receipt[], since: number): Rece
   return receipts.filter((receipt) => Date.parse(receipt.at) >= since);
 }
 
+/** Whether what a receipt records was put back. The daemon marks the original receipt's undo as done
+ *  and writes a second receipt, with the outcome "undone", that says who undid it. */
+export function wasUndone(receipt: Receipt): boolean {
+  return receipt.undo !== null && receipt.undo.doneAt !== null && receipt.undo.ok !== false;
+}
+
 /** Whether a receipt's undo can still be pressed. */
 export function canUndo(receipt: Receipt): boolean {
   return receipt.undo !== null && receipt.undo.doneAt === null && receipt.outcome !== "undone";

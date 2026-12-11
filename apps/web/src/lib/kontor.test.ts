@@ -4,6 +4,7 @@ import type { Agent, Ask, Mandate, Receipt, Responsibility, Run, Space } from "@
 import {
   askOrder,
   canUndo,
+  wasUndone,
   filterReceipts,
   heldAsks,
   hoursText,
@@ -105,6 +106,13 @@ describe("Undo", () => {
     assert.equal(canUndo(receipt({ undo: { kind: "undo", label: "Unfile them", doneAt: null, ok: null } })), true);
     assert.equal(canUndo(receipt({ undo: { kind: "undo", label: "Unfile them", doneAt: "2026-12-11T08:00:00.000Z", ok: true } })), false);
     assert.equal(canUndo(receipt({ outcome: "undone", undo: { kind: "compensate", label: "Write to say sorry", doneAt: null, ok: null } })), false);
+  });
+
+  it("marks the original as undone once its undo worked, not the receipt that records the undo", () => {
+    const used = { kind: "undo" as const, label: "Unfile them", doneAt: "2026-12-11T08:00:00.000Z" };
+    assert.equal(wasUndone(receipt({ undo: { ...used, ok: true } })), true);
+    assert.equal(wasUndone(receipt({ undo: { ...used, ok: false } })), false);
+    assert.equal(wasUndone(receipt({ outcome: "undone" })), false);
   });
 });
 
