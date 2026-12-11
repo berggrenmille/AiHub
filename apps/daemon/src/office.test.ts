@@ -135,6 +135,15 @@ describe("Office", () => {
       ...NOTE_TOOLS,
       ...VIEW_TOOLS,
       "aihub_call_meeting",
+      "aihub_list_mandates",
+      "aihub_list_receipts",
+      "aihub_create_mandate",
+      "aihub_change_mandate",
+      "aihub_pause_mandate",
+      "aihub_resume_mandate",
+      "aihub_run_mandate",
+      "aihub_undo_receipt",
+      "aihub_set_space",
     ]);
   });
 

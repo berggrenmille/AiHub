@@ -118,6 +118,9 @@ export class Scheduler {
       if (routine.kind === "briefing" && now >= new Date(due.getTime() - HEALTH_LEAD_MS) && now < due) await this.healthCheck(routine, today);
       if (now >= due) this.runOccurrence(routine, `${routine.id}:${today}`, due);
     }
+    // Kontor: asks held outside a mandate's asking hours go out once they start, and mandates run on their triggers.
+    this.office.mandates.releaseHeld();
+    await this.office.mandates.triggers.check(now);
     this.power(now);
   }
 
@@ -393,7 +396,7 @@ export class Scheduler {
         problems.push(`The ${provider} plan's usage window is ${usage.usedPercent}% used, so the briefing may not finish.`);
       }
     }
-    if (this.office.turnsUsedUp()) problems.push("Today's turn budget is already used up.");
+    if (this.office.capReached()) problems.push(this.office.capReachedText());
     store.updateOccurrence(`${routine.id}:${today}:health`, { status: "delivered", detail: problems.join("\n") || null });
 
     const summary = problems.length ? `Health check: ${problems.length} problem${problems.length === 1 ? "" : "s"} before the briefing` : "Health check passed";

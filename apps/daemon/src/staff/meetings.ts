@@ -129,8 +129,8 @@ export class Meetings {
       if (owner?.status !== "active") throw new ConflictError(`${task.ownerName} has left the office. Say so in the meeting, and ${chair.name} concludes again.`);
       if (!store.activeResponsibilityOf(owner.id)) throw new ConflictError(`${owner.name} has no responsibility to work under. Say so in the meeting, and ${chair.name} concludes again.`);
     }
-    if (outcome.tasks.length && this.office.turnsUsedUp()) {
-      throw new ConflictError("Today's turn budget is used up, so the tasks couldn't start. Approve tomorrow.");
+    if (outcome.tasks.length && this.office.capReached()) {
+      throw new ConflictError(`${this.office.capReachedText()} The tasks couldn't start. Approve tomorrow, or raise the cap.`);
     }
     const tasks = outcome.tasks.map((task) => ({ ...task, assignmentId: this.office.delegation.assignFromMeeting(meetingId, chair.id, task).id }));
     if (!store.decideMeetingOutcome(outcome.id, "approved", tasks)) throw new ConflictError("This conclusion was decided meanwhile.");
@@ -230,9 +230,9 @@ export class Meetings {
     if (meeting?.state !== "running") return;
     const next = meeting.queue[0];
     if (!next) return this.publish(store.updateMeeting(meetingId, { state: "waiting" }));
-    if (this.office.turnsUsedUp()) {
+    if (this.office.capReached()) {
       this.publish(store.updateMeeting(meetingId, { state: "waiting" }));
-      this.notice(meetingId, "Today's turn budget is used up, so the meeting stops here. Say something in it tomorrow to carry on.");
+      this.notice(meetingId, `${this.office.capReachedText()} The meeting stops here. Say something in it tomorrow to carry on.`);
       return;
     }
     const agent = store.getAgentRecord(next);

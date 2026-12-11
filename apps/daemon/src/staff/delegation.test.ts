@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { RunKind } from "@aihub/shared";
-import { DAILY_TURN_LIMIT, OPEN_QUESTIONS_LIMIT } from "../limits.ts";
+import { OPEN_QUESTIONS_LIMIT } from "../limits.ts";
 import { Office } from "../office.ts";
 import { FakeRuntime } from "../runtime/fake-runtime.ts";
 import type { RunTurnOptions, TurnResult } from "../runtime/types.ts";
@@ -169,9 +169,9 @@ describe("Delegation", () => {
     assert.throws(() => ask("Rut"), /already have 3 questions waiting/);
     for (const open of store.assignmentsIn(["open"])) store.updateAssignment(open.id, { status: "failed" });
 
-    const busy = store.createRun({ agentId: CHIEF, kind: "chat", title: "Busy" });
-    for (let n = 0; n < DAILY_TURN_LIMIT; n++) store.addTurn(busy.id, null);
-    assert.throws(() => ask("Rut"), /turn budget is used up/);
+    store.kontor.updateSpace("home", { dailyCapUsd: 1 });
+    store.kontor.addSpend("home", null, 1);
+    assert.throws(() => ask("Rut"), /Today's spending cap of \$1\.00 for Home is reached\. Nobody can take this on until tomorrow/);
   });
 
   it("tells the chat when a question fails", async () => {

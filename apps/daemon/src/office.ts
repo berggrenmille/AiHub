@@ -35,7 +35,7 @@ import { OFFICE_TOOLS } from "./gateway/tools.ts";
 import { RunQueue } from "./queue.ts";
 import { ContextUnavailableError, type AccountSignIn, type AgentRuntime, type ConnectorRuntime, type ContextOptions, type ModelSetting, type TurnBlocker, type TurnResult } from "./runtime/types.ts";
 import { defaultModel, describeModel, modelChoiceProblem, resolveModel } from "./staff/models.ts";
-import { DAILY_TURN_LIMIT, DAILY_TURN_RANGE, SUPERVISOR_LIMIT } from "./limits.ts";
+import { SUPERVISOR_LIMIT } from "./limits.ts";
 import { Notebook } from "./notes/notebook.ts";
 import { briefingText, sectionForChat } from "./briefing/briefing.ts";
 import { CHIEF_OF_STAFF, CHIEF_OF_STAFF_CONVERSATION_ID } from "./staff/chief-of-staff.ts";
@@ -54,6 +54,7 @@ import { proposeStaffChange } from "./staff/staff-changes.ts";
 import { Services } from "./services/services.ts";
 import { Meetings } from "./staff/meetings.ts";
 import { Projects } from "./projects/projects.ts";
+import { Mandates } from "./mandates/mandates.ts";
 import type { SourceContext } from "./sources/source.ts";
 import type { Scheduler } from "./scheduler.ts";
 import { NO_PLATFORM, type Platform } from "./platform.ts";
@@ -76,6 +77,8 @@ export interface Task {
   timeoutMs?: number;
   /** The responsibility the run works under. The gateway refuses its tools once that has ended. */
   responsibilityId?: string | null;
+  /** The mandate the run works under: the gateway checks every call against it, and its caps apply. */
+  mandateId?: string | null;
   /** The input holds source data or reports written from it, so the run's notes count as source data. */
   sourceData?: boolean;
   /** The question or task the run works on. */
@@ -126,8 +129,6 @@ interface ThreadInput {
 
 /** At most this many posted messages are brought into a turn at once. */
 const POSTED_LIMIT = 5;
-/** Where the operator's turn budget for the day is kept. */
-const TURN_LIMIT_SETTING = "daily_turn_limit";
 /** Where the office default model is kept, as OfficeDefault JSON. */
 const OFFICE_DEFAULT_SETTING = "office_default_model";
 const WORKER_MODEL_SETTING = "worker_model";
@@ -201,6 +202,8 @@ export interface OfficeOptions {
   connectors?: ConnectorRuntime | null;
   /** Where project tasks get their copies. A temporary folder, when left out. */
   workDir?: string;
+  /** The clock for asking hours and mandate runs. Tests set it. */
+  now?: () => Date;
 }
 
 /**
@@ -235,6 +238,7 @@ export class Office {
   readonly services: Services;
   readonly meetings: Meetings;
   readonly projects: Projects;
+  readonly mandates: Mandates;
 
   constructor(options: OfficeOptions) {
     this.store = options.store;
@@ -252,6 +256,7 @@ export class Office {
     this.services = new Services(this, options.connectors !== undefined ? options.connectors : (options.runtime.connectors ?? null));
     this.meetings = new Meetings(this);
     this.projects = new Projects(this, options.workDir ?? mkdtempSync(join(tmpdir(), "aihub-work-")));
+    this.mandates = new Mandates(this, options.now);
     this.gateway = new Gateway(this.store, options.tools ?? OFFICE_TOOLS, (entry) => this.bus.publish({ type: "activity", entry }), {
       notebook: this.notebook,
       proposeSupervisor: (caller, proposal) => proposeSupervisor(this, caller, proposal),
@@ -268,6 +273,8 @@ export class Office {
       sourceContext: () => this.sourceContext(),
       services: this.services,
       meetings: this.meetings,
+      mandates: this.mandates,
+      authority: this.mandates,
     });
   }
 
@@ -315,6 +322,8 @@ export class Office {
         paused: true,
       });
     }
+    // Kontor: each supervisor's 1.0 responsibility, routine and grants become one mandate, once.
+    this.mandates.adoptLegacy();
     this.delegation.resume();
     this.meetings.resume();
   }
@@ -696,53 +705,36 @@ export class Office {
       briefing,
       office: this.officeStats(),
       runtime: this.runtimeStatus,
+      ...this.mandates.snapshot(),
       lastEventId: this.bus.lastEventId,
     };
   }
 
-  /** The office's shared counters, from records. */
-  officeStats(now = new Date()): OfficeStats {
-    const today = localDate(now, TIMEZONE);
-    const delivered = new Set(this.store.briefingDeliveries().map((at) => localDate(new Date(at), TIMEZONE)));
-    // A streak counts days in a row with a briefing. A weekend counts when it had one, and never breaks
-    // it. Today counts once delivered, and doesn't break it before.
-    let day = delivered.has(today) ? today : addDays(today, -1);
-    let briefingStreak = 0;
-    for (; ; day = addDays(day, -1)) {
-      if (!isWeekday(day) && !delivered.has(day)) continue;
-      if (!delivered.has(day)) break;
-      briefingStreak++;
-    }
+  /**
+   * The office's shared counters. Kontor dropped the game and the turn budget: energy, experience, the
+   * briefing streak and the day's turns are no longer counted, and money caps took the budget's place
+   * (docs/v2/03-technical-plan.md › Budgets and cost). The fields stay, at 0, until the shared types
+   * drop them.
+   */
+  officeStats(): OfficeStats {
     return {
-      turnsToday: this.store.usageSince(zonedInstant(today, "00:00", TIMEZONE)).turns,
-      dailyTurnLimit: this.dailyTurnLimit(),
+      turnsToday: 0,
+      dailyTurnLimit: 0,
       activeSupervisors: this.store.countActive("supervisor"),
       supervisorLimit: SUPERVISOR_LIMIT,
-      briefingStreak,
+      briefingStreak: 0,
       staffReviewAt: this.staffReview.lastReviewAt,
     };
   }
 
-  /** The day's turn budget: the operator's number, or the default. */
-  dailyTurnLimit(): number {
-    const set = Number(this.store.getSetting(TURN_LIMIT_SETTING));
-    return Number.isInteger(set) && set >= DAILY_TURN_RANGE.min && set <= DAILY_TURN_RANGE.max ? set : DAILY_TURN_LIMIT;
+  /** Whether the Home space spent its cap today, so background work without a mandate waits. */
+  capReached(): boolean {
+    return this.mandates.capReached();
   }
 
-  /** Whether today's turns are used up, so background work, questions, and meetings wait. */
-  turnsUsedUp(): boolean {
-    return this.store.usageSince(zonedInstant(localDate(new Date(), TIMEZONE), "00:00", TIMEZONE)).turns >= this.dailyTurnLimit();
-  }
-
-  /** The operator sets the day's turn budget. It counts from midnight, so raising it lets waiting work go on today. */
-  setDailyTurnLimit(limit: number): OfficeStats {
-    if (!Number.isInteger(limit) || limit < DAILY_TURN_RANGE.min || limit > DAILY_TURN_RANGE.max) {
-      throw new InvalidRequestError(`The day's turn budget is a whole number from ${DAILY_TURN_RANGE.min} to ${DAILY_TURN_RANGE.max}.`);
-    }
-    this.store.setSetting(TURN_LIMIT_SETTING, String(limit));
-    const stats = this.officeStats();
-    this.bus.publish({ type: "office", office: stats });
-    return stats;
+  /** Why background work waits for tomorrow, in a sentence, once the Home space spent its cap. */
+  capReachedText(): string {
+    return this.mandates.capReachedText();
   }
 
   /** The operator dismisses or resolves an item. Its supervisor's journal remembers it. */
@@ -947,7 +939,7 @@ export class Office {
         context = taken(await this.rebuildContext(conversation, options, prompt, runId));
         result = await turn(context.contextId, context.input);
       }
-      this.publishRun(this.store.addTurn(runId, result.usage, result.model));
+      this.turnDone(runId, result);
       text = result.text;
       blocker = result.blocker ?? null;
       provider = result.provider ?? null;
@@ -977,15 +969,15 @@ export class Office {
     if (!agent) throw new NotFoundError(`No agent ${task.agentId}`);
     const run = task.runId
       ? this.store.getRun(task.runId)!
-      : this.openRun(agent.id, task.kind, task.title, task.responsibilityId, task.assignmentId);
+      : this.openRun(agent.id, task.kind, task.title, task.responsibilityId, task.assignmentId, task.mandateId ?? null);
     return new Promise((resolve, reject) =>
       this.queue.enqueue(task.lane ?? "background", () => this.executeTask(run.id, task).then(resolve, reject)),
     );
   }
 
   /** Records a new queued run. */
-  openRun(agentId: string, kind: RunKind, title: string, responsibilityId: string | null = null, assignmentId: string | null = null): Run {
-    const run = this.store.createRun({ agentId, kind, title, responsibilityId, assignmentId });
+  openRun(agentId: string, kind: RunKind, title: string, responsibilityId: string | null = null, assignmentId: string | null = null, mandateId: string | null = null): Run {
+    const run = this.store.createRun({ agentId, kind, title, responsibilityId, assignmentId, mandateId });
     this.publishRun(run);
     return run;
   }
@@ -1117,6 +1109,10 @@ export class Office {
       if (trusted && (agent.status !== "active" || agent.role !== "supervisor" || !agent.trustedDeveloper)) {
         throw new Error("The operator revoked Trusted developer access for this task.");
       }
+      // Money: a run whose cap is reached doesn't start, and one that reaches it while streaming stops.
+      const refused = this.mandates.refuseStart(this.store.getRun(runId)!);
+      if (refused) throw new Error(refused);
+      const guard = this.mandates.guard(this.store.getRun(runId)!);
       // A worker has no responsibility of its own: it works under its supervisor's, the run's.
       const responsibility =
         this.store.activeResponsibilityOf(agent.id) ?? (task.responsibilityId ? this.store.getResponsibility(task.responsibilityId) : null);
@@ -1143,8 +1139,10 @@ ${task.instructions}`,
         input: memory ? `${memory}\n\n${task.input}` : task.input,
         model,
         timeoutMs: task.timeoutMs ?? this.turnTimeoutMs,
+        ...(guard && { signal: guard.signal }),
         onToolCall: (call) => this.gateway.call(caller, call),
         onEvent: (event) => {
+          if (event.type === "usage") guard?.usage(event.usage, event.model ?? model?.model);
           if (event.type === "delta" && task.conversationId) this.bus.publish({ type: "delta", runId, conversationId: task.conversationId, text: event.text });
           if (event.type === "blocked") this.activity(agent.id, runId, "blocked", `Blocked an attempt to ${event.what}`);
           if (event.type === "web") {
@@ -1153,11 +1151,12 @@ ${task.instructions}`,
           }
         },
       });
-      this.publishRun(this.store.addTurn(runId, result.usage, result.model));
+      const run = this.turnDone(runId, result);
       text = result.text;
       blocker = result.blocker ?? null;
       provider = result.provider ?? null;
-      if (result.status === "completed") this.finishRun(runId, "done");
+      if (guard?.stopped) this.finishRun(runId, "failed", this.mandates.stoppedAtCap(run, guard.stopped));
+      else if (result.status === "completed") this.finishRun(runId, "done");
       else this.finishRun(runId, "failed", result.error ?? `The turn was ${result.status}`);
     } catch (error) {
       this.finishRun(runId, "failed", errorText(error));
@@ -1291,6 +1290,14 @@ ${task.instructions}`,
     const summary =
       state === "done" ? `${run.title}: done, ${run.turns} turn${run.turns === 1 ? "" : "s"}, ${tokens} tokens${on}` : `${run.title}: failed. ${error}`;
     this.activity(run.agentId, runId, state === "done" ? "run_finished" : "run_failed", summary);
+  }
+
+  /** Records a turn's usage and cost, and publishes the run and the money spent. */
+  private turnDone(runId: string, result: TurnResult): Run {
+    const run = this.store.addTurn(runId, result.usage, result.model);
+    this.publishRun(run);
+    this.mandates.spent(run);
+    return run;
   }
 
   private publishRun(run: Run) {

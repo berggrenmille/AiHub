@@ -14,6 +14,7 @@ import { POLICY_LIMIT } from "../staff/policy.ts";
 import { VIEW_PROGRAM_LIMIT } from "@aihub/views";
 import { MEETING_DECISIONS, MEETING_TASKS } from "../limits.ts";
 import { defineTool, type GatewayTool } from "./gateway.ts";
+import { MANDATE_TOOLS } from "./mandate-tools.ts";
 
 // Read-only office tools for Milestone 1. Each tool names who may call it; the gateway enforces that.
 
@@ -1195,4 +1196,5 @@ export const OFFICE_TOOLS: GatewayTool[] = [
   passTool,
   nextRoundTool,
   concludeMeetingTool,
+  ...MANDATE_TOOLS,
 ];

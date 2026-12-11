@@ -176,7 +176,7 @@ export async function approveTeam(office: Office, id: string, request: ApproveTe
   const hired: string[] = [];
   for (const proposal of hiring) {
     const own = request.members[proposal.id] ?? {};
-    await approveProposal(office, proposal.id, { sourcePath: own.sourcePath, unsafe: own.unsafe ?? [], quiet: true });
+    await approveProposal(office, proposal.id, { sourcePath: own.sourcePath, unsafe: own.unsafe ?? [], quiet: true, by: by === "chief" ? "chief_of_staff" : "operator" });
     hired.push(proposal.payload.profile.name);
   }
   for (const proposal of members.filter((candidate) => candidate.status === "pending" && leaveOut.has(candidate.id))) {

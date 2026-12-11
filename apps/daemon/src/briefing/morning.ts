@@ -17,6 +17,9 @@ export async function collectSections(office: Office, now = new Date()): Promise
     if (routine.trigger.type !== "briefing" || routine.paused || !routine.responsibilityId) continue;
     // An ended responsibility, such as an expired mandate, reports nothing more.
     if (!store.isResponsibilityActive(routine.responsibilityId)) continue;
+    // Kontor: a paused or ended mandate reports nothing either.
+    const mandate = office.mandates.forResponsibility(routine.responsibilityId);
+    if (mandate && mandate.status !== "active") continue;
     const owner = store.getAgent(routine.ownerId);
     const responsibility = store.getResponsibility(routine.responsibilityId)!;
     if (!owner) continue;

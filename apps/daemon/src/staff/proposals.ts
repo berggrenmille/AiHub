@@ -95,7 +95,11 @@ export async function previewProposal(office: Office, id: string, sourcePath = "
  * that breaks the data boundary needs its tick: a required one blocks approval without it, and an
  * optional one is left out (DESIGN.md › Authority and data boundaries).
  */
-export async function approveProposal(office: Office, id: string, options: { sourcePath?: string; unsafe?: string[]; quiet?: boolean } = {}): Promise<Proposal> {
+export async function approveProposal(
+  office: Office,
+  id: string,
+  options: { sourcePath?: string; unsafe?: string[]; quiet?: boolean; by?: "operator" | "chief_of_staff" } = {},
+): Promise<Proposal> {
   const { store, bus, notebook } = office;
   const proposal = store.getProposal(id);
   if (!proposal) throw new NotFoundError(`No proposal ${id}`);
@@ -181,6 +185,8 @@ export async function approveProposal(office: Office, id: string, options: { sou
   });
   // The operator approved the reader with the supervisor, so its code is pinned from now on.
   if (readerId) office.toolsmith.approve(readerId);
+  // Kontor: the new responsibility, routine and grants are one mandate, at the level the grants imply.
+  office.mandates.adoptLegacy(options.by ?? "operator");
 
   const connection = hired.connection ? await verifyConnection(store, hired.connection.id, office.sourceContext()) : null;
   notebook.syncProfile(hired.agentId);
@@ -241,7 +247,7 @@ export async function approveOnOwn(office: Office, id: string): Promise<string |
   if (source && source.kind !== "service") return null;
   if (!permissions.unsafeGrants && unsafe.some((grant) => grant.required)) return null;
   try {
-    await approveProposal(office, id, { unsafe: permissions.unsafeGrants ? unsafe.map((grant) => grant.key) : [] });
+    await approveProposal(office, id, { unsafe: permissions.unsafeGrants ? unsafe.map((grant) => grant.key) : [], by: "chief_of_staff" });
   } catch (error) {
     return `The operator lets you set teams up without asking, but approving it failed: ${error instanceof Error ? error.message : String(error)} The card waits for them.`;
   }

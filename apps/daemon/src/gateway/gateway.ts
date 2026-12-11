@@ -9,6 +9,7 @@ import type { ToolCall, ToolOutcome, ToolSpec } from "../runtime/types.ts";
 import type { SourceContext } from "../sources/source.ts";
 import type { AgentRecord, Store } from "../store/store.ts";
 import type { Services } from "../services/services.ts";
+import type { Mandates } from "../mandates/mandates.ts";
 
 /** Who is calling: identified from the active run, never from anything the model says. */
 export interface Caller {
@@ -93,12 +94,36 @@ export interface OfficeServices {
   /** Services that reach outside accounts, and the calls staff may make on them. */
   services: Services | null;
   meetings: MeetingService | null;
+  /** Mandates, spaces and the ledger (Kontor), for the tools the Chief of Staff manages them with. */
+  mandates?: Mandates | null;
+  /** Checks every call against the run's mandate and writes its receipt. Without one, calls run as in 1.0. */
+  authority?: GatewayAuthority | null;
+}
+
+/** What a tool tells the ledger about the call it just made. */
+export interface LedgerNote {
+  /** The receipt's line, when the tool knows better than its class does. */
+  summary?: string;
+  /** What putting it back needs, for a tool whose inverse is registered without a capture of its own. */
+  undo?: unknown;
 }
 
 export interface ToolContext extends OfficeServices {
   caller: Caller;
   agent: AgentRecord;
   store: Store;
+  /** Filled in by the tool, read by the ledger once it returns. */
+  ledger: LedgerNote;
+}
+
+/**
+ * Mandates in the gateway (docs/v2/03-technical-plan.md › Authority and undo). Before a call it
+ * classifies the operation and checks it against the run's mandate; after it, it writes the receipt.
+ */
+export interface GatewayAuthority<Ticket = unknown> {
+  /** `allowed`: the operator already allowed this call, such as on an ask, so only the receipt is written. */
+  before(caller: Caller, tool: GatewayTool, input: Record<string, unknown>, agent: AgentRecord, allowed: boolean): Promise<{ go: true; ticket: Ticket } | { go: false; text: string }>;
+  after(ticket: Ticket, outcome: { ok: true; ledger: LedgerNote } | { ok: false; error: string }): void;
 }
 
 export interface GatewayTool<Input extends z.ZodType = z.ZodType> {
@@ -160,7 +185,8 @@ export class Gateway {
     return RUN_KINDS.map((kind) => ({ kind, tools: this.specsFor(caller, kind).map((tool) => tool.name) })).filter((entry) => entry.tools.length > 0);
   }
 
-  async call(caller: Caller, call: ToolCall): Promise<ToolOutcome> {
+  /** Runs one tool call. `allowed`: the operator allowed it on an ask, so the mandate isn't checked again. */
+  async call(caller: Caller, call: ToolCall, options: { allowed?: boolean } = {}): Promise<ToolOutcome> {
     const tool = this.tools.get(call.name);
     const agent = this.store.getAgentRecord(caller.agentId);
     if (!tool || !agent || !permits(tool, agent, caller, this.store.getRun(caller.runId)?.kind, this.store)) {
@@ -175,6 +201,14 @@ export class Gateway {
     if (!input.success) {
       return this.refuse(caller, call.name, `Invalid arguments for ${call.name}: ${z.prettifyError(input.error)}`);
     }
+    const authority = this.services.authority ?? null;
+    let ticket: unknown = null;
+    if (authority) {
+      const checked = await authority.before(caller, tool, input.data as Record<string, unknown>, agent, options.allowed === true);
+      if (!checked.go) return this.refuse(caller, call.name, checked.text);
+      ticket = checked.ticket;
+    }
+    const ledger: LedgerNote = {};
     try {
       const services = {
         notebook: this.services.notebook ?? null,
@@ -192,12 +226,17 @@ export class Gateway {
         sourceContext: this.services.sourceContext ?? null,
         services: this.services.services ?? null,
         meetings: this.services.meetings ?? null,
+        mandates: this.services.mandates ?? null,
+        authority,
       };
-      const text = await tool.run(input.data, { caller, agent, store: this.store, ...services });
+      const text = await tool.run(input.data, { caller, agent, store: this.store, ledger, ...services });
       this.record(caller, "tool_call", `Used ${call.name}`, { tool: call.name, arguments: input.data });
+      authority?.after(ticket, { ok: true, ledger });
       return { ok: true, text };
     } catch (error) {
-      return this.refuse(caller, call.name, `${call.name} failed: ${error instanceof Error ? error.message : String(error)}`);
+      const reason = error instanceof Error ? error.message : String(error);
+      authority?.after(ticket, { ok: false, error: reason });
+      return this.refuse(caller, call.name, `${call.name} failed: ${reason}`);
     }
   }
 
