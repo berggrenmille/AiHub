@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Kontor mock: a mandate</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;600;700&display=swap">
+<script src="art.js"></script>
+<style>
+.stage{align-items:stretch;justify-content:flex-start}
+.page{flex:1;display:flex;gap:48px;padding:0 26px 0 22px;align-items:flex-start}
+.col{flex:1;min-width:0}.side{flex:0 0 340px;padding-top:8px}
+.back{font-size:14px;color:var(--muted);font-weight:500}
+.head{display:flex;gap:22px;align-items:flex-end;margin:2px 0 14px}
+h1{margin:0 0 4px;font-size:27px;font-weight:700;letter-spacing:-.015em}
+.head p{margin:0 0 12px;color:var(--muted)}
+h2{margin:0 0 4px;font-size:17px;font-weight:700}
+.r{display:flex;border-top:1px solid var(--line);padding:10px 0}
+.r .k{flex:0 0 124px;font-weight:600;color:var(--muted);font-size:14.5px}
+.r .v{flex:1}.r ul{margin:0;padding:0;list-style:none}.r li{padding:1px 0}
+.r .d{color:var(--muted)}
+.levels{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line2);border-radius:10px;overflow:hidden}
+.levels div{padding:8px 12px 9px;border-right:1px solid var(--line2);font-size:13.5px;color:var(--muted);background:var(--chip)}
+.levels div:last-child{border-right:0}
+.levels b{display:block;font-size:15px;color:var(--text)}
+.levels .on{background:var(--text);color:#C3CAD8}.levels .on b{color:var(--bg)}
+table.led{width:100%;border-collapse:collapse;font-size:14.5px}
+.led td{padding:6px 0;border-bottom:1px solid var(--line)}
+.led td.t{width:66px;color:var(--muted)}.led td.c{width:64px;text-align:right;padding-right:14px}
+.led .ask{color:#C2501F;font-weight:600}
+.sug{display:flex;gap:12px;margin-top:22px;border-top:1px solid var(--line2);padding-top:14px}
+.sug p{margin:2px 0 10px}.acts{display:flex;gap:8px}
+</style></head>
+<body><div class="app" id="app"></div>
+<script>
+const page=`<div class="page"><div class="col">
+ <div class="back">&larr; Office</div>
+ <div class="head"><svg width="172" height="214" viewBox="0 0 172 214" style="flex:none">${pod(0,0,172,214,castOf('Linus'))}</svg>
+  <div><h1>Shopping</h1><p>Held by Linus since 12 October. Runs on Haiku 5.5, about $0.21 a week.</p><div class="acts"><span class="btn">Talk to Linus</span><span class="btn">Pause</span><span class="btn">Change model</span></div></div></div>
+ <div class="r"><div class="k">Job</div><div class="v">Keep the weekly groceries ordered from Mathem, delivered on Thursdays.</div></div>
+ <div class="r"><div class="k">Authority</div><div class="v"><div class="levels"><div><b>Watch</b>Reads the list and the shop</div><div><b>Prepare</b>Fills the basket</div><div><b>Act</b>Books the delivery slot</div><div class="on"><b>Spend</b>Pays, up to the cap</div></div></div></div>
+ <div class="r"><div class="k">Caps</div><div class="v">500 kr an order. 2,400 kr a month. $0.40 a day for the model.</div></div>
+ <div class="r"><div class="k">May</div><div class="v"><ul><li>Swap a sold-out item for the same thing from another brand</li><li>Add what you put on the shared list before Wednesday 18:00</li></ul></div></div>
+ <div class="r"><div class="k">Never</div><div class="v"><ul><li>Alcohol</li><li>Anything over 150 kr that is not on the list</li><li>Change the delivery address</li></ul></div></div>
+ <div class="r"><div class="k">Runs</div><div class="v">Wednesdays at 18:00, and when the shared list changes.</div></div>
+ <div class="r"><div class="k">Asks you</div><div class="v">Between 08:00 and 21:00. Outside those hours he waits.</div></div>
+ <div class="r"><div class="k">Has learned</div><div class="v"><ul><li>Oat milk in place of soy <span class="d">3 Dec</span></li><li>No coriander <span class="d">19 Nov</span></li></ul></div></div>
+</div><div class="side">
+ <h2>Last 8 orders</h2>
+ <table class="led"><tr><td class="t">10 Dec</td><td class="c">612 kr</td><td class="ask">Waiting for you</td></tr><tr><td class="t">3 Dec</td><td class="c">487 kr</td><td>Sent unchanged</td></tr><tr><td class="t">26 Nov</td><td class="c">498 kr</td><td>Sent unchanged</td></tr><tr><td class="t">19 Nov</td><td class="c">455 kr</td><td>You took out the coriander</td></tr><tr><td class="t">12 Nov</td><td class="c">500 kr</td><td>Stopped at the cap</td></tr><tr><td class="t">5 Nov</td><td class="c">471 kr</td><td>Sent unchanged</td></tr><tr><td class="t">29 Oct</td><td class="c">500 kr</td><td>Stopped at the cap</td></tr><tr><td class="t">22 Oct</td><td class="c">463 kr</td><td>Sent unchanged</td></tr></table>
+ <div class="sug">${portrait('Vera',44,{talking:true})}<div><h2>Vera suggests a cap of 650 kr</h2><p>Two orders stopped at 500 kr this autumn, and this week's is 112 kr over.</p><div class="acts"><span class="btn pri">Raise to 650 kr</span><span class="btn">Keep 500 kr</span></div></div></div>
+</div></div>`;
+document.getElementById('app').innerHTML=chrome('Office',page);
+</script></body></html>

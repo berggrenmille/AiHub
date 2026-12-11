@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Kontor idea: your desk</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;600;700&display=swap">
+<script src="../art.js"></script></head>
+<body><div class="app" id="app"></div>
+<script>
+// Idea 2: you sit at your own desk. Whoever needs you walks up; everyone else is at work behind them.
+const W=1216,H=760,WALL=252;
+let s=`<defs>${skyDefs()}<clipPath id="st"><rect width="${W}" height="${H}" rx="22"/></clipPath></defs><g clip-path="url(#st)">`;
+s+=`<rect width="${W}" height="${WALL}" fill="${P.wall}"/><rect y="${WALL-8}" width="${W}" height="8" fill="${P.trim}"/>`;
+[50,286,522,758,994].forEach((x,i)=>{ s+=`<rect x="${x}" y="38" width="172" height="150" rx="8" fill="url(#sky)" stroke="${P.frame}" stroke-width="6"/>`;
+  if(night) s+=[0,1,2,3].map(q=>`<circle cx="${x+18+((i*37+q*43)%136)}" cy="${52+((i*19+q*29)%110)}" r="${1.2+(q%2)*0.6}" fill="#fff" opacity="0.85"/>`).join('')+(i===3?`<circle cx="${x+120}" cy="80" r="15" fill="#F4F1DE"/>`:'');
+  else s+=(i===1?`<circle cx="${x+48}" cy="84" r="19" fill="#FFF1A8"/>`:'')+(i!==1?`<ellipse cx="${x+60+i*14}" cy="${96-i*6}" rx="30" ry="9" fill="#fff" opacity="0.9"/>`:'');
+  s+=`<path d="M${x+86} 41 V185 M${x+3} 113 H${x+169}" stroke="${P.frame}" stroke-width="4"/>`; });
+s+=`<circle cx="254" cy="84" r="20" fill="#F8FAFC" stroke="${P.frame}" stroke-width="4"/><path d="M254 84 V73" stroke="#1E293B" stroke-width="2.6" stroke-linecap="round" transform="rotate(${night?320:246} 254 84)"/><path d="M254 84 V69" stroke="#1E293B" stroke-width="1.6" stroke-linecap="round" transform="rotate(${night?240:72} 254 84)"/>`;
+s+=`<rect y="${WALL}" width="${W}" height="${H-WALL}" fill="${P.floor}"/>`;
+for(let i=-18;i<=18;i++) s+=`<path d="M${608+i*110*0.22} ${WALL} L${608+i*110} ${H}" stroke="${P.plank}" stroke-width="1.5"/>`;
+[300,372,470,600].forEach(y=>{ s+=`<path d="M0 ${y} H${W}" stroke="${P.plank}" stroke-width="1" opacity="0.6"/>`; });
+// far row
+[['Nils',322],['Ines',498],['Hugo',674],['Sixten',850]].forEach(([n,cx])=>{ const c=castOf(n);
+  s+=`<ellipse cx="${cx}" cy="300" rx="66" ry="11" fill="${looks[n].clothing}" opacity="0.32"/>`+place(station(n,c[2],'',{noPlate:true}),cx-50,214,100)+`<text x="${cx}" y="323" text-anchor="middle" font-size="12.5" font-weight="700" fill="${P.text}">${n}</text><text x="${cx}" y="338" text-anchor="middle" font-size="11.5" font-weight="500" fill="${P.muted}">${c[3]}</text>`; });
+s+=plant(1120,262,1.1)+plant(64,262,1.1);
+// middle row
+[['Elin',14],['Oskar',166],['Rut',884],['Maja',1038]].forEach(([n,x])=>{ const c=castOf(n); s+=`<ellipse cx="${x+80}" cy="457" rx="96" ry="15" fill="${looks[n].clothing}" opacity="0.32"/>`+place(station(n,c[2],c[3]),x,318,160); });
+// the people at your desk
+const stand=(n,pose,cx,k,o)=>`<svg x="${cx-40*k}" y="${648-102*k}" width="${80*k}" height="${134*k}" viewBox="30 4 80 134" overflow="visible">${standing(looks[n],pose,o)}</svg>`;
+const nameTag=(cx,y,t)=>{ const w=t.length*7.4+20; return `<rect x="${cx-w/2}" y="${y}" width="${w}" height="23" rx="11.5" fill="${P.tag}"/><text x="${cx}" y="${y+16}" text-anchor="middle" font-size="12.5" font-weight="700" fill="${P.tagText}">${t}</text>`; };
+s+=stand('Saga','holding',812,1.62,{frown:true})+nameTag(812,484,'Saga');
+s+=stand('Linus','raised',656,1.8)+nameTag(650,468,'Linus');
+s+=stand('Vera','clipboard',452,2.3,{talking:true});
+s+=`<path d="M328 512 L356 505 L328 536 Z" fill="${P.card}"/><rect x="42" y="490" width="288" height="104" rx="16" fill="${P.card}"/>`;
+s+=`<text font-size="15" fill="${P.text}"><tspan x="62" y="521"><tspan font-weight="700">Linus</tspan> has an order 112 kr over his cap.</tspan><tspan x="62" y="546"><tspan font-weight="700">Saga</tspan> can't read your new address.</tspan><tspan x="62" y="571" fill="${P.muted}">The rest ran: 14 actions, $1.84.</tspan></text>`;
+// your desk
+s+=`<path d="M22 618 H1194 L1240 ${H} H-24 Z" fill="${P.deskTop}"/><path d="M22 618 H1194 l3 8 H19 Z" fill="#fff" opacity="0.28"/>`;
+function paper(x,y,rot,n,resp,q,fact,b1,b2){ const w=316,h=118,b1w=b1.length*7+26,b2w=b2.length*7+26;
+  return `<g transform="translate(${x} ${y}) rotate(${rot})"><rect x="3" y="4" width="${w}" height="${h}" rx="7" fill="#000" opacity="0.13"/><rect width="${w}" height="${h}" rx="7" fill="#FFFDF8"/><path d="M0 7 a7 7 0 0 1 7 -7 h0 v${h} h0 a7 7 0 0 1 -7 -7 Z" fill="${ASK}"/>
+  <svg x="18" y="11" width="30" height="30" viewBox="43 13 54 54">${figure(looks[n],'rest')}</svg><text x="56" y="23" font-size="12" font-weight="600" fill="#5E6878">${n}, ${resp}</text><text x="56" y="42" font-size="15.5" font-weight="700" fill="#1B202B">${q}</text><text x="18" y="66" font-size="12.5" fill="#5E6878">${fact}</text>
+  <rect x="18" y="80" width="${b1w}" height="27" rx="7" fill="#1B202B"/><text x="${18+b1w/2}" y="98" text-anchor="middle" font-size="12.5" font-weight="600" fill="#fff">${b1}</text><rect x="${26+b1w}" y="80.5" width="${b2w}" height="26" rx="7" fill="#fff" stroke="#CBD0D9"/><text x="${26+b1w+b2w/2}" y="98" text-anchor="middle" font-size="12.5" font-weight="600" fill="#1B202B">${b2}</text></g>`; }
+s+=paper(58,632,-1.4,'Linus','Shopping','Order groceries for 612 kr?','23 items from Mathem. His cap is 500 kr an order.','Order for 612 kr','Skip this week');
+s+=paper(394,636,1.1,'Saga','Personal inbox','Let her read the new address?','Mail from the old address stopped on Tuesday.','Connect Proton','Not now');
+s+=`<g transform="translate(742 634) rotate(-0.7)"><rect x="3" y="4" width="262" height="114" rx="8" fill="#000" opacity="0.13"/><rect width="262" height="114" rx="8" fill="#FFFFFF"/><path d="M0 8 a8 8 0 0 1 8 -8 h246 a8 8 0 0 1 8 8 v12 h-262 Z" fill="#DDE2EA"/>${[0,1,2,3,4,5,6,7,8].map(i=>`<circle cx="${22+i*27}" cy="10" r="3.2" fill="#8A93A3"/>`).join('')}<text x="18" y="50" font-size="15.5" font-weight="500" fill="#8A93A3">Write to Vera</text><path d="M18 62 H244" stroke="#E6E9EF" stroke-width="1.5"/><rect x="186" y="76" width="60" height="27" rx="7" fill="#1B202B"/><text x="216" y="94" text-anchor="middle" font-size="12.5" font-weight="600" fill="#fff">Send</text></g>`;
+s+=`<g transform="translate(1024 638) rotate(1)"><rect x="3" y="4" width="160" height="104" rx="8" fill="#000" opacity="0.13"/><rect width="160" height="104" rx="8" fill="#2A3142"/><rect x="10" y="0" width="7" height="104" fill="#1B202B"/><text x="30" y="30" font-size="14.5" font-weight="700" fill="#fff">Ledger</text><text x="30" y="56" font-size="12.5" fill="#C3CAD8">14 actions since 18:00</text><text x="30" y="76" font-size="12.5" fill="#C3CAD8">$1.84 of 5.00 spent</text></g>`;
+if(night) s+=`<rect width="${W}" height="${H}" fill="#0A0D18" opacity="0.16"/>`;
+s+=`</g>`;
+document.getElementById('app').innerHTML=chrome('Office',`<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;max-height:100%;display:block">${s}</svg>`);
+</script></body></html>

@@ -18,7 +18,7 @@ A full rewrite is on the table, and it would be the wrong call. The parts of 1.0
 | Notes vault (`notes/`) | **Keep** | |
 | Views and dashboards (`views/`, `packages/views`) | **Keep, later** | Not needed for the first release; don't delete. |
 | Briefing (`briefing/`) | **Rework** | Becomes one kind of mandate; its output feeds Today. |
-| Web UI (`apps/web`) | **Rewrite** | New design system. The office (`components/office/`) and the 7,268-line `styles.css` go. |
+| Web UI (`apps/web`) | **Rewrite** | New design system, and the 7,268-line `styles.css` goes. The office (`components/office/`) is redrawn and stays the home screen (decided 2026-12-11); the generated looks in `lib/avatar.ts`, the layout in `lib/layout.ts` and the daylight in `lib/daylight.ts` carry over. |
 | Windows background service (`apps/daemon/src/windows/`, `npm run windows`) | **Replace** | A desktop shell with an installer and updates. |
 | ChatGPT apps as connectors | **Drop** | They tie connections to one vendor. MCP only. |
 | Claude sign-in inside the app | **Drop for distribution** | Against Anthropic's terms for third-party apps. |
@@ -224,7 +224,7 @@ Durations assume full-time work by one person with AI coding tools. Part-time, r
 | Phase | Weeks | Delivers | Done when |
 | --- | --- | --- | --- |
 | **0. Spikes and decisions** | 2 | Electron shell that runs the daemon, updates itself and is signed. API runtime calling three providers and a local model through the existing interface. ChatGPT sign-in from the shell. Design tokens. | Each spike works on Windows and macOS, or the plan changes. |
-| **1. Core 2.0** | 6–8 | Mandates, levels, rules, receipts with undo, money budgets. API runtime in daily use. New Today, Team, Mandate and Ledger screens. Office and game elements removed. | You run your own week on it without opening 1.0. |
+| **1. Core 2.0** | 6–8 | Mandates, levels, rules, receipts with undo, money budgets. API runtime in daily use. The office redrawn as the home screen, with new Today, Mandate and Ledger screens. Game elements (energy, experience, streaks) removed. | You run your own week on it without opening 1.0. |
 | **2. Desktop release** | 4–6 | Installers and updates for Windows and macOS. First-run flow that reaches a working mandate in five minutes. Three starter teams. Docs site. Opt-in usage statistics and crash reports. Public repository. | A stranger installs it and sets up a mandate without help. |
 | **3. Cloud: Sync** | 6–8 | Accounts and billing. Relay, phone app with notifications, second computer, encrypted backup. | A decision made on the phone is carried out at home within seconds. |
 | **4. Cloud: Always-on** | 6–8 | Cloud host per user, wake on schedule and on triggers, prepaid credits, managed connectors for Google and Microsoft. | A team runs for a week with the home computer off. |

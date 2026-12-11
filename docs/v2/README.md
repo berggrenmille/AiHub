@@ -1,11 +1,11 @@
 # AiHub 2.0: plan and vision
 
-Written 2026-12-07. The working title for 2.0 is **Kontor**.
+Written 2026-12-07, revised 2026-12-11. The name for 2.0 is **Kontor**.
 
 ## The short version
 
 - **Is there value?** Not in 1.0 as it stands, and not in the idea of a chief of staff over agents in an office: OpenAI, xAI and Anthropic now bundle that into $20–30 plans, and open source has three projects with over 100,000 stars each. There is value in a narrow position those products leave open: an agent team on your own machine, on any model, where the cost and the authority of every action are visible and enforced. 1.0's engine already does the hard part of that.
-- **What to build.** Keep the engine, rebuild the surface. Mandates with four levels of authority instead of approval cards; a ledger with a receipt and an undo for every action; money budgets instead of energy; a calm interface instead of the office; an installer for Windows and macOS; any model through API keys or local models.
+- **What to build.** Keep the engine, rebuild the surface. Mandates with four levels of authority instead of approval cards; a ledger with a receipt and an undo for every action; money budgets instead of energy; the living office kept as the home screen and redrawn; an installer for Windows and macOS; any model through API keys or local models.
 - **How it earns.** The desktop app is free and open source (Apache-2.0). A paid cloud adds the phone, a second computer, and running while your computer is off: $8, $24 and $59 a month.
 - **What to expect.** Six to eight months of full-time work to a paid cloud. The likeliest outcome is a small project; a working small business worth roughly $90,000–800,000 is perhaps a one-in-four chance; a large exit is unlikely and can't be planned. Three gates say when to stop.
 
@@ -18,25 +18,27 @@ Written 2026-12-07. The working title for 2.0 is **Kontor**.
 | [03-technical-plan.md](03-technical-plan.md) | What to keep and rebuild, the architecture, the build sequence, the risks |
 | [04-business-strategy.md](04-business-strategy.md) | Open source and the paid cloud, the cost model, running it alone, gates, exit |
 | [05-prerequisites.md](05-prerequisites.md) | Skills, accounts and decisions needed before development starts |
-| [kontor-pitch.pptx](kontor-pitch.pptx) | A 12-slide sales pitch with speaker notes |
+| [kontor-pitch.pptx](kontor-pitch.pptx) | A 14-slide sales pitch with speaker notes, using the screens below |
 
 ## Design mock
 
-Live canvas (private to its owner until shared): https://claude.ai/artifact/HvkQ98mECKGXhDRrrM5JbE
+The home screen is the living office from 1.0, redrawn with new graphics. An earlier ledger-style mock was scrapped on 2026-12-11.
 
-| Today | A mandate |
+| Day | Night |
 | --- | --- |
-| ![Today](mock/today.png) | ![A mandate](mock/mandate.png) |
+| ![The office by day](mock/office-day.png) | ![The office by night](mock/office-night.png) |
 
-| Team | Phone |
-| --- | --- |
-| ![Team](mock/team.png) | ![Phone](mock/phone.png) |
+| Screen | Picture | Mock |
+| --- | --- | --- |
+| The office | [day](mock/office-day.png), [night](mock/office-night.png) | [kontor-office.html](mock/kontor-office.html), with `?t=night` on the address for night |
+| Today | [today.png](mock/today.png) | [kontor-today.html](mock/kontor-today.html) |
+| A person, opened from the floor | [person.png](mock/person.png) | [kontor-person.html](mock/kontor-person.html) |
+| A mandate | [mandate.png](mock/mandate.png) | [kontor-mandate.html](mock/kontor-mandate.html) |
+| Phone | [phone.png](mock/phone.png) | [kontor-phone.html](mock/kontor-phone.html) |
 
-| Talking to an agent |
-| --- |
-| ![Talking to an agent](mock/talk.png) |
+The mocks open in a browser and share their drawing code in [mock/art.js](mock/art.js). All data in them is made up, and nothing in them moves or answers a click.
 
-All data in the mock is made up. The mock and the deck are on their second pass: the first read as generic, and both were redone against `.claude/skills/deslop`, a checklist of what makes an interface or a deck read as machine-made. Its worked example lists every change.
+Three other ideas for the office itself were mocked and not chosen: on 2026-12-11 the floor plan was kept. They stay in [mock/concepts/](mock/concepts/) for reference: houses cut open on a quay ([picture](mock/concepts/house.png)), the view from your own desk ([picture](mock/concepts/desk.png)) and an isometric model ([picture](mock/concepts/iso.png)). [01-vision.md](01-vision.md) lists what spoke for and against each.
 
 ## What is and isn't verified
 

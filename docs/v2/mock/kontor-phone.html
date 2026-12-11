@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Kontor mock: the phone</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;600;700&display=swap">
+<script src="art.js"></script>
+<style>
+body{width:390px;height:844px;overflow:hidden}
+.ph{width:390px;height:844px;display:flex;flex-direction:column;background:var(--bg)}
+.bar{flex:none;height:58px;display:flex;align-items:center;gap:9px;padding:6px 16px 0;font-weight:700;font-size:20px;letter-spacing:-.02em}
+.bar .sp{margin-left:auto;font-size:14px;font-weight:500;color:var(--muted);letter-spacing:0}.bar .sp b{color:var(--text);font-weight:600}
+.floor{flex:1;min-height:0;overflow:hidden}
+.tabs{flex:none;height:66px;display:flex;border-top:1px solid var(--line);background:var(--panel);padding-bottom:8px}
+.tabs div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12.5px;font-weight:500;color:var(--muted);position:relative}
+.tabs .on{color:var(--text);font-weight:700}
+.tabs .n{position:absolute;top:9px;left:calc(50% + 6px);background:var(--ask);color:var(--ask-ink);font-size:11px;font-weight:700;border-radius:999px;padding:0 6px}
+</style></head>
+<body><div class="ph" id="ph"></div>
+<script>
+const order=['Linus','Saga','Elin','Oskar','Rut','Maja','Nils','Hugo','Sixten','Ines'];
+let s=`<defs><pattern id="carpet" width="16" height="16" patternUnits="userSpaceOnUse"><rect width="16" height="16" fill="${P.carpet}"/><circle cx="4" cy="4" r="1" fill="${P.carpetDot}"/><circle cx="12" cy="12" r="1" fill="${P.carpetDot}"/></pattern></defs>`;
+// Vera's room, full width
+s+=`<rect x="12" y="0" width="366" height="222" rx="16" fill="url(#carpet)"/><ellipse cx="195" cy="170" rx="150" ry="40" fill="${looks.Vera.clothing}" opacity="0.26"/>`+plant(326,14,1.15)+place(station('Vera','working','Chief of Staff',{grand:true,talking:true}),105,36,180)+bubble(195,10,'2 things need you');
+order.forEach((n,i)=>{ const x=12+(i%2)*187, y=232+Math.floor(i/2)*258; s+=pod(x,y,179,250,castOf(n)); if(n==='Linus') s+=bubble(x+92,y+38,'Order for 612 kr?'); });
+document.getElementById('ph').innerHTML=`<div class="bar">${LOGO}Kontor<span class="sp">Spent today <b>$1.84</b> / 5.00</span></div>
+<div class="floor"><svg width="390" height="1540" viewBox="0 0 390 1540">${s}</svg></div>
+<div class="tabs"><div class="on">${ic('<path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6"/>')}Office</div><div>${ic('<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/>')}Today<span class="n">2</span></div><div><svg width="22" height="22" viewBox="46 24 48 48">${figure(looks.Vera,'rest')}</svg>Vera</div></div>`;
+</script></body></html>

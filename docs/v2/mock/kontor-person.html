@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Kontor mock: a person</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;600;700&display=swap">
+<script src="art.js"></script>
+<style>
+.panel{position:absolute;top:4px;right:14px;bottom:4px;width:440px;background:var(--card);border:1px solid var(--line);border-radius:16px;display:flex;flex-direction:column;box-shadow:0 12px 34px rgba(16,22,38,.2)}
+.ph{display:flex;gap:14px;align-items:center;padding:16px 18px 12px}
+.ph h1{margin:0 0 3px;font-size:21px;font-weight:700;letter-spacing:-.01em;display:flex;align-items:center;gap:10px}
+.ph .meta{font-size:13.5px;color:var(--muted)}
+.ph .x{margin-left:auto;align-self:flex-start;color:var(--muted);font-size:20px;line-height:1}
+.tabs{display:flex;gap:22px;padding:0 18px;border-bottom:1px solid var(--line);font-size:15px;font-weight:600;color:var(--muted)}
+.tabs span{padding:8px 0 10px}.tabs .on{color:var(--text);box-shadow:inset 0 -2px 0 var(--text)}
+.thread{flex:1;min-height:0;padding:16px 18px;display:flex;flex-direction:column;gap:13px;overflow:hidden}
+.me{align-self:flex-end;max-width:310px;background:var(--chip);border-radius:14px 14px 4px 14px;padding:9px 13px}
+.them{display:flex;gap:11px;align-items:flex-start}.them .tx{max-width:340px;padding-top:1px}
+.rcp{margin-left:45px;border-left:2px solid var(--line2);padding-left:12px;font-size:13.5px}
+.rcp div{display:flex;gap:10px;padding:3px 0}.rcp time{color:var(--muted);flex:none;width:38px}
+.rcp a{margin-left:auto;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.rcp .sum{color:var(--muted)}
+.comp{display:flex;gap:10px;padding:12px 18px 16px;border-top:1px solid var(--line)}
+.comp .in{flex:1;height:40px;border:1px solid var(--line2);border-radius:10px;display:flex;align-items:center;padding:0 13px;color:var(--muted)}
+.comp .btn{height:40px}
+</style></head>
+<body><div class="app" id="app"></div>
+<script>
+const panel=`<div class="panel">
+ <div class="ph">${portrait('Oskar',54)}<div><h1>Oskar <span class="tag">Work inbox</span></h1><div class="meta">Reading 12 new messages. Haiku 5.5, $0.31 today.</div></div><span class="x">&#x2715;</span></div>
+ <div class="tabs"><span class="on">Talk</span><span>Mandate</span><span>Ledger</span></div>
+ <div class="thread">
+  <div class="me">Unsubscribe me from the newsletters I never open.</div>
+  <div class="them">${portrait('Oskar',34,{talking:true})}<div class="tx">Three senders had no opens in 90 days. I unsubscribed from all three and moved their old mail to Newsletters.</div></div>
+  <div class="rcp"><div><time>08:08</time>Unsubscribed from Product Hunt Daily<a>Undo</a></div><div><time>08:08</time>Unsubscribed from Canva offers<a>Undo</a></div><div><time>08:08</time>Unsubscribed from Medium Daily Digest<a>Undo</a></div><div><time>08:09</time>Moved 41 messages to Newsletters<a>Undo</a></div><div class="sum">4 actions at the Act level, $0.02</div></div>
+  <div class="me">Keep Medium. I read that one on the phone.</div>
+  <div class="them">${portrait('Oskar',34,{talking:true})}<div class="tx">Subscribed again. I added a rule to the mandate so it stays.</div></div>
+  <div class="rcp"><div><time>08:11</time>Subscribed to Medium Daily Digest<a>Undo</a></div><div><time>08:11</time>Added to Never: unsubscribe from Medium<a>Remove</a></div><div class="sum">2 actions, $0.01</div></div>
+ </div>
+ <div class="comp"><div class="in">Write to Oskar</div><span class="btn pri">Send</span></div>
+</div>`;
+document.getElementById('app').innerHTML=chrome('Office',office({focus:'Oskar'})+panel);
+</script></body></html>

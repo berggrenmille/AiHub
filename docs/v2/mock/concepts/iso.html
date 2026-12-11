@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Kontor idea: the model</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;600;700&display=swap">
+<script src="../art.js"></script></head>
+<body><div class="app" id="app"></div>
+<script>
+// Idea 3: the same floor as a model seen from above one corner (isometric).
+const W=1216,H=760,A=30,B=15,GX=22.5,GY=15.5,WH=100,ox=503,oy=146;
+const pt=(gx,gy,z=0)=>[ox+(gx-gy)*A, oy+(gx+gy)*B-z];
+const d=pts=>'M'+pts.map(p=>p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' L')+' Z';
+const poly=(pts,fill,extra='')=>`<path d="${d(pts)}" fill="${fill}" ${extra}/>`;
+const rectG=(gx,gy,w,dp,z=0)=>[pt(gx,gy,z),pt(gx+w,gy,z),pt(gx+w,gy+dp,z),pt(gx,gy+dp,z)];
+function box(gx,gy,w,dp,h,col,z0=0){
+  return poly([pt(gx,gy+dp,z0+h),pt(gx+w,gy+dp,z0+h),pt(gx+w,gy+dp,z0),pt(gx,gy+dp,z0)],shade(col,.13))+poly([pt(gx+w,gy,z0+h),pt(gx+w,gy+dp,z0+h),pt(gx+w,gy+dp,z0),pt(gx+w,gy,z0)],shade(col,.27))+poly(rectG(gx,gy,w,dp,z0+h),col); }
+const decal=(gx,gy,t,op=0.78)=>{ const f=pt(gx,gy); return `<text transform="matrix(1 0.5 -1 0.5 ${f[0].toFixed(1)} ${f[1].toFixed(1)})" font-size="12.5" font-weight="700" fill="${P.text}" opacity="${op}">${t}</text>`; };
+const potted=(gx,gy,k=1)=>{ const p=pt(gx,gy); return plant(p[0]-16*k,p[1]-40*k,k); };
+function badge(st){
+  if(st==='queued') return `<circle cx="92" cy="22" r="2" fill="#f8fafc"/><circle cx="98" cy="15" r="3" fill="#f8fafc"/><ellipse cx="114" cy="6" rx="15" ry="10" fill="#f8fafc"/><circle cx="108" cy="6" r="1.8" fill="#64748b"/><circle cx="114" cy="6" r="1.8" fill="#64748b"/><circle cx="120" cy="6" r="1.8" fill="#64748b"/>`;
+  if(st==='access') return `<circle cx="106" cy="16" r="11" fill="${ASK}" stroke="#fff" stroke-width="1.6"/><path d="M102.4 15.5 v-2.8 a3.6 3.6 0 0 1 7.2 0 v2.8" stroke="#fff" stroke-width="1.9" fill="none"/><rect x="100.4" y="15" width="11.2" height="8" rx="1.8" fill="#fff"/>`;
+  if(st==='done') return `<circle cx="106" cy="16" r="11" fill="#22C55E" stroke="#fff" stroke-width="1.6"/><path d="M100.6 16.2 l3.7 3.7 l6.4 -7" stroke="#fff" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+  if(st==='reviewing') return `<circle cx="108" cy="14" r="6.5" fill="none" stroke="#8B5CF6" stroke-width="2.6"/><path d="M112.6 18.6 l5.4 5.4" stroke="#8B5CF6" stroke-width="3.2" stroke-linecap="round"/>`;
+  return ''; }
+// one desk with its person: px,py is the back corner of a 4 x 5 tile plot
+function ws(px,py,c,o={}){ const [n,resp,st,sub]=c,k=looks[n],s=0.9,DH=26; let r='';
+  if(resp) r+=poly(rectG(px+0.25,py+0.3,3.5,4.4),k.clothing,`opacity="0.3"`)+poly(rectG(px+0.25,py+0.3,3.5,4.4),'none',`stroke="${k.clothing}" stroke-opacity="0.55" stroke-width="2" stroke-linejoin="round"`);
+  const Pm=pt(px+2.0,py+2.6,DH);
+  r+=`<ellipse cx="${Pm[0]-14}" cy="${Pm[1]+DH+26}" rx="66" ry="14" fill="#000" opacity="${P.shadow}"/>`;
+  r+=`<rect x="${Pm[0]-23}" y="${Pm[1]-62}" width="48" height="66" rx="16" fill="${P.chair}"/><rect x="${Pm[0]-18}" y="${Pm[1]-57}" width="38" height="48" rx="12" fill="${P.chairHi}" opacity="0.55"/>`;
+  r+=`<g transform="translate(${(Pm[0]-70*s).toFixed(1)} ${(Pm[1]-84*s).toFixed(1)}) scale(${s})">${figure(k,POSE[st],o)}<g transform="translate(-6 14)">${badge(st)}</g></g>`;
+  r+=box(px+0.5,py+2.6,3.0,1.0,DH,P.deskTop);
+  r+=poly(rectG(px+1.5,py+2.95,0.95,0.32,DH+0.5),'#EEF1F6');
+  const mg=pt(px+0.95,py+3.15,DH); r+=`<rect x="${mg[0]-5}" y="${mg[1]-10}" width="10" height="10.5" rx="2.4" fill="${k.accent}"/>`;
+  const m0=pt(px+2.92,py+2.86,DH), m1=pt(px+3.46,py+2.86,DH), up=(p,z)=>[p[0],p[1]-z];
+  r+=`<path d="M${((m0[0]+m1[0])/2).toFixed(1)} ${((m0[1]+m1[1])/2-9).toFixed(1)} v9" stroke="#596273" stroke-width="4.5"/>`+poly([up(m0,31),up(m1,31),up(m1,8),up(m0,8)],SCREEN[st],`stroke="#232833" stroke-width="4.5" stroke-linejoin="round"`);
+  const pc=pt(px+2.0,py+3.6,11), pw=Math.max(112,(n.length+resp.length)*6.5+(resp?36:26),sub.length*4.8+26);
+  const plate=`<rect x="${pc[0]-pw/2}" y="${pc[1]-14}" width="${pw}" height="31" rx="9" fill="${P.plate}"/><text x="${pc[0]}" y="${pc[1]-0.5}" text-anchor="middle" font-size="12.5" fill="#fff"><tspan font-weight="700">${n}</tspan>${resp?`<tspan dx="7" font-weight="500" fill="${P.plateSub}">${resp}</tspan>`:''}</text><text x="${pc[0]}" y="${pc[1]+11}" text-anchor="middle" font-size="9.6" font-weight="500" fill="${st==='access'||st==='approval'?'#FFA47E':P.plateSub}">${sub}</text>`;
+  return {svg:r,plate,head:[Pm[0],Pm[1]-84*s+23*s]}; }
+let s=`<defs>${skyDefs()}<clipPath id="st"><rect width="${W}" height="${H}" rx="22"/></clipPath></defs><g clip-path="url(#st)"><rect width="${W}" height="${H}" fill="${P.chip}"/>`;
+// slab, floor, walls
+s+=poly([pt(0,GY),pt(GX,GY),pt(GX,GY,-16),pt(0,GY,-16)],shade(P.shell,.05))+poly([pt(GX,0),pt(GX,GY),pt(GX,GY,-16),pt(GX,0,-16)],shade(P.shell,.2));
+s+=poly(rectG(0,0,GX,GY),P.floor);
+for(let g=1;g<GY;g++){ const a=pt(0,g),b=pt(GX,g); s+=`<path d="M${a[0]} ${a[1]} L${b[0]} ${b[1]}" stroke="${P.plank}" stroke-width="1.2"/>`; }
+s+=poly([pt(0,0),pt(0,GY),pt(0,GY,WH),pt(0,0,WH)],P.wall)+poly([pt(0,0),pt(GX,0),pt(GX,0,WH),pt(0,0,WH)],shade(P.wall,.05));
+s+=poly([pt(0,0,WH),pt(0,GY,WH),pt(-0.3,GY,WH),pt(-0.3,-0.3,WH),pt(GX,-0.3,WH),pt(GX,0,WH)],P.trim);
+const fr=`stroke="${P.frame}" stroke-width="4" stroke-linejoin="round"`;
+[1.6,5.8,10,14.2,18.4].forEach(g=>{ s+=poly([pt(g,0,36),pt(g+2.7,0,36),pt(g+2.7,0,86),pt(g,0,86)],'url(#sky)',fr); });
+[1.6,5.6,9.6,12.6].forEach(g=>{ s+=poly([pt(0,g,36),pt(0,g+2.4,36),pt(0,g+2.4,86),pt(0,g,86)],'url(#sky)',fr); });
+// the chief of staff's glass room
+s+=poly(rectG(0,0,6,7),P.carpet);
+s+=poly(rectG(0.6,2.2,4.8,4.2),looks.Vera.clothing,'opacity="0.26"');
+s+=box(0.15,0.5,0.7,2.4,62,P.wood);
+['#e2566e','#4f7cff','#f0a33a','#2bb3a3','#8a63d2','#d4b13a','#3c9d4e','#e07a3f'].forEach((c,i)=>{ [18,40].forEach((z,j)=>{ s+=poly([pt(0.86,0.65+i*0.27,z+16-(i+j)%3*2),pt(0.86,0.65+i*0.27+0.2,z+16-(i+j)%3*2),pt(0.86,0.65+i*0.27+0.2,z),pt(0.86,0.65+i*0.27,z)],[c,'#5a6b7d','#c94f9b'][(i+j)%3===0?0:(i+j)%3===1?0:0]); }); });
+s+=potted(5.1,0.9,1.1);
+let over='';
+const vera=ws(1.2,1.6,['Vera','','working','Chief of Staff'],{talking:true}); s+=vera.svg; over+=vera.plate;
+const gl=(pts)=>poly(pts,P.glass,'opacity="0.26"')+`<path d="M${pts[2][0]} ${pts[2][1]} L${pts[3][0]} ${pts[3][1]}" stroke="${P.glass}" stroke-width="3.5" stroke-linecap="round"/>`;
+s+=gl([pt(6,0),pt(6,7),pt(6,7,72),pt(6,0,72)])+gl([pt(0,7),pt(2.1,7),pt(2.1,7,72),pt(0,7,72)])+gl([pt(3.9,7),pt(6,7),pt(6,7,72),pt(3.9,7,72)]);
+over+=bubble(vera.head[0],vera.head[1]-50,'2 things need you');
+// the lounge
+s+=poly(rectG(0,7.6,6,7.9),P.tile);
+s+=box(0.2,8.2,1.0,2.4,30,P.wood)+box(0.4,8.5,0.6,0.7,24,'#3F4654',30)+box(0.45,9.6,0.3,0.3,10,'#FF8A65',30)+box(0.45,10.05,0.3,0.3,10,'#4CC9F0',30);
+s+=poly(rectG(0.2,11.2,3.9,4),'#7A5C99','opacity="0.2"');
+s+=box(0.25,11.6,0.45,3.2,42,'#3E7C8C')+box(0.25,11.3,1.7,0.34,28,'#356B79')+box(0.7,11.64,1.25,3.16,17,'#56A2B3')+box(0.25,14.8,1.7,0.34,28,'#356B79');
+s+=box(2.7,12.3,1.0,1.9,12,P.wood);
+const bb=pt(4.6,9.8), bc=pt(3.5,9.0); s+=`<ellipse cx="${bc[0]}" cy="${bc[1]-9}" rx="20" ry="14" fill="#F0A33A"/><ellipse cx="${bb[0]}" cy="${bb[1]-10}" rx="24" ry="17" fill="#E2566E"/><ellipse cx="${bb[0]-5}" cy="${bb[1]-15}" rx="12" ry="7" fill="#fff" opacity="0.18"/>`;
+s+=potted(5.3,14.6,1.05)+decal(2.6,15.1,'Lounge',0.6);
+// the desks, back to front
+const plots=[['Elin',6.5,0.4],['Oskar',10.5,0.4],['Saga',14.5,0.4],['Linus',18.5,0.4],['Rut',6.5,5.4],['Ines',10.5,5.4],['Hugo',14.5,5.4],['Maja',18.5,5.4],['Sixten',6.5,10.4],['Nils',10.5,10.4]].sort((a,b)=>(a[1]+a[2])-(b[1]+b[2]));
+plots.forEach(([n,px,py])=>{ const w=ws(px,py,castOf(n)); s+=w.svg; over+=w.plate;
+  if(n==='Maja'){ const f=pt(px+3.55,py+2.0); s+=`<svg x="${f[0]-32}" y="${f[1]-102}" width="64" height="107" viewBox="30 4 80 134" overflow="visible">${standing(looks.Helper,'holding',{lanyard:looks.Maja.clothing})}</svg>`; }
+  if(n==='Linus') over+=bubble(w.head[0],w.head[1]-50,'Order for 612 kr?'); });
+// the meeting room
+s+=poly(rectG(14.6,10.5,7.7,4.8),P.carpet);
+for(let i=0;i<4;i++) s+=box(16.0+i*1.3,11.2,0.8,0.14,34,P.chair)+box(16.0+i*1.3,11.3,0.8,0.8,15,P.chairHi);
+s+=box(15.7,12.4,5.5,1.5,24,P.deskTop);
+for(let i=0;i<4;i++) s+=box(16.0+i*1.3,14.2,0.8,0.8,15,P.chairHi)+box(16.0+i*1.3,14.9,0.8,0.14,34,P.chair);
+s+=decal(18.3,15.2,'Meeting room',0.6)+potted(21.7,11.2,1.05);
+s+=over+`</g>`;
+document.getElementById('app').innerHTML=chrome('Office',`<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;max-height:100%;display:block">${s}</svg>`);
+</script></body></html>

@@ -1,4 +1,4 @@
-# Vision: Kontor (working title)
+# Vision: Kontor
 
 Version 2.0 of AiHub. Written 2026-12-07. Read [02-market-and-value.md](02-market-and-value.md) next: it says plainly where this has value and where it doesn't.
 
@@ -62,7 +62,7 @@ Rules widen or narrow a level: "may send replies to existing customers", "never 
 
 ### 3. A receipt for everything
 
-Every action goes in the **ledger**: who did it, under which mandate, at what level, what it cost, and an undo where one exists. The ledger is the audit trail, the cost report and the memory of what happened. It replaces the activity log, the ticker and the toasts.
+Every action goes in the **ledger**: who did it, under which mandate, at what level, what it cost, and an undo where one exists. The ledger is the audit trail, the cost report and the memory of what happened. It replaces the activity log and the toasts, and its latest lines run along the bottom of the office.
 
 ### 4. Earned autonomy
 
@@ -74,51 +74,63 @@ Each agent runs on the model that fits its job. Output prices today span from $0
 
 ## What it looks like
 
-The design mock is at https://claude.ai/artifact/HvkQ98mECKGXhDRrrM5JbE (private to you until you share it). Four screens:
+Decided on 2026-12-11: the home screen is the living office from 1.0, redrawn. A ledger-style interface with abstract agent figures was mocked first and scrapped. It was calm, and it had lost what made the product its own.
 
-- **Today.** Asks, marked in yellow, then the ledger of what was done without you: agent, level, cost, undo.
-- **Team.** A table of agents grouped by space: state, mandate, activity over 24 hours, model and cost. Open handoffs below it.
-- **A mandate.** Purpose, authority, reach, schedule, budget, instructions and track record on one page.
-- **Phone.** The same asks, answerable from anywhere.
-- **Talking to an agent.** A panel beside the page you were on. The transcript carries the agent's rule changes, actions and notes as lines you can undo or edit.
-
-The direction is a ledger, because the product is about authority and receipts. Design rules for 2.0:
-
-- **Charcoal on white, one typeface.** Pale yellow means one thing: it needs your decision. It appears on an ask and on the agent asking.
-- **Rows and tables where 1.0 had cards and panels.** Figures line up and have totals.
-- **Headings are plain names** with a count or a time. No explanatory line under them.
-- **Real numbers only.** Money and plan usage replace energy, experience and streaks.
-- **Each agent has a figure**: a simple shape with eyes, in its own soft colour. The chief of staff is the one dark figure.
-- **Authority is drawn as four squares**, filled up to the level.
-- **Nothing moves unless it carries information.**
-- **Works at any width**, from a phone to a wide desktop.
-
-### Character and life
-
-The office is gone, and a plain ledger on its own reads as bland. The figures carry the life the office had, and each behaviour is tied to something real:
-
-| Behaviour | In the mock |
+| Day | Night |
 | --- | --- |
-| A figure's eyes follow its work, close when it rests, and it turns yellow and looks up when it needs you | Yes |
-| A "Now" line on Today shows who is working and on what | Yes |
-| "What Ines has learned" on a mandate lists the notes an agent keeps about you, in sentences you can edit | Yes |
-| Click a figure to talk to that agent in its own manner; the input line speaks to the chief of staff by default | Yes |
-| What an agent does while you talk shows in the conversation as ledger lines: a new rule with an undo, a mail sent with its cost, a note it learned | Yes |
-| A figure reacts when you answer its ask or widen its mandate | Planned |
-| You choose each agent's name, figure, colour and manner | Planned |
-| Drop a file or a mail on a figure to hand it over | Planned |
+| ![The office by day](mock/office-day.png) | ![The office by night](mock/office-night.png) |
 
-The mock and the deck were revised against the checklist in `.claude/skills/deslop`, which lists what makes an interface or a deck read as machine-made and how to avoid it.
+`mock/kontor-office.html` is the mock itself. Open it in a browser, and add `?t=night` to the address for the night version. All data in it is made up.
 
-## What happens to the office
+What carries over from the 1.0 office, because it is what gave it its soul:
 
-The living office is retired as the home screen. Three reasons:
+| | In 1.0 and in the redraw |
+| --- | --- |
+| The people | Every agent is a person with a generated look: skin, hair, clothes, glasses or a beanie. They type, read, hold up a clipboard and raise a hand. Temporary help wears a lanyard. |
+| The place | The chief of staff's glass office, a pod for each supervisor in that person's colour, the lounge by the entrance, the meeting room with its long table. |
+| The light | The windows show the sky at the hour it is. By night the lamps come on and the screens glow. |
+| The work, shown on the floor | A screen shows what its owner is doing. A lock, a magnifier, a thought bubble, a tick or a raised hand says where they stand, and a bubble over a desk says what they need from you. |
 
-1. The evidence says view-only visualisation is read as a gimmick. One review called a pixel-office tool "motivational theater"; what holds value is the control surface (approve, redirect, budget).
-2. Clones are plentiful, so it doesn't set the product apart.
-3. It was the source of the layout problems: a floor that has to fit sixteen pods leaves little room for content.
+What is new in the drawing:
 
-The Team screen keeps what the office was good at, seeing at a glance who is busy and who needs you. The office can return later as an optional view if users ask for it. It is not in the 2.0 scope.
+- People are larger, and their faces read from across the room.
+- Desks, chairs, screens and name plates are rounder and cleaner. A name plate carries the person's name and, under it, what they are doing now.
+- Day is a look of its own, light and warm. 1.0 was mostly seen dark.
+- The top bar shows money spent today against the cap. Energy and the briefing streak are gone.
+- One orange means "this waits for you": the bubble over a desk, the lock, the count in the top bar.
+
+The other screens are drawn in the same style:
+
+| Screen | Mock | What it shows |
+| --- | --- | --- |
+| Today | `mock/kontor-today.html` | The two people who wait for you stand at the top, each with a question and the buttons that answer it. Below is what was done since 18:00 yesterday, with its cost and an undo where one exists. |
+| A person | `mock/kontor-person.html` | Click someone on the floor and a panel opens beside the office, with tabs for the conversation, the mandate and the ledger. What they do while you talk is written into the conversation. |
+| A mandate | `mock/kontor-mandate.html` | The job, the four levels, the caps, the May and Never rules, when it runs, when its holder may ask you, what they have learned, the last eight orders, and Vera's suggestion to raise a cap. |
+| Phone | `mock/kontor-phone.html` | The same office in one column. Whoever needs you comes first. |
+
+![Today](mock/today.png)
+
+![A person, opened from the floor](mock/person.png)
+
+![A mandate](mock/mandate.png)
+
+All the mocks are stills. Walking, typing, blinking and every click are not in them.
+
+### Three ideas that were not chosen
+
+Three ideas that change the office itself were mocked on 2026-12-11 and put beside the floor plan. The floor plan was chosen the same day, so the office stays as drawn above. The three are kept in `mock/concepts/` for reference.
+
+| Idea | What changes | For | Against |
+| --- | --- | --- | --- |
+| The house, `house.html` | Three gabled houses on a quay, cut open. Each house is a space, each room a mandate, and Vera sits in the reception. | It fits the name: a Hanseatic kontor was a merchants' trading house, like the gabled ones on the quay in Bergen. Spaces become something you can see. Growth has somewhere to go: a free room, a new floor, a new house. | A room is smaller than a pod in the same window. A fourth space needs a longer quay and scrolling. |
+| Your desk, `desk.html` | You sit at your own desk. Vera and whoever needs you walk up to it, and their questions lie on the desk as papers with buttons. | The most personal of the three. What waits for you is nearest. | People at the back are small, so it says less about who is doing what. A dozen agents fill the room. |
+| The model, `iso.html` | The same floor as an isometric model. | Depth, and room for furniture and for people walking. | The smallest faces of the three, labels that cover desks, and a look many games already have. |
+
+![The house](mock/concepts/house.png)
+
+![Your desk](mock/concepts/desk.png)
+
+![The model](mock/concepts/iso.png)
 
 ## Kept, changed, dropped
 
@@ -133,7 +145,8 @@ The Team screen keeps what the office was good at, seeing at a glance who is bus
 | Responsibility, routine, grant, turn budget | **Changed.** Merged into the mandate. |
 | Approval cards for most things | **Changed.** Only outside the mandate. |
 | Sign-in to Claude and ChatGPT inside the app | **Changed.** API keys and local models first; subscriptions where the vendor allows it (see the technical plan). |
-| 2D office, experience, energy, streaks, meeting room | **Dropped.** |
+| The 2D office: people, pods, lounge, meeting room, daylight | **Kept and redrawn.** It is the home screen. |
+| Experience, energy, streaks | **Dropped.** |
 | Windows only, started from npm | **Dropped.** An installer for Windows and macOS with updates. |
 
 ## Free and paid
@@ -152,7 +165,7 @@ Prices and the full cost model are in [04-business-strategy.md](04-business-stra
 
 ## The name
 
-"AiHub" reads as one more hub. The working title here is **Kontor**: Swedish for office, a nod to where the product started, and the name of the Hanseatic League's trading posts, small outposts that did business on behalf of merchants who were somewhere else.
+"AiHub" reads as one more hub. The name is **Kontor**, chosen on 2026-12-11: Swedish for office, a nod to where the product started, and the name of the Hanseatic League's trading posts, small outposts that did business on behalf of merchants who were somewhere else.
 
 | Candidate | For | Against |
 | --- | --- | --- |

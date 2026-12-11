@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Kontor mock: Today</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;600;700&display=swap">
+<script src="art.js"></script>
+<style>
+.stage{align-items:stretch;justify-content:flex-start}
+.page{flex:1;display:flex;gap:48px;padding:4px 26px 0 22px;align-items:flex-start}
+.col{flex:1;min-width:0}.side{flex:0 0 322px;padding-top:50px}
+h1{margin:0;font-size:27px;font-weight:700;letter-spacing:-.015em;display:flex;align-items:baseline;gap:14px}
+h1 small{font-size:15px;font-weight:500;color:var(--muted);letter-spacing:0}
+h2{margin:20px 0 0;font-size:17px;font-weight:700;display:flex;align-items:center;gap:9px}
+h2 .n{font-size:13px;font-weight:700;border-radius:999px;padding:1px 9px;background:var(--chip)}h2 .n.ask{background:var(--ask);color:var(--ask-ink)}
+.ask{display:flex;gap:18px;align-items:flex-end;border-bottom:1px solid var(--line2);padding-top:6px}
+.ask .fig{flex:none;margin-bottom:-3px}
+.ask .b{padding-bottom:14px;flex:1}
+.who{font-size:13.5px;color:var(--muted);font-weight:500}
+.q{font-size:19px;font-weight:600;margin:1px 0 3px;letter-spacing:-.005em}
+.ask p{margin:0 0 10px;color:var(--muted);max-width:640px}
+.acts{display:flex;gap:8px}
+table.led{width:100%;border-collapse:collapse;font-size:14.5px;margin-top:6px}
+.led td{padding:6px 0;border-bottom:1px solid var(--line);vertical-align:middle}
+.led td.t{width:58px;color:var(--muted)}.led td.w{width:112px;font-weight:600}.led td.w span{display:flex;align-items:center;gap:8px}
+.led td.c{width:60px;text-align:right;color:var(--muted)}.led td.u{width:62px;text-align:right}
+.led a{font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.led tr.tot td{border-bottom:0;font-weight:600;padding-top:9px;color:var(--text)}
+.side .led td.w{width:76px}
+</style></head>
+<body><div class="app" id="app"></div>
+<script>
+const row=(t,n,what,cost,undo)=>`<tr><td class="t">${t}</td><td class="w"><span>${portrait(n,24)}${n}</span></td><td>${what}</td><td class="c">${cost}</td><td class="u">${undo?'<a>Undo</a>':''}</td></tr>`;
+const page=`<div class="page"><div class="col">
+ <h1>Today <small>Friday 11 December</small></h1>
+ <h2>Waiting for you <span class="n ask">2</span></h2>
+ <div class="ask"><div class="fig">${standingSvg('Linus','raised',122)}</div><div class="b"><div class="who">Linus, Shopping</div><div class="q">Order this week's groceries for 612 kr?</div><p>23 items from Mathem, delivered Thursday 17 to 19. His cap is 500 kr an order. Salmon and coffee put this one 112 kr over.</p><div class="acts"><span class="btn pri">Order for 612 kr</span><span class="btn">Order without the salmon, 498 kr</span><span class="btn">Skip this week</span></div></div></div>
+ <div class="ask"><div class="fig">${standingSvg('Saga','holding',122,{frown:true})}</div><div class="b"><div class="who">Saga, Personal inbox</div><div class="q">Let Saga read your new Proton address?</div><p>Mail forwarded from the old address stopped on Tuesday. She needs read access to the new one to go on sorting.</p><div class="acts"><span class="btn pri">Connect Proton</span><span class="btn">Not now</span></div></div></div>
+ <h2>Done since 18:00 yesterday <span class="n">14</span></h2>
+ <table class="led">
+  ${row('08:09','Vera','Gave Rut the domain renewals','$0.01')}
+  ${row('06:58','Hugo','Sent the morning brief: 6 stories, 2 on the rate decision','$0.18')}
+  ${row('06:41','Oskar','Filed 23 newsletters and drafted 4 replies','$0.11',1)}
+  ${row('06:30','Nils','Fetched closing prices. The portfolio is up 0.4%','$0.02')}
+  ${row('02:13','Sixten','Fixed the failing sync test and opened a pull request','$0.52')}
+  ${row('23:40','Rut','Matched 31 payments to invoices','$0.09',1)}
+  ${row('22:05','Elin','Moved Thursday\'s review to 11:00 after a clash','$0.03',1)}
+  ${row('21:17','Maja','Collected three quotes for the roof','$0.38')}
+  <tr class="tot"><td></td><td colspan="2"><a>6 more</a></td><td class="c">$1.84</td><td></td></tr>
+ </table>
+</div><div class="side">
+ <h2>Next</h2>
+ <table class="led"><tr><td class="t">09:00</td><td class="w">Ines</td><td>Checks the reading list</td></tr><tr><td class="t">12:00</td><td class="w">Rut</td><td>Matches new payments</td></tr><tr><td class="t">16:30</td><td class="w">Nils</td><td>Fetches closing prices</td></tr><tr><td class="t">18:00</td><td class="w">Hugo</td><td>Evening brief</td></tr></table>
+ <h2>Spent today</h2>
+ <table class="led"><tr><td class="w">Sixten</td><td>Side projects</td><td class="c">$0.52</td></tr><tr><td class="w">Maja</td><td>Research</td><td class="c">$0.38</td></tr><tr><td class="w">Oskar</td><td>Work inbox</td><td class="c">$0.31</td></tr><tr><td class="w">Hugo</td><td>News</td><td class="c">$0.18</td></tr><tr><td class="w">7 others</td><td></td><td class="c">$0.45</td></tr><tr class="tot"><td colspan="2">$1.84 of the 5.00 cap</td><td class="c"></td></tr></table>
+</div></div>`;
+document.getElementById('app').innerHTML=chrome('Today',page);
+</script></body></html>
