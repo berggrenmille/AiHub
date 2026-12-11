@@ -57,7 +57,9 @@ import {
   type Urgency,
   type Usage,
 } from "@aihub/shared";
+import { costOf, priceOf } from "@aihub/shared";
 import { createHash } from "node:crypto";
+import { HOME_SPACE_ID, KontorStore } from "./kontor.ts";
 import { MIGRATIONS } from "./migrations.ts";
 
 /** A reader as the daemon stores it: with its sample files and the fingerprints that pin it. */
@@ -145,11 +147,14 @@ const ACTIVE_STATES_SQL = ACTIVE_RUN_STATES.map((state) => `'${state}'`).join(",
 export class Store {
   private inTransaction = false;
   private readonly db: DatabaseSync;
+  /** Kontor's spaces, mandates, receipts, asks and spending. */
+  readonly kontor: KontorStore;
 
   constructor(path: string, private readonly now: () => Date = () => new Date()) {
     this.db = new DatabaseSync(path);
     this.db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
     this.migrate();
+    this.kontor = new KontorStore(this.db, () => this.now());
   }
 
   close() {
@@ -523,13 +528,13 @@ export class Store {
 
   // Runs --------------------------------------------------------------------
 
-  createRun(run: { agentId: string; kind: RunKind; title: string; responsibilityId?: string | null; assignmentId?: string | null }): Run {
+  createRun(run: { agentId: string; kind: RunKind; title: string; responsibilityId?: string | null; assignmentId?: string | null; mandateId?: string | null }): Run {
     const id = crypto.randomUUID();
     this.db
       .prepare(
-        "INSERT INTO runs (id, agent_id, responsibility_id, assignment_id, kind, title, state, queued_at) VALUES (?, ?, ?, ?, ?, ?, 'queued', ?)",
+        "INSERT INTO runs (id, agent_id, responsibility_id, assignment_id, mandate_id, kind, title, state, queued_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', ?)",
       )
-      .run(id, run.agentId, run.responsibilityId ?? null, run.assignmentId ?? null, run.kind, run.title, this.timestamp());
+      .run(id, run.agentId, run.responsibilityId ?? null, run.assignmentId ?? null, run.mandateId ?? null, run.kind, run.title, this.timestamp());
     return this.getRun(id)!;
   }
 
@@ -558,18 +563,29 @@ export class Store {
     return this.getRun(id)!;
   }
 
-  /** Records one model turn and what it used. */
-  /** Counts a turn and its usage, and records the model it ran on when the runtime said. */
+  /**
+   * Counts a turn and its usage, and records the model it ran on when the runtime said. The price
+   * table turns the tokens into money, which counts toward today's spending in the run's mandate and
+   * space. A model with no price (a subscription, a local model) costs nothing here.
+   */
   addTurn(id: string, usage: Usage | null, model?: { model: string; effort: string | null } | null): Run {
-    this.db
-      .prepare(
-        `UPDATE runs SET turns = turns + 1, input_tokens = input_tokens + ?,
-           cached_input_tokens = cached_input_tokens + ?, output_tokens = output_tokens + ?
-         WHERE id = ?`,
-      )
-      .run(usage?.inputTokens ?? 0, usage?.cachedInputTokens ?? 0, usage?.outputTokens ?? 0, id);
-    if (model) this.db.prepare("UPDATE runs SET model = ?, effort = ? WHERE id = ?").run(model.model, model.effort, id);
-    return this.getRun(id)!;
+    return this.transaction(() => {
+      this.db
+        .prepare(
+          `UPDATE runs SET turns = turns + 1, input_tokens = input_tokens + ?,
+             cached_input_tokens = cached_input_tokens + ?, output_tokens = output_tokens + ?
+           WHERE id = ?`,
+        )
+        .run(usage?.inputTokens ?? 0, usage?.cachedInputTokens ?? 0, usage?.outputTokens ?? 0, id);
+      if (model) this.db.prepare("UPDATE runs SET model = ?, effort = ? WHERE id = ?").run(model.model, model.effort, id);
+      const run = this.getRun(id)!;
+      const cost = usage ? costOf(usage, priceOf(model?.model ?? run.model)) : null;
+      if (cost === null) return run;
+      this.db.prepare("UPDATE runs SET cost_usd = COALESCE(cost_usd, 0) + ? WHERE id = ?").run(cost, id);
+      const mandate = run.mandateId ? this.kontor.getMandate(run.mandateId) : null;
+      this.kontor.addSpend(mandate?.spaceId ?? HOME_SPACE_ID, mandate?.id ?? null, cost);
+      return this.getRun(id)!;
+    });
   }
 
   /** Runs left in progress when the daemon stopped can't continue. Marks them failed and returns them. */
@@ -1954,6 +1970,8 @@ function toRun(row: Row): Run {
     finishedAt: row.finished_at as string | null,
     model: (row.model as string | null) ?? null,
     effort: (row.effort as string | null) ?? null,
+    costUsd: row.cost_usd === null || row.cost_usd === undefined ? null : Number(row.cost_usd),
+    mandateId: (row.mandate_id as string | null) ?? null,
   };
 }
 

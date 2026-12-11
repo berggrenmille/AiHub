@@ -540,4 +540,105 @@ export const MIGRATIONS: string[] = [
     decided_at TEXT
   );
   `,
+
+  // v26: Kontor (2.0). Spaces, mandates, the ledger of receipts, asks, and money spent per local day.
+  // 1.0's responsibilities, routines and grants stay; each supervisor's become one mandate in code (mandates/migrate.ts).
+  `
+  CREATE TABLE spaces (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    daily_cap_usd REAL,
+    created_at TEXT NOT NULL
+  );
+  INSERT INTO spaces (id, name, daily_cap_usd, created_at) VALUES ('home', 'Home', NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+
+  CREATE TABLE mandates (
+    id TEXT PRIMARY KEY,
+    space_id TEXT NOT NULL REFERENCES spaces (id),
+    holder_id TEXT NOT NULL REFERENCES agents (id),
+    purpose TEXT NOT NULL,
+    instructions TEXT NOT NULL DEFAULT '',
+    level TEXT NOT NULL CHECK (level IN ('watch', 'prepare', 'act', 'spend')),
+    rules TEXT NOT NULL DEFAULT '[]',
+    reach TEXT NOT NULL DEFAULT '[]',
+    triggers TEXT NOT NULL DEFAULT '[]',
+    hours TEXT,
+    daily_cap_usd REAL,
+    spend_cap TEXT,
+    status TEXT NOT NULL CHECK (status IN ('active', 'paused', 'ended')),
+    created_by TEXT NOT NULL CHECK (created_by IN ('operator', 'chief_of_staff', 'migration')),
+    legacy_responsibility_id TEXT REFERENCES responsibilities (id),
+    legacy_routine_id TEXT REFERENCES routines (id),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE INDEX mandates_by_holder ON mandates (holder_id, status);
+  CREATE UNIQUE INDEX mandates_by_responsibility ON mandates (legacy_responsibility_id) WHERE legacy_responsibility_id IS NOT NULL;
+
+  -- undo_state is what the operation's inverse needs; undoes names the receipt an undo reversed.
+  CREATE TABLE receipts (
+    id TEXT PRIMARY KEY,
+    at TEXT NOT NULL,
+    agent_id TEXT NOT NULL,
+    mandate_id TEXT,
+    run_id TEXT,
+    operation TEXT NOT NULL,
+    level TEXT NOT NULL,
+    reversal TEXT NOT NULL,
+    summary TEXT NOT NULL,
+    cost_usd REAL,
+    outcome TEXT NOT NULL CHECK (outcome IN ('done', 'failed', 'refused', 'asked', 'undone')),
+    undo TEXT,
+    undo_state TEXT,
+    undoes TEXT
+  );
+  CREATE INDEX receipts_by_mandate ON receipts (mandate_id, at);
+
+  -- call is the tool call an outside_mandate ask runs once the operator allows it.
+  CREATE TABLE asks (
+    id TEXT PRIMARY KEY,
+    at TEXT NOT NULL,
+    agent_id TEXT NOT NULL,
+    mandate_id TEXT,
+    run_id TEXT,
+    kind TEXT NOT NULL CHECK (kind IN ('outside_mandate', 'cap_reached', 'question', 'widen', 'narrow')),
+    question TEXT NOT NULL,
+    operation TEXT,
+    level_needed TEXT,
+    urgent INTEGER NOT NULL DEFAULT 0 CHECK (urgent IN (0, 1)),
+    options TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('waiting', 'held', 'answered', 'expired')),
+    held_until TEXT,
+    answer TEXT,
+    call TEXT
+  );
+  CREATE INDEX asks_by_status ON asks (status, held_until);
+
+  -- Money spent per local day, by space and mandate. Runs without a mandate count under mandate_id ''.
+  CREATE TABLE spending (
+    day TEXT NOT NULL,
+    space_id TEXT NOT NULL,
+    mandate_id TEXT NOT NULL DEFAULT '',
+    usd REAL NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, space_id, mandate_id)
+  );
+
+  -- Where a mandate's source trigger last read each connection, and each trigger time it already fired for.
+  CREATE TABLE mandate_cursors (
+    mandate_id TEXT NOT NULL REFERENCES mandates (id),
+    connection_id TEXT NOT NULL REFERENCES connections (id),
+    position TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (mandate_id, connection_id)
+  );
+  CREATE TABLE mandate_fires (
+    id TEXT PRIMARY KEY,
+    mandate_id TEXT NOT NULL REFERENCES mandates (id),
+    run_id TEXT,
+    at TEXT NOT NULL
+  );
+
+  ALTER TABLE runs ADD COLUMN mandate_id TEXT REFERENCES mandates (id);
+  ALTER TABLE runs ADD COLUMN cost_usd REAL;
+  `,
 ];
