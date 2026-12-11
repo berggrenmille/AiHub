@@ -330,9 +330,9 @@ describe("ApiRuntime", () => {
 });
 
 describe("priceOf", () => {
-  it("prices a model named with its provider for that provider, and a bare name as before", () => {
+  it("prices a model named with its provider for that provider, and gives a bare name, a run on a plan, no price", () => {
     assert.equal(priceOf("anthropic/claude-opus-5-5")?.cachedInputPerMTok, 0.2);
-    assert.equal(priceOf("claude-opus-5-5")?.inputPerMTok, 4);
+    assert.equal(priceOf("claude-opus-5-5"), null);
     assert.equal(priceOf("openrouter/anthropic/claude-sonnet-5.5")?.provider, "openrouter");
     assert.equal(priceOf("openai/gpt-6-luna")?.outputPerMTok, 0.5);
     assert.equal(priceOf("lmstudio/qwen3-8b"), null);

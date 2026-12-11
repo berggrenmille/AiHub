@@ -117,7 +117,7 @@ describe("Kontor store", () => {
     const mandate = kontor.createMandate(MANDATE);
     const run = store.createRun({ agentId: "ines", kind: "assignment", title: "Sort mail", mandateId: mandate.id });
     // 30k in, 3k out on Haiku 5.5: half a cent.
-    const after = store.addTurn(run.id, { inputTokens: 30_000, cachedInputTokens: 0, outputTokens: 3_000 }, { model: "claude-haiku-5-5", effort: null });
+    const after = store.addTurn(run.id, { inputTokens: 30_000, cachedInputTokens: 0, outputTokens: 3_000 }, { model: "anthropic/claude-haiku-5-5", effort: null });
     assert.equal(after.mandateId, mandate.id);
     assert.ok(Math.abs(after.costUsd! - 0.0045) < 1e-9);
     assert.ok(Math.abs(kontor.getMandate(mandate.id)!.spentTodayUsd - 0.0045) < 1e-9);

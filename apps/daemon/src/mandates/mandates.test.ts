@@ -209,12 +209,12 @@ describe("Money caps", () => {
       for (const tokens of steps) {
         if (options.signal?.aborted) break;
         used = tokens;
-        options.onEvent?.({ type: "usage", usage: { inputTokens: used, cachedInputTokens: 0, outputTokens: 0 }, model: "claude-sonnet-5-5" });
+        options.onEvent?.({ type: "usage", usage: { inputTokens: used, cachedInputTokens: 0, outputTokens: 0 }, model: "anthropic/claude-sonnet-5-5" });
         await new Promise((resolve) => setImmediate(resolve));
       }
       const usage = { inputTokens: used, cachedInputTokens: 0, outputTokens: 0 };
-      if (options.signal?.aborted) return { status: "interrupted", text: "", error: "Stopped", usage, model: { model: "claude-sonnet-5-5", effort: null } };
-      return { status: "completed", text: "Done.", error: null, usage, model: { model: "claude-sonnet-5-5", effort: null } };
+      if (options.signal?.aborted) return { status: "interrupted", text: "", error: "Stopped", usage, model: { model: "anthropic/claude-sonnet-5-5", effort: null } };
+      return { status: "completed", text: "Done.", error: null, usage, model: { model: "anthropic/claude-sonnet-5-5", effort: null } };
     };
   }
 

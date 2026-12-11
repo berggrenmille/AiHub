@@ -30,19 +30,17 @@ export const MODEL_PRICES: readonly ModelPrice[] = [
 ];
 
 /**
- * The price of a model, or null when it has none (a subscription, a local model, an unknown one).
- * The API runtime names its models with their provider first, such as "anthropic/claude-sonnet-5-5"
- * or "openrouter/openai/gpt-6.2-sol"; such a name is priced for that provider. A bare name, such as
- * "claude-sonnet-5-5", matches the first entry with that exact model.
+ * The price of a model, or null when it has none. The API runtime names its models with their
+ * provider first, such as "anthropic/claude-sonnet-5-5" or "openrouter/openai/gpt-6.2-sol", and only
+ * such a name is priced. A bare name, such as "claude-sonnet-5-5", is a run on Codex or Claude Code,
+ * paid for by the operator's plan, so it has no price and counts $0 toward money caps. Local models
+ * have no entry, so they are $0 too.
  */
 export function priceOf(model: string | null | undefined, prices: readonly ModelPrice[] = MODEL_PRICES): ModelPrice | null {
   if (!model) return null;
   const slash = model.indexOf("/");
-  if (slash > 0) {
-    const provider = model.slice(0, slash);
-    const name = model.slice(slash + 1);
-    const qualified = prices.find((p) => p.provider === provider && p.model === name);
-    if (qualified) return qualified;
-  }
-  return prices.find((p) => p.model === model) ?? null;
+  if (slash <= 0) return null;
+  const provider = model.slice(0, slash);
+  const name = model.slice(slash + 1);
+  return prices.find((p) => p.provider === provider && p.model === name) ?? null;
 }
