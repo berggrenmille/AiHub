@@ -24,7 +24,6 @@
     "spike:connectors": "tsx spikes/connectors/probe.ts",
     "measure:briefing": "npm run measure:briefing -w @aihub/daemon",
     "probe:failures": "npm run probe:failures -w @aihub/daemon",
-    "windows": "npm run windows -w @aihub/daemon --",
     "desktop": "npm run dev -w @aihub/desktop --",
     "desktop:build": "npm run package -w @aihub/desktop"
   },

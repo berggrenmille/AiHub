@@ -1,12 +1,10 @@
-import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import pkg from "../package.json" with { type: "json" };
-import { loadConfig, readPid } from "./config.ts";
+import { loadConfig } from "./config.ts";
 import { Office } from "./office.ts";
 import { seedDemoOffice, startDemoActivity } from "./demo.ts";
 import { askHealth } from "./instance.ts";
 import { LogFile, sendOutputTo } from "./log-file.ts";
-import { officeStatus } from "./office-status.ts";
 import { NO_PLATFORM } from "./platform.ts";
 import { CLAUDE, ClaudeRuntime, pinnedClaudeCommand } from "./runtime/claude-runtime.ts";
 import { CODEX, CodexRuntime, pinnedCodexCommand } from "./runtime/codex-runtime.ts";
@@ -23,13 +21,11 @@ import { CredentialVault, unprotectedKey } from "./services/credentials.ts";
 import { platformProtector } from "./platform/key-stores.ts";
 import { McpConnectors } from "./services/mcp-connectors.ts";
 import { Store } from "./store/store.ts";
-import { daemonAction, iconPath, windowsNames } from "./windows/names.ts";
-import { Tray } from "./windows/tray.ts";
 import { windowsPlatform } from "./windows/windows-platform.ts";
 
 const config = loadConfig();
-// Started by Windows or the desktop shell, the daemon has no terminal anyone sees, so everything it says goes to the log.
-const log = config.background || config.shell ? new LogFile(config.logFile) : null;
+// Started by the desktop shell, the daemon has no terminal anyone sees, so everything it says goes to the log.
+const log = config.shell ? new LogFile(config.logFile) : null;
 if (log) sendOutputTo(log);
 
 const store = new Store(join(config.dataDir, "aihub.db"));
@@ -62,17 +58,8 @@ const connectors = codex
       }),
     })
   : undefined;
-const platform = config.osIntegration
-  ? windowsPlatform({
-      names: windowsNames(config.windowsName),
-      port: config.port,
-      action: daemonAction(config),
-      // Under the desktop shell, the shell notifies.
-      notifications: config.notifications && !config.shell,
-      // Only the installed daemon, which Windows starts in the background, keeps the wake task.
-      wake: config.background,
-    })
-  : NO_PLATFORM;
+// The platform keeps the PC awake while work is due. The desktop shell notifies, so the daemon doesn't.
+const platform = config.osIntegration ? windowsPlatform({ wake: null }) : NO_PLATFORM;
 const office = new Office({ store, runtime, vaultDir: config.vaultDir, platform, connectors, workDir: join(config.dataDir, "worktrees") });
 
 // The daemon only listens on loopback (DESIGN.md › Architecture).
@@ -85,7 +72,7 @@ const app = await buildServer({
   port: config.port,
   webRoot,
   logger: log ? { level: "info", stream: log } : true,
-  onQuit: config.background || config.shell ? () => void quit() : undefined,
+  onQuit: config.shell ? () => void quit() : undefined,
   apiProviders: { runtimes: apiRuntimes, settings: apiSettings, onChange: () => void office.refreshRuntimeStatus().catch(() => {}) },
 });
 
@@ -123,50 +110,10 @@ office.scheduler = new Scheduler(office);
 void office.refreshRuntimeStatus();
 office.scheduler.start();
 
-// The pid tells `npm run windows -- uninstall` which process to stop.
-const { pidFile } = config;
-if (config.background) {
-  writeFileSync(pidFile, String(process.pid));
-  if (!existsSync(webRoot)) console.warn("The office isn't built, so the browser gets nothing. Run `npm run windows -- install` to build it.");
-}
-
-// The background daemon shows an icon in the notification area: it opens the office, says what the
-// briefing does next and what needs the operator, and quits AiHub.
-const tray =
-  config.background && config.osIntegration && process.platform === "win32"
-    ? new Tray({
-        name: windowsNames(config.windowsName).displayName,
-        url: `http://127.0.0.1:${config.port}/`,
-        icon: iconPath(config.root, "ico"),
-        notesDir: config.vaultDir,
-        onQuit: () => void quit(),
-      })
-    : null;
-if (tray) {
-  tray.start();
-  let pending: NodeJS.Timeout | null = null;
-  const refresh = () => {
-    pending = null;
-    tray.show(officeStatus(office));
-  };
-  refresh();
-  // Streamed reply text changes nothing the icon shows.
-  office.bus.subscribe(({ event }) => {
-    if (event.type !== "delta") pending ??= setTimeout(refresh, 500);
-  });
-  let minutes = 0;
-  setInterval(() => {
-    // "Tomorrow" becomes "today", and a sign-in made in a terminal shows within a few minutes.
-    if (++minutes % 5 === 0 && office.runtimeStatus?.signedIn === false) void office.refreshRuntimeStatus();
-    refresh();
-  }, 60_000).unref();
-}
-
 let stopping = false;
 async function stop() {
   if (stopping) return;
   stopping = true;
-  tray?.close();
   office.scheduler?.stop();
   await app.close();
   office.notebook.close();
@@ -174,10 +121,9 @@ async function stop() {
   await runtime.close();
   await platform.close();
   store.close();
-  if (config.background && readPid(pidFile) === process.pid) rmSync(pidFile, { force: true });
 }
 
-/** Stops the daemon for good: from the tray icon, when `npm run windows` asks, or when the desktop shell quits. */
+/** Stops the daemon for good, when the desktop shell quits. */
 async function quit() {
   console.info("Quitting, as asked");
   await stop();

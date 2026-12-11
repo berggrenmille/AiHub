@@ -6,8 +6,7 @@ import { PassThrough } from "node:stream";
 import { describe, it } from "node:test";
 import { NO_PLATFORM } from "../platform.ts";
 import type { Exec, ExecResult } from "./exec.ts";
-import { windowsNames } from "./names.ts";
-import { windowsPlatform, type WindowsPlatformOptions } from "./windows-platform.ts";
+import { WAKE_TASK, windowsPlatform, type WindowsPlatformOptions } from "./windows-platform.ts";
 
 interface Call {
   command: string;
@@ -70,10 +69,7 @@ function fakeSpawn() {
 function platform(exec: Exec, overrides: Partial<WindowsPlatformOptions> = {}) {
   const logs: string[] = [];
   const result = windowsPlatform({
-    names: windowsNames("AiHubTest"),
-    port: 7421,
-    action: { command: "C:\\WINDOWS\\System32\\conhost.exe", args: ["--headless", "node.exe", "--background"], workingDirectory: "C:\\AiHub\\apps\\daemon" },
-    notifications: true,
+    wake: { command: "C:\\Program Files\\Kontor\\Kontor.exe", args: ["--hidden"], workingDirectory: "C:\\Program Files\\Kontor" },
     userId: "S-1-5-21-1",
     now: () => NOW,
     exec,
@@ -90,39 +86,10 @@ describe("the Windows platform", () => {
     assert.equal(windowsPlatform({ ...({} as WindowsPlatformOptions), os: "linux" }), NO_PLATFORM);
   });
 
-  it("shows toasts one at a time, under AiHub's app id, with the toast in the environment", async () => {
-    let running = 0;
-    let most = 0;
-    const { calls, exec } = recorder(async () => {
-      most = Math.max(most, ++running);
-      await new Promise((resolve) => setTimeout(resolve, 5));
-      running--;
-      return OK;
-    });
-    const { platform: windows } = platform(exec);
-    await Promise.all([
-      windows.notify({ title: "Briefing ready", body: "2 new", path: "/", tag: "briefing" }),
-      windows.notify({ title: "Health check", body: "Codex is signed out" }),
-    ]);
-    assert.equal(most, 1);
-    assert.equal(calls.length, 2);
-    assert.match(calls[0]!.command, /WindowsPowerShell\\v1\.0\\powershell\.exe$/);
-    assert.ok(calls[0]!.args.includes("-EncodedCommand"));
-    assert.equal(calls[0]!.env?.AIHUB_TOAST_APP, "AiHubTest.Office");
-    assert.equal(calls[0]!.env?.AIHUB_TOAST_TAG, "briefing");
-    assert.match(calls[0]!.env?.AIHUB_TOAST_XML ?? "", /launch="http:\/\/127\.0\.0\.1:7421\/"/);
-    assert.equal(calls[1]!.env?.AIHUB_TOAST_TAG, "");
-  });
-
-  it("logs a toast that fails instead of throwing, and shows none when notifications are off", async () => {
-    const { exec } = recorder(() => ({ code: 1, stdout: "", stderr: "Element not found.\r\n" }));
-    const { platform: windows, logs } = platform(exec);
-    await windows.notify({ title: "Briefing ready", body: "" });
-    assert.deepEqual(logs, ['Couldn\'t show the notification "Briefing ready": Element not found.']);
-
-    const quiet = recorder();
-    await platform(quiet.exec, { notifications: false }).platform.notify({ title: "Hidden", body: "" });
-    assert.equal(quiet.calls.length, 0);
+  it("shows no notifications itself, since the desktop shell does", async () => {
+    const { calls, exec } = recorder();
+    await platform(exec).platform.notify({ title: "Briefing ready", body: "2 new", path: "/", tag: "briefing" });
+    assert.equal(calls.length, 0);
   });
 
   it("keeps one wake task, at the instant asked for", async () => {
@@ -134,21 +101,22 @@ describe("the Windows platform", () => {
     const call = calls[0]!;
     assert.match(call.command, /schtasks\.exe$/);
     assert.deepEqual(call.args.slice(0, 2), ["/Create", "/TN"]);
-    assert.equal(call.args[2], "\\AiHubTest\\Wake for briefing");
+    assert.equal(call.args[2], WAKE_TASK);
+    assert.equal(WAKE_TASK, "\\Kontor\\Wake for scheduled work");
     assert.ok(call.args.includes("/F"));
     assert.match(call.xml ?? "", /<WakeToRun>true<\/WakeToRun>/);
     assert.equal(new Date(/<StartBoundary>(.*)<\/StartBoundary>/.exec(call.xml ?? "")![1]!).getTime(), Date.parse("2026-11-09T04:55:00Z"));
     assert.match(call.xml ?? "", /<UserId>S-1-5-21-1<\/UserId>/);
 
     await windows.wakeAt(null);
-    assert.deepEqual(calls[1]!.args, ["/Delete", "/TN", "\\AiHubTest\\Wake for briefing", "/F"]);
+    assert.deepEqual(calls[1]!.args, ["/Delete", "/TN", WAKE_TASK, "/F"]);
     await windows.wakeAt(null);
     assert.equal(calls.length, 2);
   });
 
-  it("keeps no wake task when it isn't the installed daemon", async () => {
+  it("keeps no wake task when it has nothing to run", async () => {
     const { calls, exec } = recorder();
-    const { platform: windows } = platform(exec, { wake: false });
+    const { platform: windows } = platform(exec, { wake: null });
     await windows.wakeAt(new Date("2026-11-09T04:55:00Z"));
     await windows.wakeAt(null);
     assert.equal(calls.length, 0);
@@ -191,7 +159,7 @@ describe("the Windows platform", () => {
     assert.equal(helpers.length, 1);
     helpers[0]!.stdout.write("awake\r\n");
     await new Promise((resolve) => setImmediate(resolve));
-    assert.ok(logs.includes("Keeping the PC awake until the briefing is done"));
+    assert.ok(logs.includes("Keeping the PC awake until the scheduled work is done"));
 
     windows.stayAwake(false);
     await new Promise((resolve) => setImmediate(resolve));

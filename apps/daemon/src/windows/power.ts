@@ -1,5 +1,4 @@
-import type { Exec } from "./exec.ts";
-import { systemTool } from "./names.ts";
+import { systemTool, type Exec } from "./exec.ts";
 
 // Whether the power plan lets the wake task wake the PC. Windows ignores "Wake the computer to run
 // this task" when the plan's "Allow wake timers" is off, separately on AC power and on battery.

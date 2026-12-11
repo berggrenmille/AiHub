@@ -1,30 +1,25 @@
 import { spawn as nodeSpawn, type ChildProcess } from "node:child_process";
-import { NO_PLATFORM, type Notification, type Platform } from "../platform.ts";
+import { NO_PLATFORM, type Platform } from "../platform.ts";
 import { AWAKE_SCRIPT } from "./awake.ts";
 import { exec as nodeExec, failure, type Exec } from "./exec.ts";
-import type { WindowsNames } from "./names.ts";
 import { powershellArgs, powershellPath } from "./powershell.ts";
 import { currentUserSid, deleteTask, registerTask } from "./tasks.ts";
 import { wakeTaskXml, type TaskAction } from "./task-xml.ts";
-import { TOAST_SCRIPT, toastTag, toastXml } from "./toast.ts";
 
-// The platform on Windows (DESIGN.md › Windows lifecycle): toasts, a helper process that keeps the
-// PC awake, and one Task Scheduler task that wakes it. Everything here runs Windows' own tools and
-// logs what goes wrong; nothing throws into the scheduler.
+// The platform on Windows (DESIGN.md › Windows lifecycle): a helper process that keeps the PC awake
+// while work is due, and one Task Scheduler task that wakes it for the next scheduled run. The
+// desktop shell shows the notifications, so the daemon shows none. Everything here runs Windows' own
+// tools and logs what goes wrong; nothing throws into the scheduler.
+
+/** The one task that wakes the PC, in a Task Scheduler folder of Kontor's own. */
+export const WAKE_TASK = "\\Kontor\\Wake for scheduled work";
 
 export interface WindowsPlatformOptions {
-  names: WindowsNames;
-  /** The daemon's port: a click on a notification opens the office there. */
-  port: number;
-  /** What the wake task runs: the same command as the sign-in task, so it starts the daemon if needed. */
-  action: TaskAction;
-  /** False when AIHUB_NOTIFICATIONS=off. Staying awake and waking still work. */
-  notifications: boolean;
   /**
-   * False keeps no wake task: only the daemon Windows starts from the installed task keeps one, so
-   * a daemon run in a terminal can't put one back after an uninstall. Defaults to true.
+   * What the wake task runs, which starts the office if it isn't running; null keeps no wake task,
+   * so a daemon run from a terminal never leaves one behind.
    */
-  wake?: boolean;
+  wake: TaskAction | null;
   log?: (message: string) => void;
   /** The operator's SID, which the wake task runs as. Looked up when left out. */
   userId?: string;
@@ -34,8 +29,6 @@ export interface WindowsPlatformOptions {
   spawn?: typeof nodeSpawn;
   os?: NodeJS.Platform;
 }
-
-const TOAST_TIMEOUT_MS = 30_000;
 
 export function windowsPlatform(options: WindowsPlatformOptions): Platform {
   if ((options.os ?? process.platform) !== "win32") return NO_PLATFORM;
@@ -47,10 +40,7 @@ class WindowsPlatform implements Platform {
   private readonly spawn: typeof nodeSpawn;
   private readonly log: (message: string) => void;
   private readonly now: () => Date;
-  private readonly origin: string;
   private closed = false;
-  /** Toasts show one at a time, in order. */
-  private toasts: Promise<void> = Promise.resolve();
   private helper: ChildProcess | null = null;
   /** The wake time asked for last, and the one the task has: undefined until known. */
   private wantedWake: number | null = null;
@@ -63,32 +53,11 @@ class WindowsPlatform implements Platform {
     this.spawn = options.spawn ?? nodeSpawn;
     this.log = options.log ?? ((message) => console.warn(`[windows] ${message}`));
     this.now = options.now ?? (() => new Date());
-    this.origin = `http://127.0.0.1:${options.port}`;
     this.userId = options.userId;
   }
 
-  notify(notification: Notification): Promise<void> {
-    if (this.closed || !this.options.notifications) return Promise.resolve();
-    this.toasts = this.toasts.then(() => this.showToast(notification));
-    return this.toasts;
-  }
-
-  private async showToast(notification: Notification) {
-    try {
-      const result = await this.exec(powershellPath(), powershellArgs(TOAST_SCRIPT), {
-        env: {
-          ...process.env,
-          AIHUB_TOAST_XML: toastXml(notification, this.origin),
-          AIHUB_TOAST_APP: this.options.names.appId,
-          AIHUB_TOAST_TAG: notification.tag ? toastTag(notification.tag) : "",
-        },
-        timeoutMs: TOAST_TIMEOUT_MS,
-      });
-      if (result.code !== 0) this.log(`Couldn't show the notification "${notification.title}": ${failure(result)}`);
-    } catch (error) {
-      this.log(`Couldn't show the notification "${notification.title}": ${String(error)}`);
-    }
-  }
+  /** The desktop shell notifies from the office's events, so the daemon shows nothing itself. */
+  async notify() {}
 
   stayAwake(awake: boolean) {
     if (!awake) return this.release();
@@ -103,7 +72,7 @@ class WindowsPlatform implements Platform {
     this.helper = helper;
     let said = "";
     helper.stdout?.setEncoding("utf8").on("data", (chunk: string) => {
-      if (!said && chunk.startsWith("awake") && this.helper === helper) this.log("Keeping the PC awake until the briefing is done");
+      if (!said && chunk.startsWith("awake") && this.helper === helper) this.log("Keeping the PC awake until the scheduled work is done");
       said += chunk;
     });
     helper.stderr?.setEncoding("utf8").on("data", (chunk: string) => (said += chunk));
@@ -137,7 +106,7 @@ class WindowsPlatform implements Platform {
   }
 
   wakeAt(at: Date | null): Promise<void> {
-    if (this.closed || this.options.wake === false) return Promise.resolve();
+    if (this.closed || !this.options.wake) return Promise.resolve();
     // A time that has passed would never fire, so it clears the task instead.
     this.wantedWake = at && at.getTime() > this.now().getTime() ? Math.floor(at.getTime() / 1000) * 1000 : null;
     // Calls queue up, and each applies the latest wish, so a burst of calls registers once.
@@ -147,8 +116,9 @@ class WindowsPlatform implements Platform {
 
   private async applyWake() {
     const wanted = this.wantedWake;
-    if (wanted === this.appliedWake) return;
-    const task = this.options.names.wakeTask;
+    const action = this.options.wake;
+    if (wanted === this.appliedWake || !action) return;
+    const task = WAKE_TASK;
     try {
       if (wanted === null) {
         const result = await deleteTask(this.exec, task);
@@ -158,8 +128,8 @@ class WindowsPlatform implements Platform {
         const xml = wakeTaskXml(
           {
             userId,
-            description: "Wakes this PC shortly before an AiHub briefing and starts AiHub if it isn't running. AiHub keeps this task up to date.",
-            action: this.options.action,
+            description: "Wakes this PC shortly before Kontor's scheduled work and starts Kontor if it isn't running. Kontor keeps this task up to date.",
+            action,
           },
           new Date(wanted),
         );
@@ -183,6 +153,6 @@ class WindowsPlatform implements Platform {
   async close() {
     this.release();
     this.closed = true;
-    await Promise.all([this.toasts, this.waking]);
+    await this.waking;
   }
 }

@@ -50,12 +50,12 @@ export interface ServerOptions {
   port?: number;
   /** The built web UI, served at `/` when it exists. */
   webRoot?: string;
-  /** Fastify's logger: on, off, or options such as a stream for the background daemon's log file. */
+  /** Fastify's logger: on, off, or options such as a stream for the daemon's log file under the desktop shell. */
   logger?: FastifyServerOptions["logger"];
   heartbeatMs?: number;
   /**
-   * Stops the daemon. Given only to the background daemon, so the tray icon's Quit and
-   * `npm run windows` can stop it cleanly instead of ending its process.
+   * Stops the daemon. Given only to the daemon the desktop shell runs, so the shell's Quit can stop
+   * it cleanly instead of ending its process.
    */
   onQuit?: () => void;
   /** The API runtime's providers, set up under /api/providers. Left out where the daemon runs fakes. */
