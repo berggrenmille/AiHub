@@ -196,7 +196,7 @@ export function TodayPage(props: TodayPageProps) {
                   </li>
                 )}
               </ul>
-              {line && <p className={s.total}>{line.cap === null ? `${line.spent}, no daily cap` : `${line.spent} of the ${line.cap} cap`}</p>}
+              {line && <p className={s.total}>{line.cap === null ? `${line.spent}, no daily cap` : `${line.spent} of the $${line.cap} cap`}</p>}
             </section>
           )}
         </aside>

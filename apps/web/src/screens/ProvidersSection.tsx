@@ -34,7 +34,7 @@ export function ProvidersSection() {
       <h2 id="keys-title" className={s.title}>
         API keys
       </h2>
-      <p className={s.lead}>Keys stay on this computer, sealed for your Windows account. AiHub never shows a saved key again.</p>
+      <p className={s.lead}>Keys stay on this computer, sealed by its own key store. Kontor never shows a saved key again.</p>
 
       {failure &&
         (failure.unsupported ? (
@@ -134,7 +134,7 @@ function ProviderRow({ provider, onChange }: { provider: ApiProviderStatus; onCh
             <label htmlFor={keyId} className={s.label}>
               {provider.hasKey ? "Replace the key" : "API key"}
             </label>
-            <TextInput id={keyId} type="password" autoComplete="off" spellCheck={false} value={key} placeholder={provider.hasKey ? "Saved" : provider.keyHint} onChange={(event) => setKey(event.target.value)} />
+            <TextInput id={keyId} type="password" autoComplete="off" spellCheck={false} value={key} placeholder={provider.hasKey ? "Saved" : "Paste a key"} onChange={(event) => setKey(event.target.value)} />
           </>
         )}
         <div className={s.buttons}>
