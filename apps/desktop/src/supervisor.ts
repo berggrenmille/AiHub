@@ -209,7 +209,7 @@ export class Supervisor {
 
   private block() {
     const delay = this.backoff.maxMs;
-    this.deps.log("Another program has the daemon's port, so it can't start");
+    this.deps.log("Another program, or another office's daemon, has the port, so this office's daemon can't start");
     this.set({ kind: "blocked", retryAt: this.deps.now() + delay });
     this.timer = this.deps.setTimeout(() => {
       this.timer = null;

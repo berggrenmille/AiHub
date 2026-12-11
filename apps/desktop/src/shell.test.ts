@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { describe, it } from "node:test";
 import type { Mandate } from "@aihub/shared";
-import { tokenFrom } from "./daemon-client.ts";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { DaemonClient, tokenFrom } from "./daemon-client.ts";
 import { daemonLaunch, type LaunchInput } from "./launch.ts";
 import { needsAttention, trayMenu, trayTooltip, type TrayState } from "./menu.ts";
 import { pauseAll, resumeAll, type MandateApi } from "./pause.ts";
@@ -82,7 +84,11 @@ describe("Starting the daemon", () => {
     assert.deepEqual(launch.args, ["--import", "tsx", "--disable-warning=ExperimentalWarning", "src/index.ts", "--shell", "--port=7999", "--fake-runtime", "--data-dir=/tmp/office"]);
     assert.equal(launch.cwd, join("/repo", "apps", "daemon"));
     assert.equal(launch.windowUrl, "http://127.0.0.1:5180/");
+    assert.equal(launch.dataDir, resolve("/tmp/office"));
     assert.equal(daemonLaunch(base).port, 7420);
+    assert.equal(daemonLaunch(base).dataDir, join("/repo", "data"), "the folder the daemon picks by itself");
+    assert.equal(daemonLaunch({ ...base, argv: ["--fake-runtime"] }).dataDir, join("/repo", "data", "fake"));
+    assert.equal(daemonLaunch({ ...base, env: { AIHUB_DATA_DIR: "/srv/office" } }).dataDir, resolve("/srv/office"));
   });
 
   it("runs the bundle on the app's own binary when installed, with the office in user data", () => {
@@ -93,6 +99,7 @@ describe("Starting the daemon", () => {
     assert.equal(launch.env.NODE_ENV, "production");
     assert.equal(launch.env.AIHUB_HOMES_DIR, "/home/me/Kontor");
     assert.equal(launch.windowUrl, "http://127.0.0.1:7430/", "the daemon serves the built office itself");
+    assert.equal(launch.dataDir, join("/home/me/Kontor", "office"));
   });
 
   it("refuses a port that isn't one", () => {
@@ -142,6 +149,28 @@ describe("The tray", () => {
     assert.ok(labels(state({ hasMandates: false })).includes("Pause all [off]"));
     assert.equal(needsAttention(down), true);
     assert.equal(trayTooltip(down), "Kontor: the office stopped. starting it again in 4 s (3 tries so far)");
+  });
+});
+
+describe("Telling this office's daemon from another's", () => {
+  it("takes only the daemon whose token is the one in this office's database", async () => {
+    const server = createServer((request, response) => {
+      if (request.url === "/api/session" && request.headers["sec-fetch-site"] === "none") {
+        response.writeHead(200, { "set-cookie": "aihub_token=theirs; Path=/api; HttpOnly" }).end("{}");
+      } else if (request.url === "/api/health" && request.headers.cookie === "aihub_token=theirs") {
+        response.writeHead(200).end('{"status":"ok","version":"0.0.0"}');
+      } else response.writeHead(401).end("{}");
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as AddressInfo;
+    try {
+      assert.equal(await new DaemonClient(port, () => "theirs").health(), "ours");
+      assert.equal(await new DaemonClient(port, () => "mine").health(), "other");
+      assert.equal(await new DaemonClient(port, () => null).health(), "other", "before this office has a token, no daemon is it");
+    } finally {
+      server.close();
+    }
+    assert.equal(await new DaemonClient(port, () => "theirs").health(), "none");
   });
 });
 

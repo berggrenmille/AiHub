@@ -20,8 +20,13 @@ interface Answer {
 export class DaemonClient {
   private token: string | null = null;
 
+  /**
+   * @param officeToken This office's install token, read from its own database, or null before the
+   *   daemon has made one. A daemon on the port with another token serves another office.
+   */
   constructor(
     readonly port: number,
+    private readonly officeToken: () => string | null = () => null,
     private readonly timeoutMs = 5_000,
   ) {}
 
@@ -38,12 +43,17 @@ export class DaemonClient {
     return this.token;
   }
 
-  /** Who answers on the port: an AiHub daemon, nothing, or something else. */
+  /** Who answers on the port: this office's daemon, nothing, or something else, another office's daemon included. */
   async health(): Promise<Health> {
     let answer: Answer;
     try {
       const token = await this.session();
       if (!token) return "other";
+      if (token !== this.officeToken()) {
+        // Another office's daemon, or ours before its database had a token: ask again next time.
+        this.token = null;
+        return "other";
+      }
       answer = await this.raw("GET", "/api/health", { cookie: `${TOKEN_COOKIE}=${token}` });
     } catch (error) {
       return (error as NodeJS.ErrnoException).code === "ECONNREFUSED" ? "none" : "other";

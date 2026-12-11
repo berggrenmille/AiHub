@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { app, BrowserWindow, Menu, nativeImage, Notification, powerMonitor, session, shell, Tray, type MenuItemConstructorOptions } from "electron";
 import { autoUpdater } from "electron-updater";
 import type { DaemonEvent, StateSnapshot } from "@aihub/shared";
@@ -60,7 +61,8 @@ function main() {
     execPath: process.execPath,
     userData: app.getPath("userData"),
   });
-  const client = new DaemonClient(launch.port);
+  // Only this office's daemon is adopted: one serving another office on the same port is left alone.
+  const client = new DaemonClient(launch.port, () => installToken(join(launch.dataDir, "aihub.db")));
   const settings = new SettingsFile(join(app.getPath("userData"), "settings.json"));
   const waiting = new WaitingList();
   const startHidden = process.argv.includes("--hidden") || (process.platform === "darwin" && app.getLoginItemSettings().wasOpenedAtLogin);
@@ -445,6 +447,22 @@ function main() {
     void supervisor.start();
     startUpdates();
   });
+}
+
+/** The office's install token, as the daemon keeps it (apps/daemon/src/security.ts), or null before there is one. */
+function installToken(dbPath: string): string | null {
+  if (!existsSync(dbPath)) return null;
+  try {
+    const db = new DatabaseSync(dbPath, { readOnly: true });
+    try {
+      const row = db.prepare("SELECT value FROM settings WHERE key = 'install_token'").get() as { value: string } | undefined;
+      return row?.value ?? null;
+    } finally {
+      db.close();
+    }
+  } catch {
+    return null;
+  }
 }
 
 function assetPath(file: string): string {

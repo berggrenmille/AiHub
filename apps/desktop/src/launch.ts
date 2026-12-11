@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 // How the shell starts the daemon, and on which port. Pure, so it is tested without Electron.
 //
@@ -40,6 +40,8 @@ export interface Launch {
   cwd: string;
   env: NodeJS.ProcessEnv;
   port: number;
+  /** The office's data folder, where its database holds the install token that tells this office's daemon from another's. */
+  dataDir: string;
   /** What the window loads: the daemon itself, or Vite's dev server in development. */
   windowUrl: string;
 }
@@ -58,6 +60,7 @@ export function daemonLaunch(input: LaunchInput): Launch {
   if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Error(`The port must be a number from 1 to 65535, not "${rawPort}".`);
   const passOn = argv.filter((arg) => PASSED_ON.some((name) => arg === name || (name.endsWith("=") && arg.startsWith(name))));
   const daemonArgs = ["--shell", `--port=${port}`, ...passOn];
+  const givenDataDir = flag(argv, "data-dir") ?? env.AIHUB_DATA_DIR;
 
   if (!input.packaged) {
     const webPort = Number(env.AIHUB_WEB_PORT ?? DEV_WEB_PORT);
@@ -68,18 +71,21 @@ export function daemonLaunch(input: LaunchInput): Launch {
       cwd: join(input.repoRoot, "apps", "daemon"),
       env: { ...env, AIHUB_WEB_PORT: String(webPort) },
       port,
+      // As apps/daemon/src/config.ts picks it: the fake office keeps its own folder.
+      dataDir: givenDataDir ? resolve(givenDataDir) : join(input.repoRoot, "data", ...(argv.includes("--fake-runtime") ? ["fake"] : [])),
       windowUrl: `http://127.0.0.1:${webPort}/`,
     };
   }
 
   const root = join(input.resourcesPath, "kontor");
-  const hasDataDir = passOn.some((arg) => arg.startsWith("--data-dir="));
+  const dataDir = givenDataDir ? resolve(givenDataDir) : join(input.userData, "office");
   return {
     command: input.execPath,
-    args: [join(root, "apps", "daemon", "dist", "index.mjs"), ...daemonArgs, ...(hasDataDir ? [] : [`--data-dir=${join(input.userData, "office")}`])],
+    args: [join(root, "apps", "daemon", "dist", "index.mjs"), ...daemonArgs.filter((arg) => !arg.startsWith("--data-dir=")), `--data-dir=${dataDir}`],
     cwd: root,
     env: { ...env, ELECTRON_RUN_AS_NODE: "1", NODE_ENV: "production", AIHUB_HOMES_DIR: input.userData },
     port,
+    dataDir,
     windowUrl: `http://127.0.0.1:${port}/`,
   };
 }
