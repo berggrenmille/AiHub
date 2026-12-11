@@ -41,6 +41,15 @@ import type {
   ProjectAccess,
   ProjectDiffResponse,
   ProjectWork,
+  AnswerAskRequest,
+  ApiProviderStatus,
+  Ask,
+  Mandate,
+  MandateInput,
+  ProviderTestResult,
+  ProvidersResponse,
+  Receipt,
+  SetProviderRequest,
 } from "@aihub/shared";
 import type { ConnectionStatus } from "./state.ts";
 
@@ -470,4 +479,62 @@ export function answerChiefLook(serviceId: string, allowed: boolean): Promise<Se
 /** What the Chief of Staff may do without asking. */
 export function setChiefPermissions(permissions: ChiefPermissions): Promise<ChiefPermissions> {
   return request<ChiefPermissions>("/api/settings/chief-permissions", json("PUT", permissions));
+}
+
+// Kontor: mandates, the ledger, asks and model providers (packages/shared/src/kontor.ts).
+
+/** `POST /api/mandates`. Only holder, space, purpose and level are needed; the daemon fills in the rest. */
+export function createMandate(body: MandateInput): Promise<Mandate> {
+  return request<Mandate>("/api/mandates", json("POST", body));
+}
+
+/** `PATCH /api/mandates/:id`, with only the fields that change. */
+export function updateMandate(mandateId: string, patch: Partial<MandateInput>): Promise<Mandate> {
+  return request<Mandate>(`/api/mandates/${encodeURIComponent(mandateId)}`, json("PATCH", patch));
+}
+
+export function setMandateRunning(mandateId: string, running: boolean): Promise<Mandate> {
+  return request<Mandate>(`/api/mandates/${encodeURIComponent(mandateId)}/${running ? "resume" : "pause"}`, json("POST", {}));
+}
+
+/** Runs a mandate now. What its holder does arrives on the stream. */
+export function runMandate(mandateId: string): Promise<{ message: string }> {
+  return request<{ message: string }>(`/api/mandates/${encodeURIComponent(mandateId)}/run`, json("POST", {}));
+}
+
+/** One page of the ledger, newest first: older than `before`, a receipt's ID or a time. */
+export function listReceipts(query: { mandateId?: string; before?: string; limit?: number } = {}): Promise<Receipt[]> {
+  const params = new URLSearchParams();
+  if (query.mandateId) params.set("mandateId", query.mandateId);
+  if (query.before) params.set("before", query.before);
+  if (query.limit) params.set("limit", String(query.limit));
+  const search = params.toString();
+  return request<Receipt[]>(`/api/receipts${search ? `?${search}` : ""}`);
+}
+
+export function undoReceipt(receiptId: string): Promise<Receipt> {
+  return request<Receipt>(`/api/receipts/${encodeURIComponent(receiptId)}/undo`, json("POST", {}));
+}
+
+export function answerAsk(askId: string, body: AnswerAskRequest): Promise<Ask> {
+  return request<Ask>(`/api/asks/${encodeURIComponent(askId)}/answer`, json("POST", body));
+}
+
+export function listProviders(): Promise<ProvidersResponse> {
+  return request<ProvidersResponse>("/api/providers");
+}
+
+/** Saves a key or a local server's address. The key goes to the daemon and is never sent back. */
+export function setProvider(provider: string, body: SetProviderRequest): Promise<ApiProviderStatus> {
+  return request<ApiProviderStatus>(`/api/providers/${encodeURIComponent(provider)}`, json("PUT", body));
+}
+
+/** Forgets a provider's key and address. */
+export function removeProvider(provider: string): Promise<ApiProviderStatus> {
+  return request<ApiProviderStatus>(`/api/providers/${encodeURIComponent(provider)}`, { method: "DELETE" });
+}
+
+/** One small call to the provider, to see that the key or address works. */
+export function testProvider(provider: string): Promise<ProviderTestResult> {
+  return request<ProviderTestResult>(`/api/providers/${encodeURIComponent(provider)}/test`, json("POST", {}));
 }

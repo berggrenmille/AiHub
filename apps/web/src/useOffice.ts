@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import type { ApproveTeamRequest, ChiefPermissions, AccountSignInResponse, Conversation, DaemonEvent, Meeting, ModelChoice, ModelOption, OfficeDefault, ProjectAccess, SourcePreview, UpdateAgentRequest, WebGrant } from "@aihub/shared";
+import type { MandateInput, ApproveTeamRequest, ChiefPermissions, AccountSignInResponse, Conversation, DaemonEvent, Meeting, ModelChoice, ModelOption, OfficeDefault, ProjectAccess, SourcePreview, UpdateAgentRequest, WebGrant } from "@aihub/shared";
 import {
   addProject,
   grantProject,
@@ -54,6 +54,12 @@ import {
   updateRoutine,
   viewData,
   writePolicy,
+  answerAsk,
+  createMandate,
+  runMandate,
+  setMandateRunning,
+  undoReceipt,
+  updateMandate,
 } from "./api.ts";
 import { initialOfficeState, officeReducer } from "./state.ts";
 
@@ -131,6 +137,14 @@ export interface OfficeCommands {
   /** Runs a dashboard's data tool. */
   viewData(tool: string, args: Record<string, unknown>, viewId: string): Promise<unknown>;
   removeDashboard(viewId: string): Promise<void>;
+  /** Kontor. Each applies the daemon's answer at once; the stream confirms it. */
+  createMandate(input: MandateInput): Promise<string>;
+  updateMandate(mandateId: string, patch: Partial<MandateInput>): Promise<void>;
+  setMandateRunning(mandateId: string, running: boolean): Promise<void>;
+  /** Runs a mandate now, and returns what the daemon said it started. */
+  runMandate(mandateId: string): Promise<string>;
+  undoReceipt(receiptId: string): Promise<void>;
+  answerAsk(askId: string, optionId: string, text?: string): Promise<void>;
 }
 
 /** The office state, kept current from the daemon, and the operator's commands. */
@@ -251,6 +265,16 @@ export function useOffice() {
         await removeView(viewId);
         apply({ type: "view_removed", viewId });
       },
+      createMandate: async (input) => {
+        const mandate = await createMandate(input);
+        apply({ type: "mandate", mandate });
+        return mandate.id;
+      },
+      updateMandate: async (mandateId, patch) => apply({ type: "mandate", mandate: await updateMandate(mandateId, patch) }),
+      setMandateRunning: async (mandateId, running) => apply({ type: "mandate", mandate: await setMandateRunning(mandateId, running) }),
+      runMandate: async (mandateId) => (await runMandate(mandateId)).message,
+      undoReceipt: async (receiptId) => apply({ type: "receipt", receipt: await undoReceipt(receiptId) }),
+      answerAsk: async (askId, optionId, text) => apply({ type: "ask", ask: await answerAsk(askId, text ? { optionId, text } : { optionId }) }),
     };
   }, [send]);
 
