@@ -19,7 +19,7 @@ export function proposedOutcome(meeting: Meeting): MeetingOutcome | null {
 
 /**
  * Live while turns run; Needs you once a conclusion waits; Paused when it waits with none, such as
- * when the turn budget stopped it or the chair's turn failed.
+ * when the spending cap stopped it or the chair's turn failed.
  */
 export function meetingStatus(meeting: Meeting): MeetingStatus {
   if (meeting.state === "closed") return "ended";

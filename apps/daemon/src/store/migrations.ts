@@ -641,4 +641,9 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE runs ADD COLUMN mandate_id TEXT REFERENCES mandates (id);
   ALTER TABLE runs ADD COLUMN cost_usd REAL;
   `,
+
+  // v27: Kontor dropped the turn budget for money caps, so a routine no longer keeps turns a day.
+  `
+  ALTER TABLE routines DROP COLUMN daily_turn_budget;
+  `,
 ];

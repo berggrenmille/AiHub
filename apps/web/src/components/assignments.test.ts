@@ -16,7 +16,6 @@ function agent(id: string, name: string, overrides: Partial<Agent> = {}): Agent 
     workingStyle: "",
     avatar: id,
     hiredAt: "2026-11-07T16:00:00.000Z",
-    experience: 0,
     connectionIds: [],
     web: null,
     model: null,

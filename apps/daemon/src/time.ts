@@ -1,6 +1,6 @@
 import type { RoutineTrigger } from "@aihub/shared";
 
-// Local time in the operator's timezone, with Intl only. Briefings, budgets, and streaks count local days.
+// Local time in the operator's timezone, with Intl only. Briefings and spending caps count local days.
 
 export const TIMEZONE = "Europe/Stockholm";
 

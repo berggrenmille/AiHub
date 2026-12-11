@@ -287,7 +287,6 @@ function leave(office: Office, agentId: string, summary: string, approving: numb
   withdrawStaffChanges(office, agentId, "They left the office.", approving);
   const chief = store.getAgent(CHIEF_OF_STAFF_ID);
   if (chief) bus.publish({ type: "agent", agent: chief });
-  bus.publish({ type: "office", office: office.officeStats() });
   bus.publish({ type: "activity", entry: store.addActivity({ agentId, runId: null, kind: "approved", summary }) });
 }
 

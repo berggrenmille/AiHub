@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import type { Agent, Meeting, OfficeStats } from "@aihub/shared";
+import type { Agent, Meeting } from "@aihub/shared";
 import { errorText } from "../api.ts";
 import { lookFor } from "../lib/avatar.ts";
 import { meetingTurns } from "../lib/meetings.ts";
@@ -7,21 +7,20 @@ import { Icon } from "./Icon.tsx";
 import { Portrait } from "./office/Figure.tsx";
 
 // The operator calls a meeting (DESIGN.md › Meetings): what to settle and which supervisors come.
-// The Chief of Staff chairs; every turn in it comes out of the day's budget.
+// The Chief of Staff chairs.
 
 interface CallMeetingProps {
   supervisors: Agent[];
   chief: Agent | null;
   /** The meeting under way, if any: only one runs at a time. */
   running: Meeting | null;
-  office: OfficeStats | null;
   onCall(agenda: string, participantIds: string[] | undefined): Promise<Meeting>;
   onCalled(meeting: Meeting): void;
   onOpenRunning(meetingId: string): void;
   onCancel(): void;
 }
 
-export function CallMeeting({ supervisors, chief, running, office, onCall, onCalled, onOpenRunning, onCancel }: CallMeetingProps) {
+export function CallMeeting({ supervisors, chief, running, onCall, onCalled, onOpenRunning, onCancel }: CallMeetingProps) {
   const [agenda, setAgenda] = useState("");
   const [invited, setInvited] = useState<ReadonlySet<string>>(() => new Set(supervisors.map((agent) => agent.id)));
   const [busy, setBusy] = useState(false);

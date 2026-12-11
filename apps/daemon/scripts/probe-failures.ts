@@ -34,7 +34,7 @@ function officeOn(runtime: CodexRuntime, clock: { now: Date }) {
   office.start();
   store.upsertAgent({ id: "work-schedule", name: "Elin", title: "Work Schedule Supervisor", role: "supervisor", managerId: CHIEF_OF_STAFF_ID, profile: "data", charter: "" });
   const responsibility = store.createResponsibility({ ownerId: "work-schedule", title: "Work schedule", scope: "", standingInstructions: "", expiresAt: null });
-  store.createRoutine({ ownerId: "work-schedule", responsibilityId: responsibility.id, title: "Work schedule", trigger: { type: "briefing" }, timezone: "Europe/Stockholm", dailyTurnBudget: 4 });
+  store.createRoutine({ ownerId: "work-schedule", responsibilityId: responsibility.id, title: "Work schedule", trigger: { type: "briefing" }, timezone: "Europe/Stockholm" });
   const connection = store.createConnection({ kind: "ics_file", label: "Work calendar", path: calendar });
   store.grant("work-schedule", connection.id, ["read"]);
   const scheduler = new Scheduler(office, { now: () => clock.now });

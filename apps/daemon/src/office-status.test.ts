@@ -35,7 +35,7 @@ function setUp(start: string, briefing?: () => Promise<BriefingResult | null>) {
 function addSupervisor(store: Store) {
   store.upsertAgent({ id: "reading", name: "Clara", title: "Reading List Supervisor", role: "supervisor", managerId: CHIEF_OF_STAFF_ID, profile: "data", charter: "" });
   const responsibility = store.createResponsibility({ ownerId: "reading", title: "Reading list", scope: "", standingInstructions: "", expiresAt: null });
-  store.createRoutine({ ownerId: "reading", responsibilityId: responsibility.id, title: "Reading list", trigger: { type: "briefing" }, timezone: "Europe/Stockholm", dailyTurnBudget: 4 });
+  store.createRoutine({ ownerId: "reading", responsibilityId: responsibility.id, title: "Reading list", trigger: { type: "briefing" }, timezone: "Europe/Stockholm" });
   return responsibility;
 }
 

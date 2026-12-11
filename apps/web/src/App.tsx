@@ -793,7 +793,6 @@ export function App() {
                     supervisors={roster.map((entry) => entry.agent).filter((agent) => agent.role === "supervisor")}
                     chief={chief}
                     running={runningMeeting(state.meetings)}
-                    office={state.office}
                     onCall={commands.callMeeting}
                     onCalled={(meeting) => showChat(meeting.id)}
                     onOpenRunning={showChat}
