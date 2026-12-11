@@ -4,22 +4,22 @@ import { errorText } from "../api.ts";
 import { formatAgo, formatClock, formatDateTime, formatLongDate, isSameDay, plainDetail, URGENCY_LABELS } from "../format.ts";
 import { lookFor } from "../lib/avatar.ts";
 import { closedItems } from "../lib/inbox.ts";
-import { SECTION_STATUS_LABELS, sectionAsks, sectionsInOrder, toldState, type Decision } from "../lib/today.ts";
-import { byUrgency, needsSummary, pressingFew } from "../lib/todayFold.ts";
+import { SECTION_STATUS_LABELS, sectionAsks, sectionsInOrder, toldState } from "../lib/today.ts";
+import { byUrgency, pressingFew } from "../lib/todayFold.ts";
 import { ViewFrame, type ViewActions } from "../views/LazyViewFrame.tsx";
-import { Icon, type IconName } from "./Icon.tsx";
+import { Icon } from "./Icon.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { Portrait } from "./office/Figure.tsx";
 
-// The Today page (DESIGN.md › Layout): what needs the operator first, then the latest briefing by
-// supervisor. Item and report text comes from sources, so it renders as plain text; only the Chief
-// of Staff's overview is markdown.
+// 1.0's part of the Today page (DESIGN.md › Layout): items a responsibility reports for the operator,
+// then the latest briefing by supervisor, under Kontor's asks and receipts (screens/TodayPage.tsx)
+// until mandates take them over. Item and report text comes from sources, so it renders as plain
+// text; only the Chief of Staff's overview is markdown.
 
 interface TodayProps {
   items: Item[];
   /** Items that wait for the operator, most pressing first. */
   waiting: Item[];
-  decisions: Decision[];
   responsibilities: Responsibility[];
   agents: Agent[];
   chief: Agent | null;
@@ -35,25 +35,15 @@ interface TodayProps {
   onResolve(itemId: number, note?: string): Promise<void>;
   /** Opens a staff member's chat with a message in the box, unsent. */
   onDiscuss(agentId: string, text: string): void;
-  onOpenDecision(decision: Decision): void;
   onSelectAgent(agentId: string): void;
 }
 
-const DECISION_ICONS: Record<Decision["kind"], IconName> = {
-  meeting: "team",
-  proposal: "user",
-  staff_change: "team",
-  change: "team",
-  policy: "policy",
-  service: "plug",
-};
-
-export function Today(props: TodayProps) {
-  const { items, waiting, decisions, briefing, now, focus } = props;
+export function TodayItems(props: TodayProps) {
+  const { items, waiting, briefing, now, focus } = props;
   const byId = useMemo(() => new Map(items.map((item) => [item.id, item])), [items]);
   const closed = useMemo(() => closedItems(items).slice(0, 30), [items]);
   const sections = useMemo(() => (briefing ? sectionsInOrder(briefing.sections, byId) : []), [briefing, byId]);
-  const pageRef = useRef<HTMLElement>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
   const today = new Date(now);
   const fresh = briefing ? isSameDay(briefing.deliveredAt, today) : false;
   const asked = fresh ? "today's briefing" : "the briefing";
@@ -68,7 +58,7 @@ export function Today(props: TodayProps) {
 
   const ownerOf = (responsibilityId: string) => props.responsibilities.find((responsibility) => responsibility.id === responsibilityId);
   const nextBriefing = props.routines.find((routine) => routine.kind === "briefing" && !routine.paused)?.nextRunAt ?? null;
-  const total = waiting.length + decisions.length;
+  const total = waiting.length;
 
   // The most pressing few items show; the rest fold behind one button. Left alone, the list opens up
   // for an item the page was opened at.
@@ -79,48 +69,15 @@ export function Today(props: TodayProps) {
   const folded = shown.length < waiting.length;
 
   return (
-    <section className="view today-view" aria-labelledby="today-title" ref={pageRef}>
-      <header className="view-head">
-        <div>
-          <p className="eyebrow">{formatLongDate(today.toISOString())}</p>
-          <h1 id="today-title">Today</h1>
-          <p className="muted">{needsSummary(decisions.length, waiting.length)}</p>
-        </div>
-      </header>
-
+    <div className="today-view" ref={pageRef}>
       <section className="today-block" aria-labelledby="needs-title">
         <h2 id="needs-title" className="today-heading">
-          Needs you {total > 0 && <span className="count-badge tone-open">{total}</span>}
+          Items for you {total > 0 && <span className="count-badge tone-open">{total}</span>}
         </h2>
         {total === 0 ? (
-          <div className="empty-state compact">
-            <Icon name="check" size={28} />
-            <p>All clear. Your staff will put things here when something needs you.</p>
-          </div>
+          <p className="muted small">No items wait for you.</p>
         ) : (
           <>
-            {/* The operator's own decisions lead, as one group: each row opens where it waits. */}
-            {decisions.length > 0 && (
-              <div className="today-decide" role="group" aria-labelledby="decide-title">
-                <h3 id="decide-title" className="today-subheading">
-                  <Icon name="check" size={16} /> Your decisions <span className="chip-count">{decisions.length}</span>
-                </h3>
-                <ul className="today-decisions">
-                  {decisions.map((decision) => (
-                    <li key={decision.key}>
-                      <button type="button" className="today-decision" onClick={() => props.onOpenDecision(decision)}>
-                        <Icon name={DECISION_ICONS[decision.kind]} size={18} />
-                        <span className="today-decision-title">{decision.title}</span>
-                        <span className="tiny muted">{formatAgo(decision.createdAt, now)}</span>
-                        <span className="today-decision-go">
-                          Review <Icon name="chevron" size={14} />
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
             {/* Then the items, by urgency: the most pressing few, and the rest behind one button. */}
             {byUrgency(shown).map((group) => (
               <div key={group.urgency} className="today-urgency" role="group" aria-label={`${URGENCY_LABELS[group.urgency]} items`}>
@@ -225,7 +182,7 @@ export function Today(props: TodayProps) {
           </ul>
         </details>
       )}
-    </section>
+    </div>
   );
 }
 

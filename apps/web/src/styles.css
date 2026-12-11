@@ -202,7 +202,6 @@ a {
   display: flex;
   height: 100%;
   /* The floor scales to fit and the rail shrinks to icons, so narrow windows work too. */
-  min-width: 640px;
   /* clip, not hidden: nothing may scroll the app itself, such as a chat scrolling a new message into view. */
   overflow: clip;
   /* Type and spacing scale with the window: the sizes here are pixels for a 1440 × 810 window, and
@@ -2213,16 +2212,10 @@ textarea {
   container-type: inline-size;
 }
 
-.today-view > .view-head,
 .today-block,
 .today-view > .closed-items {
   width: 100%;
   max-width: 920px;
-  margin-inline: auto;
-}
-
-.today-view > .view-head {
-  margin-bottom: 0;
 }
 
 .today-view > .closed-items {
@@ -2266,77 +2259,6 @@ textarea {
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--muted);
-}
-
-/* The operator's own decisions: one group, the page's most prominent. */
-
-.today-decide {
-  display: grid;
-  gap: 8px;
-  padding: 14px 8px 8px;
-  border-radius: 18px;
-  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
-  background: linear-gradient(180deg, var(--accent-soft), transparent 120px), var(--surface);
-  box-shadow: var(--shadow-sm);
-}
-
-.today-decide .today-subheading {
-  padding-inline: 10px;
-  color: var(--text);
-}
-
-.today-decide .today-subheading .icon {
-  color: var(--accent);
-}
-
-.today-decisions {
-  display: grid;
-}
-
-.today-decisions li + li {
-  border-top: 1px solid var(--border);
-}
-
-.today-decision {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  padding: 11px 10px;
-  border: none;
-  border-radius: 12px;
-  background: transparent;
-  text-align: left;
-  color: inherit;
-  transition: background 0.15s;
-}
-
-.today-decision:hover {
-  background: var(--accent-soft);
-}
-
-.today-decision > .icon:first-child {
-  color: var(--accent);
-}
-
-.today-decision-title {
-  flex: 1;
-  min-width: 0;
-  font-size: 15px;
-  font-weight: 700;
-}
-
-.today-decision-go {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  flex: none;
-  padding: 5px 8px 5px 12px;
-  border-radius: 9px;
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
-  color: var(--on-accent);
-  font-size: 12.5px;
-  font-weight: 700;
 }
 
 /* Then the items, by urgency. Each shows what it is and one action; the rest wait beside it. */
