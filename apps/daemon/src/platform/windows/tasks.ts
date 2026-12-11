@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { failure, systemTool, type Exec, type ExecResult } from "./exec.ts";
+import { failure, systemTool, type Exec, type ExecResult } from "@aihub/connections/windows/exec";
 
 // Task Scheduler through schtasks.exe, which registers a task for the current user without
 // elevation. Its messages are in the system's language, so only exit codes and XML are read.

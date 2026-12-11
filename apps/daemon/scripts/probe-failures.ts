@@ -8,12 +8,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadConfig } from "../src/config.ts";
-import { Office } from "../src/office.ts";
-import { RecordingPlatform } from "../src/platform.ts";
-import { CodexRuntime, pinnedCodexCommand } from "../src/runtime/codex-runtime.ts";
-import { Scheduler } from "../src/scheduler.ts";
-import { CHIEF_OF_STAFF_CONVERSATION_ID, CHIEF_OF_STAFF_ID } from "../src/staff/chief-of-staff.ts";
-import { Store } from "../src/store/store.ts";
+import { Office } from "@aihub/core/office";
+import { RecordingPlatform } from "@aihub/core/platform";
+import { CodexRuntime, pinnedCodexCommand } from "@aihub/runtimes/codex-runtime";
+import { Scheduler } from "@aihub/core/scheduler";
+import { CHIEF_OF_STAFF_CONVERSATION_ID, CHIEF_OF_STAFF_ID } from "@aihub/core/staff/chief-of-staff";
+import { Store } from "@aihub/core/store/store";
 
 const config = loadConfig();
 const SAMPLE = fileURLToPath(new URL("../test/fixtures/work.ics", import.meta.url));

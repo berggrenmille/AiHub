@@ -1,7 +1,7 @@
 import { request } from "node:http";
 import type { Health } from "./supervisor.ts";
 
-// The shell's own calls to the daemon over loopback. The daemon's guards (apps/daemon/src/security.ts)
+// The shell's own calls to the daemon over loopback. The daemon's guards (packages/core/src/security.ts)
 // apply to the shell as to any client: the Host is the daemon's, state-changing calls carry its
 // Origin, and every API call carries the per-install token in the `aihub_token` cookie.
 //

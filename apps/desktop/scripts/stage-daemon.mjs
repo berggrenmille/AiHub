@@ -54,7 +54,7 @@ const workerUrl = {
 };
 const result = await build({
   absWorkingDir: daemon,
-  entryPoints: { index: "src/index.ts", "sandbox-worker": "src/sources/sandbox-worker.ts" },
+  entryPoints: { index: "src/index.ts", "sandbox-worker": join(root, "packages", "connections", "src", "sources", "sandbox-worker.ts") },
   outdir: join(out, "apps", "daemon", "dist"),
   outExtension: { ".js": ".mjs" },
   bundle: true,
@@ -68,7 +68,7 @@ const result = await build({
   logLevel: "warning",
 });
 if (!readFileSync(join(out, "apps", "daemon", "dist", "index.mjs"), "utf8").includes("sandbox-worker.mjs")) {
-  throw new Error("The sandbox's worker address wasn't rewritten; check scripts/stage-daemon.mjs against src/sources/sandbox.ts.");
+  throw new Error("The sandbox's worker address wasn't rewritten; check scripts/stage-daemon.mjs against packages/connections/src/sources/sandbox.ts.");
 }
 
 const imported = new Set(BY_PATH);

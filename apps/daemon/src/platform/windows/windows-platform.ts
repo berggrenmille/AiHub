@@ -1,10 +1,10 @@
 import { spawn as nodeSpawn, type ChildProcess } from "node:child_process";
 import { dirname } from "node:path";
-import { NO_PLATFORM, type Platform } from "../../platform.ts";
+import { NO_PLATFORM, type Platform } from "@aihub/core/platform";
 import { AWAKE_SCRIPT } from "./awake.ts";
-import { exec as nodeExec, failure, type Exec } from "./exec.ts";
+import { exec as nodeExec, failure, type Exec } from "@aihub/connections/windows/exec";
 import { wakeTimers } from "./power.ts";
-import { powershellArgs, powershellPath } from "./powershell.ts";
+import { powershellArgs, powershellPath } from "@aihub/connections/windows/powershell";
 import { currentUserSid, deleteTask, registerTask } from "./tasks.ts";
 import { wakeTaskXml, type TaskAction } from "./task-xml.ts";
 

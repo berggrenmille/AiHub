@@ -7,12 +7,12 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runBriefing } from "../src/briefing/briefing.ts";
-import { sampleSections, seedSampleStaff } from "../src/briefing/samples.ts";
+import { runBriefing } from "@aihub/core/briefing/briefing";
+import { sampleSections, seedSampleStaff } from "@aihub/core/briefing/samples";
 import { loadConfig } from "../src/config.ts";
-import { Office } from "../src/office.ts";
-import { CodexRuntime, pinnedCodexCommand } from "../src/runtime/codex-runtime.ts";
-import { Store } from "../src/store/store.ts";
+import { Office } from "@aihub/core/office";
+import { CodexRuntime, pinnedCodexCommand } from "@aihub/runtimes/codex-runtime";
+import { Store } from "@aihub/core/store/store";
 
 const config = loadConfig();
 const dataDir = join(config.root, "data", "measure");

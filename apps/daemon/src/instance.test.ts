@@ -3,10 +3,10 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { describe, it } from "node:test";
 import { askHealth } from "./instance.ts";
-import { Office } from "./office.ts";
-import { FakeRuntime } from "./runtime/fake-runtime.ts";
-import { buildServer } from "./server.ts";
-import { Store } from "./store/store.ts";
+import { Office } from "@aihub/core/office";
+import { FakeRuntime } from "@aihub/runtimes/fake-runtime";
+import { buildServer } from "@aihub/server/server";
+import { Store } from "@aihub/core/store/store";
 
 describe("who has the port", () => {
   it("tells this office's daemon from another AiHub", async () => {
