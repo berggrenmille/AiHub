@@ -17,7 +17,15 @@ import { ProfileCard } from "./components/ProfileCard.tsx";
 import { Rail, type Badge, type Page, type Theme } from "./components/Rail.tsx";
 import { SettingsPage, type SettingsSection } from "./components/SettingsPage.tsx";
 import { Roster } from "./components/Roster.tsx";
-import { Today } from "./components/Today.tsx";
+import { TodayItems } from "./components/Today.tsx";
+import { LedgerPage } from "./screens/LedgerPage.tsx";
+import { MandatePage, type MandateActions } from "./screens/MandatePage.tsx";
+import { MandatesPage } from "./screens/MandatesPage.tsx";
+import { PersonPanel, type PersonTab } from "./screens/PersonPanel.tsx";
+import { ProvidersSection } from "./screens/ProvidersSection.tsx";
+import { RunNotes } from "./screens/RunNotes.tsx";
+import { TodayPage } from "./screens/TodayPage.tsx";
+import type { ReceiptFilter } from "./lib/kontor.ts";
 import { TopBar } from "./components/TopBar.tsx";
 import { Welcome } from "./components/Welcome.tsx";
 import { officeIsNew, skipWelcome, welcomeSkipped } from "./lib/welcome.ts";
@@ -40,6 +48,7 @@ import { isActive, rosterOrder } from "./state.ts";
 import { useOffice } from "./useOffice.ts";
 import { useUiScale } from "./useUiScale.ts";
 import { useUnread } from "./useUnread.ts";
+import personStyles from "./screens/PersonPanel.module.css";
 
 type Drawer = "chat" | "activity" | "assignments" | null;
 
@@ -67,7 +76,17 @@ export function App() {
   const [chatId, setChatId] = useState<string | null>(null);
   // The Chats page shows the form for calling a meeting in place of a chat.
   const [calling, setCalling] = useState(false);
+  // The profile card, from a person's panel: their name, look, model and access.
   const [profileId, setProfileId] = useState<string | null>(null);
+  // The person whose panel is open beside the page, its tab, and the chat it shows.
+  const [personId, setPersonId] = useState<string | null>(null);
+  const [personTab, setPersonTab] = useState<PersonTab>("talk");
+  const [personChatId, setPersonChatId] = useState<string | null>(null);
+  // The mandate the Mandates page shows, or null for the list; and a holder to start a new one for.
+  const [mandateId, setMandateId] = useState<string | null>(null);
+  const [newMandateFor, setNewMandateFor] = useState<string | null>(null);
+  // What the Ledger opens filtered by, such as from a person's panel.
+  const [ledgerFilter, setLedgerFilter] = useState<ReceiptFilter>({});
   // The floor shows everyone already, so the staff list starts closed and the floor gets the room.
   const [rosterOpen, setRosterOpen] = useState(false);
   const [notePath, setNotePath] = useState<string | null>(null);
@@ -95,7 +114,13 @@ export function App() {
   const onChatsPage = page === "chats";
   const drawerChatOpen = drawer === "chat" && !onChatsPage;
   const visibleChat = (drawerChatOpen || (onChatsPage && !calling)) && chat ? chat : null;
-  const unread = useUnread(state.conversations, state.messages, visibleChat?.id ?? null);
+  const person = state.agents.find((agent) => agent.id === personId) ?? null;
+  const personChat = person
+    ? (state.conversations.find((conversation) => conversation.id === personChatId && conversation.agentId === person.id) ??
+      state.conversations.find((conversation) => conversation.agentId === person.id && conversation.kind === "general") ??
+      null)
+    : null;
+  const unread = useUnread(state.conversations, state.messages, personChat && personTab === "talk" ? personChat.id : (visibleChat?.id ?? null));
   const totalUnread = useMemo(() => [...unread.values()].reduce((sum, count) => sum + count, 0), [unread]);
   // Briefings, proposals and notices arrive in the Chief of Staff's chats. Meetings she chairs count on the Chats page.
   const chiefUnread = useMemo(
@@ -184,6 +209,9 @@ export function App() {
   const goTo = useCallback((next: Page) => {
     setPage(next);
     if (next !== "today") setTodayFocus(null);
+    if (next !== "mandates") setNewMandateFor(null);
+    // A person's panel belongs to the page it opened on.
+    setPersonId(null);
     // The Chats page shows the chat the drawer had; one place is enough.
     if (next === "chats") setDrawer((current) => (current === "chat" ? null : current));
   }, []);
@@ -220,6 +248,7 @@ export function App() {
     (conversationId: string | null) => {
       setChatId(conversationId);
       setProfileId(null);
+      setPersonId(null);
       setCalling(false);
       if (conversationId?.startsWith("meeting-")) goTo("chats");
       else if (!onChatsPage) setDrawer("chat");
@@ -228,6 +257,52 @@ export function App() {
   );
 
   const openChiefChat = useCallback(() => showChat(null), [showChat]);
+
+  /** Opens a person's panel beside the page, on their conversation. It takes the place of a chat drawer. */
+  const openPerson = useCallback((agentId: string, tab: PersonTab = "talk") => {
+    setPersonId(agentId);
+    setPersonTab(tab);
+    setPersonChatId(null);
+    setDrawer((current) => (current === "chat" ? null : current));
+  }, []);
+
+  const openMandate = useCallback(
+    (id: string | null) => {
+      setMandateId(id);
+      goTo("mandates");
+    },
+    [goTo],
+  );
+
+  const openLedger = useCallback(
+    (filter: ReceiptFilter = {}) => {
+      setLedgerFilter(filter);
+      goTo("ledger");
+    },
+    [goTo],
+  );
+
+  const mandateActions = useMemo<MandateActions>(
+    () => ({
+      update: commands.updateMandate,
+      setRunning: commands.setMandateRunning,
+      run: commands.runMandate,
+      undo: commands.undoReceipt,
+      answer: commands.answerAsk,
+    }),
+    [commands],
+  );
+
+  // A person's panel opens on their chat, which starts the first time it is needed.
+  const personNeedsChat = person !== null && !state.conversations.some((conversation) => conversation.agentId === person.id && conversation.kind === "general");
+  useEffect(() => {
+    if (personNeedsChat && personId) commands.openChat(personId).catch(() => undefined);
+  }, [personNeedsChat, personId, commands]);
+
+  // A person who leaves the office takes their panel with them.
+  useEffect(() => {
+    if (personId && state.loaded && !state.agents.some((agent) => agent.id === personId)) setPersonId(null);
+  }, [personId, state.agents, state.loaded]);
 
   /** Opens where a decision waits: the meeting, the policy in Settings, or the chat with its card. */
   const openDecision = useCallback(
@@ -304,14 +379,25 @@ export function App() {
     [chief, chiefChat, commands],
   );
 
-  // Escape closes the drawer. The profile dialog handles its own Escape.
+  // Escape closes the drawer, then the person's panel. The profile dialog handles its own Escape.
+  // Ctrl+K (Cmd+K) opens the Chief of Staff's chat from anywhere, with the cursor in its box.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented && drawer && !document.querySelector("dialog[open]")) setDrawer(null);
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        if (page === "chats") {
+          setCalling(false);
+          setChatId(null);
+        } else openChiefChat();
+        return;
+      }
+      if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog[open], [role='dialog'], [role='listbox'], [role='menu']")) return;
+      if (drawer) setDrawer(null);
+      else if (personId) setPersonId(null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [drawer]);
+  }, [drawer, personId, page, openChiefChat]);
 
   if (!state.loaded) {
     return (
@@ -378,7 +464,7 @@ export function App() {
         onSay={(text) => commands.sayInMeeting(chat.id, text)}
         onApprove={(outcomeId) => commands.approveMeeting(chat.id, outcomeId)}
         onEnd={() => commands.endMeeting(chat.id)}
-        onOpenProfile={setProfileId}
+        onOpenProfile={openPerson}
         resolveLink={resolveChatLink}
         onOpenLink={openChatLink}
       />
@@ -436,12 +522,84 @@ export function App() {
         nameOf={agentName}
         prefill={prefill && prefill.conversationId === chat.id ? prefill : null}
         onPrefilled={clearPrefill}
+        runNotes={runNotes}
       />
     ) : (
       <aside className={variant === "page" ? "chat-page" : "drawer chat-drawer"} aria-label="Chat">
         <p className="empty">Nobody is on staff to chat with yet.</p>
       </aside>
     );
+
+  /** What a run did, under its last message in any chat: its receipts, each with its undo. */
+  const runNotes = (runId: string) => {
+    const done = state.receipts.filter((receipt) => receipt.runId === runId);
+    return done.length > 0 ? <RunNotes receipts={done} onUndo={commands.undoReceipt} /> : null;
+  };
+
+  /** The conversation in a person's panel: their chat, with what each run did written under it. */
+  const personConversation = (agent: Agent) => {
+    if (!personChat) return <p className="empty">Opening the chat with {agent.name}…</p>;
+    const messages = state.messages[personChat.id] ?? [];
+    return (
+      <ChatPanel
+        key={personChat.id}
+        variant="embedded"
+        className={personStyles.embeddedChat}
+        agent={agent}
+        present
+        conversation={personChat}
+        chats={chatsOf(agent.id, state.conversations, state.messages)}
+        unread={unread}
+        messages={messages}
+        runs={state.runs}
+        streaming={Object.values(state.streaming).filter((reply) => reply.conversationId === personChat.id)}
+        meetings={state.meetings}
+        onOpenMeeting={showChat}
+        briefing={state.briefing}
+        onOpenToday={() => goTo("today")}
+        proposals={state.proposals}
+        teams={state.teams}
+        teamActions={teamActions}
+        policies={state.policies}
+        staffChanges={state.staffChanges}
+        changeCards={changeCards}
+        models={models}
+        readers={state.readers}
+        services={state.services}
+        serviceActions={serviceActions}
+        scope={chatScope(agent)}
+        back={null}
+        onBack={openChiefChat}
+        onSelectChat={setPersonChatId}
+        onNewTopic={async () => setPersonChatId((await commands.startTopic(agent.id)).id)}
+        onRename={(title) => commands.renameTopic(personChat.id, title)}
+        onSend={(text) => commands.send(personChat.id, text)}
+        onPreview={commands.preview}
+        onApprove={commands.approve}
+        onDecline={commands.decline}
+        onApprovePolicy={commands.approvePolicy}
+        onDeclinePolicy={commands.declinePolicy}
+        onApproveStaffChange={commands.approveStaffChange}
+        onDeclineStaffChange={commands.declineStaffChange}
+        onExpand={() => {
+          setChatId(personChat.id);
+          setPersonId(null);
+          goTo("chats");
+        }}
+        onClose={() => setPersonId(null)}
+        onOpenProfile={() => setProfileId(agent.id)}
+        resolveLink={resolveChatLink}
+        onOpenLink={openChatLink}
+        views={messageViews}
+        items={state.items}
+        viewActions={viewActions}
+        nameOf={agentName}
+        prefill={prefill && prefill.conversationId === personChat.id ? prefill : null}
+        onPrefilled={clearPrefill}
+        runNotes={runNotes}
+      />
+    );
+  };
 
   // Staff who have left keep their chats, readable, under their names as last known.
   const departed = [...new Set(state.conversations.map((conversation) => conversation.agentId))]
@@ -473,6 +631,7 @@ export function App() {
               unread: chiefUnread,
               // On the Chats page the chat is already there: this picks the Chief of Staff's.
               onToggle: () => {
+                setPersonId(null);
                 if (onChatsPage) {
                   setCalling(false);
                   setChatId(null);
@@ -496,7 +655,7 @@ export function App() {
 
         <div className="stage">
           {page === "office" && rosterOpen && (
-            <Roster entries={roster} runs={state.runs} now={now} selectedId={profileId} onSelect={setProfileId} onClose={() => setRosterOpen(false)} />
+            <Roster entries={roster} runs={state.runs} now={now} selectedId={personId} onSelect={openPerson} onClose={() => setRosterOpen(false)} />
           )}
           <main className="main" id="main">
             <Toasts entries={state.activity} loaded={state.loaded} agentName={agentName} context={toastContext} onOpenLog={() => setDrawer("activity")} onOpenToday={() => goTo("today")} />
@@ -505,8 +664,8 @@ export function App() {
                 state={state}
                 now={now}
                 decisions={decisions.length}
-                selectedId={profileId}
-                onSelectAgent={setProfileId}
+                selectedId={personId}
+                onSelectAgent={openPerson}
                 onOpenChat={openChiefChat}
                 onOpenToday={(responsibilityId) => {
                   goTo("today");
@@ -516,24 +675,99 @@ export function App() {
               />
             )}
             {page === "today" && (
-              <Today
-                items={state.items}
-                waiting={waiting}
-                decisions={decisions}
+              <TodayPage
+                asks={state.asks}
+                receipts={state.receipts}
+                mandates={state.mandates}
                 responsibilities={state.responsibilities}
                 agents={state.agents}
-                chief={chief}
-                briefing={state.briefing}
-                views={briefingViews}
-                routines={state.routines}
+                runs={state.runs}
+                spending={state.spending}
+                decisions={decisions}
+                chiefName={chief?.name ?? "the Chief of Staff"}
                 now={now}
-                focus={todayFocus}
                 nameOf={agentName}
-                onDismiss={commands.dismiss}
-                onResolve={commands.resolve}
-                onDiscuss={askStaff}
+                onAnswer={commands.answerAsk}
+                onUndo={commands.undoReceipt}
+                onSelectAgent={openPerson}
                 onOpenDecision={openDecision}
-                onSelectAgent={setProfileId}
+                onOpenLedger={() => openLedger()}
+                onOpenMandate={openMandate}
+              >
+                <TodayItems
+                  items={state.items}
+                  waiting={waiting}
+                  responsibilities={state.responsibilities}
+                  agents={state.agents}
+                  chief={chief}
+                  briefing={state.briefing}
+                  views={briefingViews}
+                  routines={state.routines}
+                  now={now}
+                  focus={todayFocus}
+                  nameOf={agentName}
+                  onDismiss={commands.dismiss}
+                  onResolve={commands.resolve}
+                  onDiscuss={askStaff}
+                  onSelectAgent={openPerson}
+                />
+              </TodayPage>
+            )}
+            {page === "mandates" &&
+              (() => {
+                const shown = mandateId ? state.mandates.find((mandate) => mandate.id === mandateId) : undefined;
+                return shown ? (
+                  <MandatePage
+                    key={shown.id}
+                    mandate={shown}
+                    agents={state.agents}
+                    spaces={state.spaces}
+                    responsibilities={state.responsibilities}
+                    receipts={state.receipts}
+                    asks={state.asks}
+                    runs={state.runs}
+                    connections={state.connections}
+                    services={state.services}
+                    projects={state.projects}
+                    models={models}
+                    chief={chief}
+                    now={now}
+                    nameOf={agentName}
+                    actions={mandateActions}
+                    onBack={() => setMandateId(null)}
+                    onTalk={(agentId) => openPerson(agentId, "talk")}
+                    onOpenProfile={setProfileId}
+                    onSelectAgent={openPerson}
+                  />
+                ) : (
+                  <MandatesPage
+                    key={newMandateFor ?? "list"}
+                    mandates={state.mandates}
+                    spaces={state.spaces}
+                    agents={state.agents}
+                    responsibilities={state.responsibilities}
+                    nameOf={agentName}
+                    newFor={newMandateFor}
+                    onOpen={(id) => {
+                      setNewMandateFor(null);
+                      setMandateId(id);
+                    }}
+                    onCreate={commands.createMandate}
+                  />
+                );
+              })()}
+            {page === "ledger" && (
+              <LedgerPage
+                receipts={state.receipts}
+                agents={state.agents}
+                mandates={state.mandates}
+                responsibilities={state.responsibilities}
+                spending={state.spending}
+                now={now}
+                initial={ledgerFilter}
+                nameOf={agentName}
+                onUndo={commands.undoReceipt}
+                onSelectAgent={openPerson}
               />
             )}
             {page === "chats" && (
@@ -593,7 +827,7 @@ export function App() {
                 onOpen={setNotePath}
                 onTab={setNotesTab}
                 onSave={commands.saveNote}
-                onSelectAgent={setProfileId}
+                onSelectAgent={openPerson}
               />
             )}
             {page === "settings" && (
@@ -617,7 +851,7 @@ export function App() {
                     focusId={accessFocus}
                     onFocus={setAccessFocus}
                     agentName={agentName}
-                    onSelectAgent={setProfileId}
+                    onSelectAgent={openPerson}
                     onRevokeGrant={commands.revokeServiceGrant}
                     onRevokeSource={commands.revokeSource}
                     onSetWeb={commands.setWeb}
@@ -641,6 +875,7 @@ export function App() {
                     onClose={closeSettings}
                   />
                 )}
+                {shownSection === "keys" && <ProvidersSection />}
                 {shownSection === "models" && (
                   <AccountsDrawer
                     runtime={state.runtime}
@@ -664,9 +899,36 @@ export function App() {
           </main>
 
           {drawerChatOpen && chat?.kind !== "meeting" && chatPanel("drawer")}
+          {person && (
+            <PersonPanel
+              key={person.id}
+              agent={person}
+              agents={state.agents}
+              mandates={state.mandates}
+              responsibilities={state.responsibilities}
+              receipts={state.receipts}
+              runs={state.runs}
+              connections={state.connections}
+              models={models}
+              now={now}
+              tab={personTab}
+              onTab={setPersonTab}
+              conversation={personConversation(person)}
+              nameOf={agentName}
+              onUndo={commands.undoReceipt}
+              onOpenMandate={(id) => openMandate(id)}
+              onNewMandate={(agentId) => {
+                openMandate(null);
+                setNewMandateFor(agentId);
+              }}
+              onOpenLedger={(agentId) => openLedger({ agentId })}
+              onOpenProfile={() => setProfileId(person.id)}
+              onClose={() => setPersonId(null)}
+            />
+          )}
           {drawer === "activity" && <ActivityLog entries={state.activity} agentName={agentName} onClose={() => setDrawer(null)} />}
           {drawer === "assignments" && (
-            <AssignmentsDrawer assignments={state.assignments} agents={state.agents} now={now} onSelectAgent={setProfileId} onClose={() => setDrawer(null)} />
+            <AssignmentsDrawer assignments={state.assignments} agents={state.agents} now={now} onSelectAgent={openPerson} onClose={() => setDrawer(null)} />
           )}
         </div>
 
@@ -689,7 +951,10 @@ export function App() {
           readers={state.readers}
           now={now}
           onClose={() => setProfileId(null)}
-          onSelectAgent={setProfileId}
+          onSelectAgent={(agentId) => {
+            setProfileId(null);
+            openPerson(agentId);
+          }}
           onOpenChat={() => openChatWith(profile.id).then(() => undefined)}
           onOpenNote={openNote}
           onUpdate={(changes) => commands.updateAgent(profile.id, changes)}

@@ -164,3 +164,48 @@
   text-decoration: underline;
   cursor: pointer;
 }
+
+/* On a phone the bar keeps the money, a dot for a problem and the Chief of Staff
+   (docs/v2/mock/phone.png). What waits for the operator is the orange count on Today, below. */
+.spend {
+  min-width: 0;
+}
+
+@media (max-width: 640px) {
+  .bar {
+    gap: var(--k-space-3);
+    padding: 0 var(--k-space-3);
+  }
+
+  .fact,
+  .clock,
+  .need {
+    display: none;
+  }
+
+  .end {
+    gap: var(--k-space-3);
+  }
+
+  .spend [role="meter"] {
+    display: none;
+  }
+
+  .health {
+    padding: 0 9px;
+  }
+
+  .healthText,
+  .chief > span:not(.unread) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .chief {
+    padding: 0 5px;
+  }
+}

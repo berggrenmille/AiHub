@@ -65,10 +65,10 @@ export function TopBar(props: TopBarProps) {
       )}
       <span className={s.end}>
         <Health runtime={props.runtime} onOpenAccounts={props.onOpenAccounts} connection={props.connection} error={props.error} sources={props.sources} />
-        <SpendMeter spending={props.spending} />
+        <SpendMeter spending={props.spending} className={s.spend} />
         <Clock now={props.now} />
         {chief && (
-          <button type="button" className={s.chief} aria-pressed={chief.open} onClick={chief.onToggle} title={`Chat with ${chief.name}`}>
+          <button type="button" className={s.chief} aria-pressed={chief.open} onClick={chief.onToggle} title={`Chat with ${chief.name} (Ctrl+K)`} aria-keyshortcuts="Control+K">
             {chief.look ? <Face look={chief.look} size={26} /> : <Icon name="chat" size={18} />}
             <span>{chief.name}</span>
             {chief.unread > 0 && (
@@ -132,8 +132,10 @@ function Health({
           trigger={
             <button type="button" className={cx(s.health, bad ? s.bad : s.warn)}>
               <span className={s.dot} aria-hidden="true" />
-              {problems[0]!.label}
-              {more}
+              <span className={s.healthText}>
+                {problems[0]!.label}
+                {more}
+              </span>
             </button>
           }
         >

@@ -28,12 +28,3 @@ export function byUrgency(items: Item[]): Array<{ urgency: Urgency; items: Item[
   }
   return groups;
 }
-
-/** A line under the page's title, such as "1 decision and 3 items need you." */
-export function needsSummary(decisions: number, items: number): string {
-  const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-  if (decisions === 0 && items === 0) return "Nothing needs you right now.";
-  if (decisions === 0) return `${count(items, "item")} need${items === 1 ? "s" : ""} you.`;
-  if (items === 0) return `${count(decisions, "decision")} wait${decisions === 1 ? "s" : ""} for you.`;
-  return `${count(decisions, "decision")} and ${count(items, "item")} need you.`;
-}

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Item, Urgency } from "@aihub/shared";
-import { byUrgency, needsSummary, pressingFew, PRESSING } from "./todayFold.ts";
+import { byUrgency, pressingFew, PRESSING } from "./todayFold.ts";
 
 const item = (id: number, urgency: Urgency) => ({ id, urgency }) as Item;
 
@@ -38,15 +38,5 @@ describe("Today's fold", () => {
       ],
     );
     assert.deepEqual(byUrgency([]), []);
-  });
-
-  it("says what needs the operator in a line", () => {
-    assert.equal(needsSummary(0, 0), "Nothing needs you right now.");
-    assert.equal(needsSummary(0, 1), "1 item needs you.");
-    assert.equal(needsSummary(0, 3), "3 items need you.");
-    assert.equal(needsSummary(1, 0), "1 decision waits for you.");
-    assert.equal(needsSummary(2, 0), "2 decisions wait for you.");
-    assert.equal(needsSummary(4, 7), "4 decisions and 7 items need you.");
-    assert.equal(needsSummary(1, 1), "1 decision and 1 item need you.");
   });
 });

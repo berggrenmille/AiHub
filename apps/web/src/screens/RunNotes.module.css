@@ -1,0 +1,41 @@
+.notes {
+  margin: 2px 0 4px 44px;
+  padding-left: 14px;
+  border-left: 2px solid var(--k-line-2);
+  font-family: var(--k-font);
+  font-size: 14.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list li {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--k-space-2);
+  padding: 2px 0;
+}
+
+.time {
+  color: var(--k-muted);
+}
+
+.undone {
+  color: var(--k-muted);
+  text-decoration: line-through;
+}
+
+.undo {
+  text-align: right;
+}
+
+.sum {
+  margin: 4px 0 0;
+  color: var(--k-muted);
+  font-size: var(--k-text-s);
+}

@@ -1,0 +1,366 @@
+.page {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  align-items: flex-start;
+  gap: 20px 48px;
+  overflow: auto;
+  padding: 12px 26px 40px 32px;
+  font-family: var(--k-font);
+  color: var(--k-text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The side column sits beside the main one while the page has room for both, the person panel
+   included, and goes under it when it doesn't. */
+.main {
+  flex: 1 1 560px;
+  min-width: 0;
+  max-width: 1040px;
+}
+
+.side {
+  position: sticky;
+  top: 0;
+  flex: 0 0 340px;
+  padding-top: 30px;
+}
+
+.back {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--k-muted);
+  font: inherit;
+  font-size: var(--k-text-s);
+  font-weight: var(--k-weight-medium);
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.back:hover {
+  color: var(--k-text);
+}
+
+.back:focus-visible,
+.inline:focus-visible {
+  outline: 2px solid var(--k-focus);
+  outline-offset: 2px;
+}
+
+.head {
+  display: flex;
+  align-items: flex-end;
+  gap: 22px;
+  margin: 6px 0 14px;
+}
+
+/* The holder at their desk, in a pod with the mandate's name, as on the floor. */
+.pod {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 172px;
+  height: 196px;
+  padding: 0 6px 10px;
+  border: 3px solid var(--k-line-2);
+  border-radius: var(--k-radius-l);
+  background: var(--k-chip);
+}
+
+.pod svg {
+  width: 100%;
+  height: auto;
+}
+
+.podTag {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  max-width: calc(100% - 20px);
+}
+
+.headText {
+  min-width: 0;
+}
+
+.title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 4px;
+  font-size: var(--k-text-xxl);
+  font-weight: var(--k-weight-heavy);
+  letter-spacing: -0.015em;
+}
+
+.byline {
+  margin: 0 0 12px;
+  color: var(--k-muted);
+}
+
+.inline {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--k-text);
+  font: inherit;
+  font-weight: var(--k-weight-strong);
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.inline:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.actions,
+.formButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--k-space-2);
+}
+
+.formButtons {
+  margin-top: 4px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 124px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--k-space-3);
+  padding: 11px 0;
+  border-top: 1px solid var(--k-line);
+}
+
+.key {
+  margin: 1px 0 0;
+  color: var(--k-muted);
+  font-size: 14.5px;
+  font-weight: var(--k-weight-strong);
+}
+
+.value {
+  min-width: 0;
+}
+
+.edit {
+  align-self: start;
+}
+
+.text {
+  margin: 0;
+  max-width: 70ch;
+}
+
+.text + .text {
+  margin-top: 4px;
+}
+
+.prewrap {
+  white-space: pre-wrap;
+}
+
+.muted {
+  color: var(--k-muted);
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--k-space-3);
+  padding: 1px 0;
+}
+
+.itemText {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.add {
+  margin-top: 2px;
+  padding-inline: 0;
+}
+
+.form {
+  display: grid;
+  gap: var(--k-space-3);
+  max-width: 640px;
+}
+
+.pair {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--k-space-3);
+}
+
+.pair > * {
+  flex: 1 1 180px;
+}
+
+.short {
+  width: 120px;
+}
+
+.pair > .shortField {
+  flex: 0 0 auto;
+}
+
+.days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.legend {
+  width: 100%;
+  margin-bottom: 4px;
+  padding: 0;
+  font-size: 14.5px;
+  font-weight: var(--k-weight-strong);
+}
+
+.day {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* The four levels as one control: the current one filled in charcoal. */
+.levels {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  overflow: hidden;
+  border: 1px solid var(--k-line-2);
+  border-radius: 10px;
+}
+
+.level {
+  padding: 8px 12px 9px;
+  border: 0;
+  border-right: 1px solid var(--k-line-2);
+  background: var(--k-chip);
+  color: var(--k-muted);
+  font: inherit;
+  font-size: var(--k-text-s);
+  text-align: left;
+  cursor: pointer;
+}
+
+.level:last-child {
+  border-right: 0;
+}
+
+.level b {
+  display: block;
+  color: var(--k-text);
+  font-size: var(--k-text-m);
+}
+
+.level:not(.on):hover {
+  background: var(--k-card);
+}
+
+.level:focus-visible {
+  outline: 2px solid var(--k-focus);
+  outline-offset: -3px;
+}
+
+.level:disabled {
+  cursor: not-allowed;
+}
+
+.on {
+  background: var(--k-text);
+  color: color-mix(in srgb, var(--k-bg) 74%, var(--k-text));
+}
+
+.on b {
+  color: var(--k-bg);
+}
+
+.sideHeading {
+  margin: 0 0 4px;
+  font-size: var(--k-text-l);
+  font-weight: var(--k-weight-heavy);
+}
+
+.suggestion {
+  display: flex;
+  gap: 12px;
+  margin-top: 22px;
+  padding-top: 14px;
+  border-top: 1px solid var(--k-line-2);
+}
+
+.suggestion .text {
+  margin: 2px 0 10px;
+}
+
+.error {
+  margin: 6px 0 0;
+  color: var(--k-failed);
+  font-size: var(--k-text-s);
+}
+
+@media (max-width: 640px) {
+  .page {
+    padding: 12px 16px 28px;
+  }
+
+  .head {
+    align-items: flex-start;
+  }
+
+  .pod {
+    width: 92px;
+    height: 110px;
+  }
+
+  .podTag {
+    display: none;
+  }
+
+  .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .key {
+    grid-column: 1;
+  }
+
+  .value {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .levels {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .level:nth-child(2) {
+    border-right: 0;
+  }
+
+  .level:nth-child(-n + 2) {
+    border-bottom: 1px solid var(--k-line-2);
+  }
+}

@@ -1,0 +1,172 @@
+.list {
+  display: grid;
+  grid-template-columns: 52px minmax(96px, 128px) minmax(0, 1fr) auto 64px minmax(56px, auto);
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.noWho {
+  grid-template-columns: 52px minmax(0, 1fr) auto 64px minmax(56px, auto);
+}
+
+.row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  column-gap: var(--k-space-3);
+  min-height: 40px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--k-line);
+}
+
+.time {
+  color: var(--k-muted);
+}
+
+.who {
+  display: flex;
+  align-items: center;
+  gap: var(--k-space-2);
+  min-width: 0;
+}
+
+.name {
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--k-text);
+  font: inherit;
+  font-weight: var(--k-weight-strong);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+button.name {
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+button.name:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+button.name:focus-visible {
+  outline: 2px solid var(--k-focus);
+  outline-offset: 2px;
+}
+
+.what {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.outcome {
+  color: var(--k-muted);
+}
+
+.undone .what {
+  color: var(--k-muted);
+  text-decoration: line-through;
+}
+
+.level {
+  display: flex;
+}
+
+.cost {
+  color: var(--k-muted);
+  text-align: right;
+}
+
+.undo {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+}
+
+.note {
+  color: var(--k-muted);
+  font-size: var(--k-text-s);
+}
+
+.error {
+  max-width: 22ch;
+  color: var(--k-failed);
+  font-size: var(--k-text-xs);
+}
+
+.footer {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--k-space-3);
+  padding-left: 64px;
+  padding-right: 68px;
+  border-bottom: 0;
+  font-weight: var(--k-weight-strong);
+}
+
+/* In a narrow column, such as the person panel or a phone, each receipt takes three short lines:
+   who and when, what, then its level, cost and undo. */
+.host {
+  container: receipts / inline-size;
+}
+
+@container receipts (max-width: 560px) {
+  .list,
+  .noWho {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .row {
+    grid-template-areas:
+      "who who time"
+      "what what what"
+      "level cost undo";
+    row-gap: 4px;
+    padding: 9px 0;
+  }
+
+  .noWho .row {
+    grid-template-areas:
+      "what what time"
+      "level cost undo";
+  }
+
+  .time {
+    grid-area: time;
+    text-align: right;
+  }
+
+  .who {
+    grid-area: who;
+  }
+
+  .what {
+    grid-area: what;
+  }
+
+  .level {
+    grid-area: level;
+  }
+
+  .cost {
+    grid-area: cost;
+    text-align: left;
+  }
+
+  .undo {
+    grid-area: undo;
+  }
+
+  .footer {
+    padding-inline: 0;
+  }
+}

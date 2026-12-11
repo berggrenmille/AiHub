@@ -65,3 +65,15 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* On a phone the line has room for the latest thing only. */
+@media (max-width: 640px) {
+  .ticker {
+    gap: var(--k-space-3);
+    padding: 0 var(--k-space-3);
+  }
+
+  .item + .item {
+    display: none;
+  }
+}

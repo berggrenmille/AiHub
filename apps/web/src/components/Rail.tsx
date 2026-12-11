@@ -4,11 +4,12 @@ import { cx } from "../ui/cx.ts";
 import { Icon, type IconName } from "./Icon.tsx";
 import s from "./Rail.module.css";
 
-// The office's navigation, down the left edge. The office and Today come first. The rest of the pages
-// fold into one quiet group, and everything the operator sets up is one Settings page. The Chief of
-// Staff's chat opens from the top bar.
+// The office's navigation, down the left edge, and along the bottom on a phone. Kontor's places come
+// first: the office, Today, the mandates and the ledger. The rest of 1.0's pages fold into one quiet
+// group, and everything the operator sets up, connections included, is one Settings page. The Chief
+// of Staff's chat opens from the top bar, or with Ctrl+K.
 
-export type Page = "office" | "today" | "chats" | "notes" | "dashboards" | "settings";
+export type Page = "office" | "today" | "mandates" | "ledger" | "chats" | "notes" | "dashboards" | "settings";
 export type Theme = ThemeChoice;
 
 interface RailProps {
@@ -71,6 +72,8 @@ export function Rail(props: RailProps) {
       <ul className={s.group}>
         {link("office", "office", "Office")}
         {link("today", "sun", "Today", { count: today.waiting, tone: "ask", label: `${today.waiting} need${today.waiting === 1 ? "s" : ""} you` })}
+        {link("mandates", "policy", "Mandates")}
+        {link("ledger", "journal", "Ledger")}
       </ul>
       <div className={s.more}>
         <button

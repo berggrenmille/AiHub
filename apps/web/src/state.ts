@@ -383,12 +383,24 @@ function applyEvent(state: OfficeState, event: DaemonEvent): OfficeState {
       return { ...state, views: without(state.views, event.viewId) };
     case "space":
       return { ...state, spaces: upsert(state.spaces, event.space, (space) => space.id) };
-    case "mandate":
+    case "mandate": {
+      // The stream and a PATCH's response both bring the mandate; an older copy can't undo an edit.
+      const known = state.mandates.find((mandate) => mandate.id === event.mandate.id);
+      if (known && known.updatedAt > event.mandate.updatedAt) return state;
       return { ...state, mandates: upsert(state.mandates, event.mandate, (mandate) => mandate.id) };
-    case "receipt":
+    }
+    case "receipt": {
+      // An undo is used once: a late copy from before it can't offer it again.
+      const known = state.receipts.find((receipt) => receipt.id === event.receipt.id);
+      if (known && undoneOf(known) && !undoneOf(event.receipt)) return state;
       return { ...state, receipts: upsert(state.receipts, event.receipt, (receipt) => receipt.id).sort(newestReceiptFirst).slice(0, RECEIPT_LIMIT) };
-    case "ask":
+    }
+    case "ask": {
+      // An answered or expired ask is settled: a late copy still waiting can't bring its buttons back.
+      const known = state.asks.find((ask) => ask.id === event.ask.id);
+      if (known && SETTLED_ASKS.has(known.status) && !SETTLED_ASKS.has(event.ask.status)) return state;
       return { ...state, asks: upsert(state.asks, event.ask, (ask) => ask.id).sort(newestAskFirst) };
+    }
     case "spending":
       return { ...state, spending: event.spending };
     case "resync":
@@ -484,6 +496,13 @@ function newestFirst(a: { createdAt: string; id: string }, b: { createdAt: strin
 
 function newestReceiptFirst(a: Receipt, b: Receipt): number {
   return b.at.localeCompare(a.at) || b.id.localeCompare(a.id);
+}
+
+const SETTLED_ASKS: ReadonlySet<Ask["status"]> = new Set(["answered", "expired"]);
+
+/** Whether a receipt's undo was used. */
+function undoneOf(receipt: Receipt): boolean {
+  return receipt.outcome === "undone" || (receipt.undo?.doneAt ?? null) !== null;
 }
 
 function newestAskFirst(a: Ask, b: Ask): number {

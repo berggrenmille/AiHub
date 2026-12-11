@@ -176,3 +176,75 @@
     display: none;
   }
 }
+
+/* On a phone the rail is a bar along the bottom with the main places and Settings, labels under
+   their icons. The app stacks into one column above it (docs/v2/mock/phone.png). */
+@media (max-width: 640px) {
+  :global(.app) {
+    flex-direction: column-reverse;
+  }
+
+  :global(.app-column) {
+    min-height: 0;
+  }
+
+  /* A drawer, such as the Chief of Staff's chat, takes the screen above the bar. */
+  :global(.app .drawer) {
+    width: 100%;
+    border-left: 0;
+  }
+
+  .rail {
+    width: 100%;
+    height: 62px;
+    flex-direction: row;
+    align-items: stretch;
+    gap: 0;
+    padding: 4px 4px max(4px, env(safe-area-inset-bottom));
+    border-right: 0;
+    border-top: 1px solid var(--k-line);
+  }
+
+  .brand,
+  .more {
+    display: none;
+  }
+
+  .group {
+    display: flex;
+    flex: 4;
+  }
+
+  .group li {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .bottom {
+    flex: 1;
+    margin-top: 0;
+  }
+
+  .item {
+    flex-direction: column;
+    gap: 2px;
+    height: 100%;
+    padding: 4px 2px 0;
+    font-size: 11px;
+  }
+
+  .label {
+    position: static;
+    width: auto;
+    height: auto;
+    flex: none;
+    max-width: 100%;
+    clip-path: none;
+    font-size: 11px;
+  }
+
+  .badge {
+    top: 0;
+    right: calc(50% - 22px);
+  }
+}
