@@ -2,11 +2,15 @@
   "name": "@aihub/shared",
   "version": "0.0.0",
   "private": true,
+  "description": "Types the daemon and the web app share, and the pure helpers below every daemon package (time, errors); browser-safe",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./time": "./src/time.ts",
+    "./errors": "./src/errors.ts"
   },
   "scripts": {
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p . && tsc -p tsconfig.test.json",
+    "test": "node --import tsx --disable-warning=ExperimentalWarning --test --test-reporter=spec \"src/**/*.test.ts\""
   }
 }

@@ -1,9 +1,9 @@
 import { fileURLToPath } from "node:url";
-import { seedSampleStaff, SAMPLE_STAFF } from "./briefing/samples.ts";
-import { OUTSIDE_OPTIONS } from "./mandates/mandates.ts";
-import { verifyConnection } from "./sources/collect.ts";
-import type { Office } from "./office.ts";
-import { CHIEF_OF_STAFF_CONVERSATION_ID, CHIEF_OF_STAFF_ID } from "./staff/chief-of-staff.ts";
+import { seedSampleStaff, SAMPLE_STAFF } from "@aihub/core/briefing/samples";
+import { OUTSIDE_OPTIONS } from "@aihub/core/mandates/mandates";
+import { verifyConnection } from "@aihub/core/sources/collect";
+import type { Office } from "@aihub/core/office";
+import { CHIEF_OF_STAFF_CONVERSATION_ID, CHIEF_OF_STAFF_ID } from "@aihub/core/staff/chief-of-staff";
 
 // A furnished office for the fake runtime (`npm run dev:fake`), so the UI has staff, notes, items,
 // a proposal, and some motion to show without Codex. Never used with the real runtime.

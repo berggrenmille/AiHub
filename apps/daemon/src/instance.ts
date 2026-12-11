@@ -1,5 +1,5 @@
 import { request } from "node:http";
-import { TOKEN_COOKIE } from "./security.ts";
+import { TOKEN_COOKIE } from "@aihub/core/security";
 
 // Who answers on AiHub's port. One daemon serves an office: a second copy, such as one started from a
 // terminal while the desktop shell's daemon runs, finds the port taken, asks who has it, and leaves.

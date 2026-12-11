@@ -4,8 +4,8 @@ import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
 import { PassThrough } from "node:stream";
 import { describe, it } from "node:test";
-import { NO_PLATFORM } from "../../platform.ts";
-import type { Exec, ExecResult } from "./exec.ts";
+import { NO_PLATFORM } from "@aihub/core/platform";
+import type { Exec, ExecResult } from "@aihub/connections/windows/exec";
 import { shellWakeAction, WAKE_TASK, windowsPlatform, type WindowsPlatformOptions } from "./windows-platform.ts";
 
 interface Call {

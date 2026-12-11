@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { accessSync, constants } from "node:fs";
 import { delimiter, join } from "node:path";
-import { dpapiProtector, KeyLostError, PLAIN_PREFIX, unprotectedKey, type KeyProtector } from "../services/credentials.ts";
+import { dpapiProtector, KeyLostError, PLAIN_PREFIX, unprotectedKey, type KeyProtector } from "@aihub/connections/services/credentials";
 
 // The operating system's own store for the vault's key (services/credentials.ts), one per platform:
 //

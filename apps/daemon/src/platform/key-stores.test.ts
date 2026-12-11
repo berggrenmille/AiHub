@@ -3,8 +3,8 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { Store } from "../store/store.ts";
-import { CredentialVault, KeyLostError, unprotectedKey } from "../services/credentials.ts";
+import { Store } from "@aihub/core/store/store";
+import { CredentialVault, KeyLostError, unprotectedKey } from "@aihub/connections/services/credentials";
 import { chooseProtector, KEY_SERVICE, keychainProtector, libsecretProtector, onPath, platformProtector, type RunTool } from "./key-stores.ts";
 
 const KEY = Buffer.from("0123456789abcdef0123456789abcdef");

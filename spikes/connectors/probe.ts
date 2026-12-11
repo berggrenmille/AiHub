@@ -30,7 +30,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..", "..");
 const codexJs = join(root, "node_modules", "@openai", "codex", "bin", "codex.js");
 
-// The same list as apps/daemon/src/runtime/app-server.ts.
+// The same list as packages/runtimes/src/app-server.ts.
 const LOCKED_DOWN_FEATURES = [
   "apps",
   "browser_use",

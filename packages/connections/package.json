@@ -1,0 +1,24 @@
+{
+  "name": "@aihub/connections",
+  "version": "0.0.0",
+  "private": true,
+  "description": "What reaches outside the office: sources and readers, MCP clients, the credential vault",
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts",
+    "./*.test": null
+  },
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "node --import tsx --disable-warning=ExperimentalWarning --test --test-reporter=spec \"src/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@aihub/runtimes": "*",
+    "@aihub/shared": "*",
+    "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "ical.js": "^2.2.1",
+    "quickjs-emscripten-core": "0.32.0",
+    "zod": "^4.6.7"
+  }
+}

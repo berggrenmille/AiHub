@@ -1,0 +1,23 @@
+{
+  "name": "@aihub/core",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The office: store, staff, mandates, briefings, the gateway, queue and scheduler",
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts",
+    "./*.test": null
+  },
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "node --import tsx --disable-warning=ExperimentalWarning --test --test-reporter=spec \"src/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@aihub/connections": "*",
+    "@aihub/runtimes": "*",
+    "@aihub/shared": "*",
+    "@aihub/views": "*",
+    "fastify": "^5.12.8",
+    "zod": "^4.6.7"
+  }
+}

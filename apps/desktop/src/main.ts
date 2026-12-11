@@ -173,7 +173,7 @@ function main() {
   async function giveWindowTheToken() {
     const token = await client.session();
     if (!token) return;
-    // The same cookie the daemon gives a browser (apps/daemon/src/security.ts), set before the page
+    // The same cookie the daemon gives a browser (packages/core/src/security.ts), set before the page
     // loads so its first API call already carries it. Cookies ignore the port, so one covers both the
     // daemon and Vite's dev server.
     await session.defaultSession.cookies.set({
@@ -454,7 +454,7 @@ function main() {
   });
 }
 
-/** The office's install token, as the daemon keeps it (apps/daemon/src/security.ts), or null before there is one. */
+/** The office's install token, as the daemon keeps it (packages/core/src/security.ts), or null before there is one. */
 function installToken(dbPath: string): string | null {
   if (!existsSync(dbPath)) return null;
   try {

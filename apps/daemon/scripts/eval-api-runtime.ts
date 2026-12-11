@@ -12,16 +12,16 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { costOf, priceOf } from "@aihub/shared";
-import { runBriefing } from "../src/briefing/briefing.ts";
-import { sampleSections, seedSampleStaff } from "../src/briefing/samples.ts";
+import { runBriefing } from "@aihub/core/briefing/briefing";
+import { sampleSections, seedSampleStaff } from "@aihub/core/briefing/samples";
 import { loadConfig } from "../src/config.ts";
-import { Office } from "../src/office.ts";
-import { ApiRuntime } from "../src/runtime/api/api-runtime.ts";
-import { PROVIDERS, providerInfo, qualify } from "../src/runtime/api/providers.ts";
-import { MemoryProviderSettings } from "../src/runtime/api/settings.ts";
-import { MixedRuntime } from "../src/runtime/mixed-runtime.ts";
-import type { AgentRuntime, RunTurnOptions } from "../src/runtime/types.ts";
-import { Store } from "../src/store/store.ts";
+import { Office } from "@aihub/core/office";
+import { ApiRuntime } from "@aihub/runtimes/api/api-runtime";
+import { PROVIDERS, providerInfo, qualify } from "@aihub/runtimes/api/providers";
+import { MemoryProviderSettings } from "@aihub/runtimes/api/settings";
+import { MixedRuntime } from "@aihub/runtimes/mixed-runtime";
+import type { AgentRuntime, RunTurnOptions } from "@aihub/runtimes/types";
+import { Store } from "@aihub/core/store/store";
 
 const KEYS: Record<string, string[]> = {
   anthropic: ["ANTHROPIC_API_KEY"],
