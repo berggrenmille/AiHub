@@ -4,17 +4,23 @@ import { Icon, type IconName } from "./Icon.tsx";
 import { CountBadge, type Badge, type Theme } from "./Rail.tsx";
 
 // Settings: one place for everything the operator sets up. Its sections are the office's own
-// settings (the theme, and the day's turn budget), the model accounts, access, the office policy and
+// settings (day and night, and the day's turn budget), the model accounts, access, the office policy and
 // the projects. The last four are the panels that used to open from the rail, shown here as pages.
 
 export type SettingsSection = "general" | "models" | "access" | "policy" | "projects";
 
 const SECTIONS: Array<{ id: SettingsSection; label: string; icon: IconName; title: string }> = [
-  { id: "general", label: "General", icon: "settings", title: "General: the theme, and the day's turn budget" },
+  { id: "general", label: "General", icon: "settings", title: "General: day and night, and the day's turn budget" },
   { id: "models", label: "Models", icon: "user", title: "Model accounts: sign in to Codex or Claude, and the office default" },
   { id: "access", label: "Access", icon: "key", title: "Access: what staff can reach, and who holds it" },
   { id: "policy", label: "Policy", icon: "policy", title: "The office policy: rules every staff member works under" },
   { id: "projects", label: "Projects", icon: "code", title: "Projects: folders on this PC your supervisors may work in" },
+];
+
+const THEMES: Array<{ id: Theme; label: string }> = [
+  { id: "auto", label: "Follow the sun over Stockholm" },
+  { id: "day", label: "Always day" },
+  { id: "night", label: "Always night" },
 ];
 
 interface SettingsPageProps {
@@ -62,12 +68,11 @@ export function SettingsPage({ section, onSection, badges, theme, onTheme, turnL
             <section className="card settings-general" aria-labelledby="settings-general-title">
               <h2 id="settings-general-title">General</h2>
               <fieldset className="theme-choice">
-                <legend>Theme</legend>
-                {(["dark", "light"] as const).map((option) => (
-                  <label key={option}>
-                    <input type="radio" name="theme" checked={theme === option} onChange={() => onTheme(option)} />
-                    <Icon name={option === "dark" ? "moon" : "sun"} size={16} />
-                    {option === "dark" ? "Dark" : "Light"}
+                <legend>Day and night</legend>
+                {THEMES.map((option) => (
+                  <label key={option.id}>
+                    <input type="radio" name="theme" checked={theme === option.id} onChange={() => onTheme(option.id)} />
+                    {option.label}
                   </label>
                 ))}
               </fieldset>
