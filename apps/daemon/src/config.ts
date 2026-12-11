@@ -21,6 +21,8 @@ export interface DaemonConfig {
   fakeRuntime: boolean;
   /** Started by Windows rather than from a terminal: logs to a file and serves only the built UI. */
   background: boolean;
+  /** Started by the desktop shell (apps/desktop), which shows the tray and notifications itself. */
+  shell: boolean;
   /** Where the background daemon writes its log. */
   logFile: string;
   /** The background daemon's process id, so it can be stopped. */
@@ -65,6 +67,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, argv: string[] 
   const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
   const fakeRuntime = argv.includes("--fake-runtime");
   const background = argv.includes("--background");
+  const shell = argv.includes("--shell");
   const passOn: string[] = fakeRuntime ? ["--fake-runtime"] : [];
   const given = (name: Setting, normalize = (value: string) => value) => {
     const value = setting(name, env, argv);
@@ -75,8 +78,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, argv: string[] 
 
   // The fake runtime keeps its own state, so trying out the UI never mixes with real records.
   const dataDir = given("data-dir", resolve) ?? join(root, "data", ...(fakeRuntime ? ["fake"] : []));
-  const codexHome = join(root, ".codex-home");
-  const claudeHome = join(root, ".claude-home");
+  // An installed app can't write next to its own files, so the shell names a folder for the sign-ins.
+  const homes = env.AIHUB_HOMES_DIR ? resolve(env.AIHUB_HOMES_DIR) : root;
+  const codexHome = join(homes, ".codex-home");
+  const claudeHome = join(homes, ".claude-home");
   mkdirSync(dataDir, { recursive: true });
   mkdirSync(codexHome, { recursive: true });
   mkdirSync(claudeHome, { recursive: true });
@@ -109,6 +114,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, argv: string[] 
     devOrigins,
     fakeRuntime,
     background,
+    shell,
     logFile: join(dataDir, "logs", "daemon.log"),
     pidFile: join(dataDir, "daemon.pid"),
     notifications: notifySetting !== "off",

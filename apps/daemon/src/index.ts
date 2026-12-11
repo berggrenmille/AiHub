@@ -19,7 +19,8 @@ import { demoClaudeRuntime, demoRuntime } from "./runtime/fake-runtime.ts";
 import { installToken } from "./security.ts";
 import { buildServer, SIGN_IN_CALLBACK } from "./server.ts";
 import { OfficeConnectors } from "./services/connectors.ts";
-import { CredentialVault, dpapiProtector, unprotectedKey } from "./services/credentials.ts";
+import { CredentialVault } from "./services/credentials.ts";
+import { platformProtector } from "./platform/key-stores.ts";
 import { McpConnectors } from "./services/mcp-connectors.ts";
 import { Store } from "./store/store.ts";
 import { daemonAction, iconPath, windowsNames } from "./windows/names.ts";
@@ -27,8 +28,8 @@ import { Tray } from "./windows/tray.ts";
 import { windowsPlatform } from "./windows/windows-platform.ts";
 
 const config = loadConfig();
-// Started by Windows, the daemon has no terminal anyone sees, so everything it says goes to the log.
-const log = config.background ? new LogFile(config.logFile) : null;
+// Started by Windows or the desktop shell, the daemon has no terminal anyone sees, so everything it says goes to the log.
+const log = config.background || config.shell ? new LogFile(config.logFile) : null;
 if (log) sendOutputTo(log);
 
 const store = new Store(join(config.dataDir, "aihub.db"));
@@ -37,7 +38,7 @@ const token = installToken(store);
 // Kontor's own loop, or on Codex or Claude, which also do project work. The API providers come first,
 // so one with a key gives the office its default. The fake office has Codex and Claude, as fakes.
 const codex = config.fakeRuntime ? null : new CodexRuntime({ command: pinnedCodexCommand(config.root), codexHome: config.codexHome });
-const vault = codex ? new CredentialVault(store, process.platform === "win32" ? dpapiProtector() : unprotectedKey()) : null;
+const vault = codex ? new CredentialVault(store, platformProtector()) : null;
 const apiSettings = vault ? new VaultProviderSettings(vault, store) : null;
 const apiRuntimes = apiSettings ? PROVIDERS.map((info) => new ApiRuntime({ provider: info.id, settings: apiSettings, contextsDir: join(config.dataDir, "api-contexts") })) : [];
 const runtime = codex
@@ -47,7 +48,7 @@ const runtime = codex
       { name: CLAUDE, runtime: new ClaudeRuntime({ claudeHome: config.claudeHome, cli: pinnedClaudeCommand(config.root) }), modelPrefix: "claude-" },
     )
   : new MixedRuntime({ name: CODEX, runtime: demoRuntime() }, { name: CLAUDE, runtime: demoClaudeRuntime(), modelPrefix: "claude-" });
-// AiHub reaches MCP servers itself, with sign-ins sealed for the operator's Windows account; ChatGPT
+// AiHub reaches MCP servers itself, with sign-ins sealed by the system for the operator's account; ChatGPT
 // apps stay with Codex. The fake office keeps its fake services.
 const connectors = codex
   ? new OfficeConnectors({
@@ -64,7 +65,8 @@ const platform = config.osIntegration
       names: windowsNames(config.windowsName),
       port: config.port,
       action: daemonAction(config),
-      notifications: config.notifications,
+      // Under the desktop shell, the shell notifies.
+      notifications: config.notifications && !config.shell,
       // Only the installed daemon, which Windows starts in the background, keeps the wake task.
       wake: config.background,
     })
@@ -81,7 +83,7 @@ const app = await buildServer({
   port: config.port,
   webRoot,
   logger: log ? { level: "info", stream: log } : true,
-  onQuit: config.background ? () => void quit() : undefined,
+  onQuit: config.background || config.shell ? () => void quit() : undefined,
   apiProviders: apiSettings ? { runtimes: apiRuntimes, settings: apiSettings, onChange: () => void office.refreshRuntimeStatus().catch(() => {}) } : undefined,
 });
 
@@ -173,7 +175,7 @@ async function stop() {
   if (config.background && readPid(pidFile) === process.pid) rmSync(pidFile, { force: true });
 }
 
-/** Stops the daemon for good: from the tray icon, or when `npm run windows` asks. */
+/** Stops the daemon for good: from the tray icon, when `npm run windows` asks, or when the desktop shell quits. */
 async function quit() {
   console.info("Quitting, as asked");
   await stop();
