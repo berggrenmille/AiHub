@@ -6,8 +6,6 @@ export type IconName =
   | "inbox"
   | "notes"
   | "team"
-  | "streak"
-  | "energy"
   | "list"
   | "sun"
   | "moon"
@@ -48,8 +46,6 @@ const PATHS: Record<IconName, string> = {
   inbox: "M3 13l3-8h12l3 8v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM3 13h5l1.5 3h5L16 13h5",
   notes: "M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 16h5",
   team: "M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2.5 20a5.5 5.5 0 0 1 11 0M16.5 11a2.5 2.5 0 1 0 0-5M17 14.5a5 5 0 0 1 4.5 5.5",
-  streak: "M12 21c-4 0-6.5-2.8-6.5-6.2 0-3.2 2.3-5 3.6-7.3.5 1.6 1.4 2.6 2.4 3C12 7.7 13.2 5 15.6 3c-.4 3 1 4.6 2.2 6.6.8 1.3 1.2 2.8 1.2 4.2C19 18 16 21 12 21z",
-  energy: "M13 2L4.5 13.5H11L10 22l8.5-11.5H12z",
   list: "M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01",
   sun: "M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM12 1.5v2M12 20.5v2M3.5 12h-2M22.5 12h-2M5.6 5.6L4.2 4.2M19.8 19.8l-1.4-1.4M5.6 18.4l-1.4 1.4M19.8 4.2l-1.4 1.4",
   moon: "M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z",
@@ -88,7 +84,7 @@ const PATHS: Record<IconName, string> = {
 };
 
 export function Icon({ name, size = 18, className }: { name: IconName; size?: number; className?: string }) {
-  const filled = name === "energy" || name === "streak" || name === "play";
+  const filled = name === "play";
   return (
     <svg
       className={`icon${className ? ` ${className}` : ""}`}

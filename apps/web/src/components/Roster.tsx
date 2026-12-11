@@ -1,7 +1,6 @@
 import type { CSSProperties } from "react";
 import type { Agent, Run } from "@aihub/shared";
 import { lookFor } from "../lib/avatar.ts";
-import { levelOf } from "../lib/level.ts";
 import { presenceOf } from "../lib/presence.ts";
 import { ROLE_LABELS } from "../format.ts";
 import { Icon } from "./Icon.tsx";
@@ -43,9 +42,7 @@ export function Roster({ entries, runs, now, selectedId, onSelect, onClose }: Ro
             >
               <Portrait look={lookFor(agent.avatar)} size={34} animated={false} />
               <span className="roster-text">
-                <span className="agent-name">
-                  {agent.name} <span className="level-mini">Lv {levelOf(agent.experience).level}</span>
-                </span>
+                <span className="agent-name">{agent.name}</span>
                 <span className="agent-role">{agent.title || ROLE_LABELS[agent.role]}</span>
               </span>
               <StateBadge state={presenceOf(agent, runs, now)} />

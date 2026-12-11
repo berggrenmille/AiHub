@@ -21,7 +21,6 @@ import type {
 import { errorText } from "../api.ts";
 import { assignmentsOf, teamWaitOf } from "../lib/assignments.ts";
 import { lookFor } from "../lib/avatar.ts";
-import { levelOf, XP_STEP } from "../lib/level.ts";
 import { presenceOf, runsOf } from "../lib/presence.ts";
 import { READER_STATUS_LABELS, readerName, readerOf } from "../lib/sources.ts";
 import {
@@ -102,7 +101,6 @@ export function ProfileCard(props: ProfileCardProps) {
   }, [agent.id]);
 
   const look = lookFor(agent.avatar);
-  const level = levelOf(agent.experience);
   const manager = agents.find((candidate) => candidate.id === agent.managerId) ?? null;
   const team = agents.filter((candidate) => candidate.managerId === agent.id);
   const responsibility =
@@ -141,28 +139,6 @@ export function ProfileCard(props: ProfileCardProps) {
         <aside className={`profile-hero presence-${presence}`}>
           <div className="hero-portrait" style={{ background: `radial-gradient(circle at 50% 40%, ${look.accent}55, transparent 70%)` }}>
             <Portrait look={look} size={168} label={`${agent.name}'s look`} />
-          </div>
-          <div className="level" title={`Level ${level.level + 1} at ${agent.experience + level.toNext} XP`}>
-            <div className="level-head">
-              <span className="level-badge">Lv {level.level}</span>
-              <span className="level-rank">{level.rank}</span>
-            </div>
-            <div
-              className="level-bar"
-              role="progressbar"
-              aria-label="Progress to the next level"
-              aria-valuemin={0}
-              aria-valuemax={level.span}
-              aria-valuenow={level.into}
-            >
-              <span style={{ width: `${level.progress * 100}%` }} />
-            </div>
-            <p className="small muted">
-              {agent.experience} XP · {level.toNext} to level {level.level + 1}
-            </p>
-            <p className="tiny muted">
-              Experience counts delivered results and resolved items. Level L to L+1 takes {XP_STEP}×L.
-            </p>
           </div>
           <ChatButton key={agent.id} name={agent.name} onOpen={props.onOpenChat} />
         </aside>
