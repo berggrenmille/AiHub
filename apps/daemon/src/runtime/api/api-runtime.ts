@@ -306,6 +306,12 @@ export class ApiRuntime implements AgentRuntime {
     const endpoint = await this.endpoint(true);
     if (!endpoint) return { ok: false, detail: `No API key. ${this.setupHint()}` };
     try {
+      if (this.info.kind === "local") {
+        // A local server that answers but has no model downloaded can't run anything yet.
+        const models = await this.adapter.listModels(endpoint, AbortSignal.timeout(15_000));
+        if (models.length === 0) return { ok: false, detail: `${this.name} answered, but has no models yet. Download one in ${this.name}, then test again.` };
+        return { ok: true, detail: `It answered with ${models.length} model${models.length === 1 ? "" : "s"}.` };
+      }
       return { ok: true, detail: await this.adapter.check(endpoint, AbortSignal.timeout(15_000)) };
     } catch (error) {
       return { ok: false, detail: error instanceof ApiCallError || error instanceof Error ? error.message : String(error) };

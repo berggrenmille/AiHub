@@ -19,7 +19,7 @@ import { demoClaudeRuntime, demoRuntime } from "./runtime/fake-runtime.ts";
 import { installToken } from "./security.ts";
 import { buildServer, SIGN_IN_CALLBACK } from "./server.ts";
 import { OfficeConnectors } from "./services/connectors.ts";
-import { CredentialVault } from "./services/credentials.ts";
+import { CredentialVault, unprotectedKey } from "./services/credentials.ts";
 import { platformProtector } from "./platform/key-stores.ts";
 import { McpConnectors } from "./services/mcp-connectors.ts";
 import { Store } from "./store/store.ts";
@@ -38,9 +38,11 @@ const token = installToken(store);
 // Kontor's own loop, or on Codex or Claude, which also do project work. The API providers come first,
 // so one with a key gives the office its default. The fake office has Codex and Claude, as fakes.
 const codex = config.fakeRuntime ? null : new CodexRuntime({ command: pinnedCodexCommand(config.root), codexHome: config.codexHome });
-const vault = codex ? new CredentialVault(store, platformProtector()) : null;
-const apiSettings = vault ? new VaultProviderSettings(vault, store) : null;
-const apiRuntimes = apiSettings ? PROVIDERS.map((info) => new ApiRuntime({ provider: info.id, settings: apiSettings, contextsDir: join(config.dataDir, "api-contexts") })) : [];
+// The fake office keeps its vault's key in the clear, so the API key settings can be tried there
+// with nothing sealed by the operator's account. Its staff still run on the fakes.
+const vault = new CredentialVault(store, codex ? platformProtector() : unprotectedKey());
+const apiSettings = new VaultProviderSettings(vault, store);
+const apiRuntimes = PROVIDERS.map((info) => new ApiRuntime({ provider: info.id, settings: apiSettings, contextsDir: join(config.dataDir, "api-contexts") }));
 const runtime = codex
   ? new MixedRuntime(
       ...apiRuntimes.map((api) => ({ name: api.name, runtime: api, modelPrefix: `${api.info.id}/`, projects: false })),
@@ -54,7 +56,7 @@ const connectors = codex
   ? new OfficeConnectors({
       apps: codex.connectors,
       mcp: new McpConnectors({
-        vault: vault!,
+        vault,
         redirectUrl: `http://127.0.0.1:${config.port}${SIGN_IN_CALLBACK}`,
         version: pkg.version,
       }),
@@ -84,7 +86,7 @@ const app = await buildServer({
   webRoot,
   logger: log ? { level: "info", stream: log } : true,
   onQuit: config.background || config.shell ? () => void quit() : undefined,
-  apiProviders: apiSettings ? { runtimes: apiRuntimes, settings: apiSettings, onChange: () => void office.refreshRuntimeStatus().catch(() => {}) } : undefined,
+  apiProviders: { runtimes: apiRuntimes, settings: apiSettings, onChange: () => void office.refreshRuntimeStatus().catch(() => {}) },
 });
 
 // Claim the port before the office starts, since starting closes out runs a daemon left unfinished:

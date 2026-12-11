@@ -92,6 +92,18 @@ describe("The provider routes", () => {
     assert.equal(off.baseUrl, null);
   });
 
+  it("says a local server with no models can't run anything yet", async () => {
+    const { call } = await setUp();
+    const server = new FakeProvider("openai");
+    server.models = [];
+    servers.push(server);
+    await call("PUT", "/api/providers/ollama", { baseUrl: await server.start() });
+    assert.deepEqual((await call("POST", "/api/providers/ollama/test")).json(), {
+      ok: false,
+      detail: "Ollama answered, but has no models yet. Download one in Ollama, then test again.",
+    });
+  });
+
   it("says what went wrong when a test call fails", async () => {
     const { call } = await setUp();
     await call("PUT", "/api/providers/openai", { apiKey: "sk-test", baseUrl: "http://127.0.0.1:9/v1" });
