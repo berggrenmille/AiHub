@@ -78,7 +78,8 @@ type ChiefAction =
   | { action: "status"; mandateId: string; status: MandateStatus }
   | { action: "space"; spaceId: string | null; name: string; patch: { name?: string; dailyCapUsd?: number | null } };
 
-const OUTSIDE_OPTIONS: AskOption[] = [
+/** What the operator can say to a call outside a mandate. */
+export const OUTSIDE_OPTIONS: AskOption[] = [
   { id: "allow_once", label: "Allow once", effect: "allow_once" },
   { id: "allow_always", label: "Always allow", effect: "allow_always" },
   { id: "decline", label: "Decline", effect: "decline" },

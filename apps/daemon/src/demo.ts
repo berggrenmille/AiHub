@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { seedSampleStaff, SAMPLE_STAFF } from "./briefing/samples.ts";
+import { OUTSIDE_OPTIONS } from "./mandates/mandates.ts";
 import { verifyConnection } from "./sources/collect.ts";
 import type { Office } from "./office.ts";
 import { CHIEF_OF_STAFF_CONVERSATION_ID, CHIEF_OF_STAFF_ID } from "./staff/chief-of-staff.ts";
@@ -119,6 +120,47 @@ export function seedDemoOffice(office: Office) {
     proposal.id,
   );
   office.syncProfiles();
+  seedMandates(office);
+}
+
+/**
+ * Kontor: each sample supervisor's responsibility becomes a mandate, as on a real 1.0 office, and the
+ * ledger and the asks have something in them. Receipts here have no undo: there is nothing to restore.
+ */
+function seedMandates(office: Office) {
+  const { store, bus } = office;
+  const { kontor } = store;
+  const mandates = new Map(office.mandates.adoptLegacy("migration").map((mandate) => [mandate.holderId, mandate]));
+  for (const mandate of mandates.values()) bus.publish({ type: "mandate", mandate });
+  const schedule = mandates.get("work-schedule");
+  const inbox = mandates.get("work-inbox");
+  const personal = mandates.get("personal-inbox");
+  if (inbox) kontor.updateMandate(inbox.id, { level: "prepare", dailyCapUsd: 1.5 });
+  kontor.updateSpace("home", { dailyCapUsd: 5 });
+
+  const receipt = (agentId: string, mandateId: string | undefined, operation: string, level: "watch" | "spend", summary: string, outcome: "done" | "asked" = "done") =>
+    bus.publish({
+      type: "receipt",
+      receipt: kontor.addReceipt({ agentId, mandateId: mandateId ?? null, runId: null, operation, level, reversal: "none", summary, outcome }),
+    });
+  receipt("work-schedule", schedule?.id, "aihub:aihub_write_note", "watch", 'Wrote the note "Anna Lindqvist"');
+  receipt("work-schedule", schedule?.id, "aihub:aihub_write_note", "watch", 'Wrote the note "Q4 planning"');
+  receipt("work-inbox", inbox?.id, "aihub:aihub_save_dashboard", "watch", 'Saved the dashboard "Open threads"');
+
+  if (personal) {
+    const ask = kontor.addAsk({
+      agentId: "personal-inbox",
+      mandateId: personal.id,
+      runId: null,
+      kind: "outside_mandate",
+      question: `Saga wants to pay the electricity bill of 1 240 kr. That needs spend, and the mandate "${personal.purpose}" allows ${personal.level}.`,
+      operation: "service:personal_bank:pay_invoice",
+      levelNeeded: "spend",
+      options: OUTSIDE_OPTIONS,
+    });
+    bus.publish({ type: "ask", ask });
+    receipt("personal-inbox", personal.id, "service:personal_bank:pay_invoice", "spend", "Asked to pay the electricity bill", "asked");
+  }
 }
 
 /** Starts a fake run for a random supervisor now and then, so the office has motion. */
