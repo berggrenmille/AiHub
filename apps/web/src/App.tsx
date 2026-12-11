@@ -603,8 +603,6 @@ export function App() {
                 badges={settingsBadges}
                 theme={theme}
                 onTheme={setTheme}
-                turnLimit={state.office?.dailyTurnLimit ?? null}
-                onTurnLimit={commands.setTurnLimit}
               >
                 {shownSection === "policy" && (
                   <PolicyDrawer policies={state.policies} agentName={agentName} onSave={commands.savePolicy} onOpenProposal={openChiefChat} onClose={closeSettings} />

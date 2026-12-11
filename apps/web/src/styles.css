@@ -597,46 +597,11 @@ textarea {
   cursor: pointer;
 }
 
-.turn-budget {
-  display: grid;
-  gap: 6px;
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid var(--border);
-}
 
-.turn-budget label {
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
-}
 
-.turn-budget-row {
-  display: flex;
-  gap: 6px;
-}
 
-.turn-budget-row input {
-  flex: 1;
-  min-width: 0;
-  padding: 5px 8px;
-  border: 1px solid var(--border-strong);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-}
 
-.turn-budget-row input[aria-invalid="true"] {
-  border-color: var(--urgent);
-}
 
-.turn-budget-hint {
-  margin: 0;
-  color: var(--muted);
-  font-size: 11.5px;
-  line-height: 1.4;
-}
 
 .count-badge.tone-accent {
   background: var(--accent);

@@ -348,11 +348,6 @@ export function updateRoutine(routineId: string, body: UpdateRoutineRequest): Pr
   return request<Routine>(`/api/routines/${encodeURIComponent(routineId)}`, json("PATCH", body));
 }
 
-/** Sets the day's turn budget for the whole office. */
-export function setTurnLimit(dailyTurnLimit: number): Promise<OfficeStats> {
-  return request<OfficeStats>("/api/settings/turn-limit", json("PUT", { dailyTurnLimit }));
-}
-
 /** Starts a routine now. Its run arrives on the event stream. */
 export function runRoutine(routineId: string): Promise<RunRoutineResponse> {
   return request<RunRoutineResponse>(`/api/routines/${encodeURIComponent(routineId)}/run`, json("POST", {}));

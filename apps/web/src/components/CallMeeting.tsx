@@ -32,7 +32,6 @@ export function CallMeeting({ supervisors, chief, running, office, onCall, onCal
   const chair = chief?.name ?? "The Chief of Staff";
   const coming = supervisors.filter((agent) => invited.has(agent.id));
   const turns = meetingTurns(coming.length);
-  const left = office ? Math.max(0, office.dailyTurnLimit - office.turnsToday) : null;
 
   const toggle = (agentId: string) =>
     setInvited((current) => {
@@ -119,14 +118,8 @@ export function CallMeeting({ supervisors, chief, running, office, onCall, onCal
               </fieldset>
               <p className="muted small call-meeting-cost">
                 The first round takes {turns.first} turns: one from each supervisor and one from {chair}. {chair} can ask for up to two
-                more rounds, so at most {turns.most}.{left !== null && ` ${left} turns are left today.`}
+                more rounds, so at most {turns.most}.
               </p>
-              {left === 0 && (
-                <p className="callout warn">
-                  <Icon name="warning" size={16} />
-                  <span>Today's turns are used up, so the meeting would wait until tomorrow before anyone speaks.</span>
-                </p>
-              )}
               {running && (
                 <p className="callout warn">
                   <Icon name="warning" size={16} />
