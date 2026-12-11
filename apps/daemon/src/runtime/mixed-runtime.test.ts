@@ -158,4 +158,57 @@ describe("MixedRuntime", () => {
     await runtime.close();
     assert.deepEqual(closed.sort(), ["Claude", "Codex"]);
   });
+
+  describe("with the API runtime's providers listed first", () => {
+    /** Anthropic through the API, then Codex, which keeps the IDs without a prefix, then Claude Code. */
+    function kontor() {
+      const api = new FakeRuntime("api");
+      api.catalog = [option("anthropic/claude-sonnet-5-5", true), option("anthropic/claude-haiku-5-5")];
+      const codex = new FakeRuntime("thread");
+      codex.catalog = [option("gpt-fake", true)];
+      const claude = new FakeRuntime("session");
+      claude.catalog = [{ ...option("claude-sonnet-5-5", true), efforts: [{ effort: "high", description: "" }, { effort: "max", description: "" }], defaultEffort: "high" }];
+      const runtime = new MixedRuntime(
+        { name: "Anthropic", runtime: api, modelPrefix: "anthropic/", projects: false },
+        { name: "Codex", runtime: codex, home: true },
+        { name: "Claude", runtime: claude, modelPrefix: "claude-" },
+      );
+      return { api, codex, claude, runtime };
+    }
+    const sonnet = { model: "anthropic/claude-sonnet-5-5", effort: "low" };
+
+    it("lists the API's models first, runs them there, and keeps Codex's threads without a prefix", async () => {
+      const { api, codex, runtime } = kontor();
+      assert.deepEqual((await runtime.models()).map((model) => model.id).slice(0, 2), ["anthropic/claude-sonnet-5-5", "anthropic/claude-haiku-5-5"]);
+      assert.equal(await runtime.startContext({ ...conversation, model: sonnet }), "anthropic:api-1");
+      assert.equal(await runtime.startContext(conversation), "thread-1");
+      const result = await runtime.runTurn("anthropic:api-1", turn(sonnet));
+      assert.equal(result.provider, "Anthropic");
+      // A thread saved before the API runtime existed still resumes on Codex.
+      await runtime.resumeContext("thread-1", { ...conversation, model: gpt });
+      assert.deepEqual(codex.calls, ["start thread-1", "resume thread-1"]);
+      assert.deepEqual(api.calls, ["start api-1", "turn api-1"]);
+      // A model no provider claims runs on the home provider.
+      assert.equal(await runtime.startContext({ ...conversation, model: { model: "mystery", effort: "" } }), "thread-2");
+    });
+
+    it("moves project work off the API to the same model on Claude Code, or to Codex's default", async () => {
+      const { api, claude, codex, runtime } = kontor();
+      await runtime.models();
+      const workspace: ContextOptions = { ...conversation, profile: "workspace", cwd: "C:/copy", projectAccess: "edit" };
+      const onClaude = await runtime.startContext({ ...workspace, model: sonnet });
+      assert.equal(onClaude, "claude:session-1");
+      // Claude Code has no "low", so the turn runs at the model's own default there.
+      assert.deepEqual(claude.contexts.get("session-1")!.options.model, { model: "claude-sonnet-5-5", effort: "high" });
+      const result = await runtime.runTurn(onClaude, turn(sonnet));
+      assert.equal(result.provider, "Claude");
+      assert.deepEqual(result.model, { model: "claude-sonnet-5-5", effort: "high" });
+
+      const onCodex = await runtime.startContext({ ...workspace, profile: "trusted_developer", model: { model: "anthropic/claude-haiku-5-5", effort: "low" } });
+      assert.equal(onCodex, "thread-1");
+      assert.equal(codex.contexts.get("thread-1")!.options.model, null);
+      assert.equal((await runtime.runTurn(onCodex, turn({ model: "anthropic/claude-haiku-5-5", effort: "low" }))).provider, "Codex");
+      assert.deepEqual(api.calls, []);
+    });
+  });
 });

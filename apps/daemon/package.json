@@ -9,6 +9,7 @@
     "typecheck": "tsc -p .",
     "test": "node --import tsx --disable-warning=ExperimentalWarning --test --test-reporter=spec \"src/**/*.test.ts\"",
     "measure:briefing": "tsx --disable-warning=ExperimentalWarning scripts/measure-briefing.ts",
+    "eval:api": "tsx --disable-warning=ExperimentalWarning scripts/eval-api-runtime.ts",
     "probe:failures": "tsx --disable-warning=ExperimentalWarning scripts/probe-failures.ts",
     "windows": "tsx --disable-warning=ExperimentalWarning src/windows/main.ts"
   },
@@ -17,6 +18,7 @@
     "@aihub/shared": "*",
     "@aihub/views": "*",
     "@anthropic-ai/claude-agent-sdk": "0.3.317",
+    "@anthropic-ai/sdk": "1.8.0",
     "@fastify/static": "^10.1.10",
     "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
     "@modelcontextprotocol/sdk": "1.32.2",

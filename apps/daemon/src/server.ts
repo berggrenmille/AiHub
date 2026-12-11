@@ -35,6 +35,7 @@ import { approvePolicy, declinePolicy, writePolicy } from "./staff/policy.ts";
 import { approveOfficeChange, declineOfficeChange, undoOfficeChange } from "./staff/office-changes.ts";
 import { approveStaffChange, declineStaffChange, withdrawStaffChanges } from "./staff/staff-changes.ts";
 import { registerLoopbackGuards } from "./security.ts";
+import { registerProviderRoutes, type ProviderRoutesOptions } from "./runtime/api/routes.ts";
 import { answerData } from "./views/data.ts";
 
 export interface ServerOptions {
@@ -56,6 +57,8 @@ export interface ServerOptions {
    * `npm run windows` can stop it cleanly instead of ending its process.
    */
   onQuit?: () => void;
+  /** The API runtime's providers, set up under /api/providers. Left out where the daemon runs fakes. */
+  apiProviders?: ProviderRoutesOptions;
 }
 
 const ChatBody = z.object({
@@ -869,6 +872,9 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     streams.add(end);
     request.raw.on("close", end);
   });
+
+  // API keys and addresses for the API runtime's providers (runtime/api/routes.ts).
+  if (options.apiProviders) registerProviderRoutes(app, options.apiProviders);
 
   if (options.webRoot && existsSync(options.webRoot)) {
     await app.register(fastifyStatic, { root: options.webRoot });
