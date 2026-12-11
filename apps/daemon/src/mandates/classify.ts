@@ -6,8 +6,9 @@ import { labelOf } from "../services/catalog.ts";
 // Authority and undo): the lowest level that may run it, and how it can be reversed.
 //
 // Built-in tools are AiHub's own. Their levels follow what they do to the operator's world, not to
-// the office's records: reading and telling the operator is watch, and so is keeping one's own notes,
-// since a staff member who only watches still remembers. Setting work or staff in motion inside the
+// the office's records: reading and telling the operator is watch, and so is keeping one's own notes
+// and saving a dashboard for the operator, since a staff member who only watches still remembers and
+// still shows what it found; both have an undo. Setting work or staff in motion inside the
 // office is prepare. No built-in tool reaches other people by itself; aihub_use_service does that on
 // a service, so it is classified by the operation it calls.
 
@@ -68,7 +69,7 @@ export const BUILT_IN_CLASSES: Record<string, BuiltInClass | "service"> = {
   aihub_call_meeting: { ...startsWork, summary: () => "Called a meeting" },
   aihub_run_mandate: { ...startsWork, summary: () => "Started a mandate's run" },
   aihub_change_staff: { level: "prepare", reversal: "undo", summary: (input) => `Changed ${Array.isArray(input.staff) ? input.staff.join(", ") : "staff"}: ${String(input.change)}` },
-  aihub_save_dashboard: { level: "prepare", reversal: "undo", summary: (input) => `Saved the dashboard ${quoted(input.title)}` },
+  aihub_save_dashboard: { level: "watch", reversal: "undo", summary: (input) => `Saved the dashboard ${quoted(input.title)}` },
   aihub_create_mandate: { level: "prepare", reversal: "undo", summary: (input) => `Created a mandate: ${quoted(input.purpose)}` },
   aihub_change_mandate: { level: "prepare", reversal: "undo", summary: () => "Changed a mandate" },
   aihub_pause_mandate: { level: "prepare", reversal: "undo", summary: () => "Paused a mandate" },

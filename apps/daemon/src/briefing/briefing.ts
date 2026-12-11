@@ -251,6 +251,8 @@ async function reportSection(office: Office, section: BriefingSection, since: st
     ].join("\n"),
     timeoutMs,
     responsibilityId,
+    // Kontor: the supervisor reports under the mandate its 1.0 responsibility became, which checks its calls and caps its cost.
+    mandateId: office.mandates.forResponsibility(responsibilityId)?.id ?? null,
   });
   const result = store.resultForRun(run.id);
   if (run.state !== "done" || !result) {
@@ -311,6 +313,8 @@ async function research(
     ].join("\n"),
     timeoutMs,
     responsibilityId,
+    // Kontor: the supervisor reports under the mandate its 1.0 responsibility became, which checks its calls and caps its cost.
+    mandateId: office.mandates.forResponsibility(responsibilityId)?.id ?? null,
   });
   const result = store.resultForRun(run.id);
   if (run.state !== "done" || !result) {

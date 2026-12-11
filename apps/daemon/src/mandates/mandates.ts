@@ -19,6 +19,7 @@ import {
   type Usage,
 } from "@aihub/shared";
 import { ConflictError, InvalidRequestError, NotFoundError } from "../errors.ts";
+import { MandateTriggers } from "./triggers.ts";
 import type { Caller, GatewayAuthority, GatewayTool, LedgerNote } from "../gateway/gateway.ts";
 import type { Office, TaskOutcome } from "../office.ts";
 import { CHIEF_OF_STAFF_ID } from "../staff/chief-of-staff.ts";
@@ -95,12 +96,16 @@ const money = (usd: number) => `$${usd < 1 ? usd.toFixed(3).replace(/0$/, "") : 
 export class Mandates implements GatewayAuthority<Ticket> {
   readonly undo = new UndoRegistry();
 
+  /** When mandates run: the scheduler checks them on its tick. */
+  readonly triggers: MandateTriggers;
+
   constructor(
     private readonly office: Office,
     private readonly now: () => Date = () => new Date(),
   ) {
     registerBuiltInInverses(this.undo);
     this.registerOwnInverses();
+    this.triggers = new MandateTriggers(office, now);
   }
 
   private get store() {
