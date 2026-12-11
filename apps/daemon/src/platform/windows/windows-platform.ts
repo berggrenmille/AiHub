@@ -1,7 +1,9 @@
 import { spawn as nodeSpawn, type ChildProcess } from "node:child_process";
+import { dirname } from "node:path";
 import { NO_PLATFORM, type Platform } from "../../platform.ts";
 import { AWAKE_SCRIPT } from "./awake.ts";
 import { exec as nodeExec, failure, type Exec } from "./exec.ts";
+import { wakeTimers } from "./power.ts";
 import { powershellArgs, powershellPath } from "./powershell.ts";
 import { currentUserSid, deleteTask, registerTask } from "./tasks.ts";
 import { wakeTaskXml, type TaskAction } from "./task-xml.ts";
@@ -13,6 +15,17 @@ import { wakeTaskXml, type TaskAction } from "./task-xml.ts";
 
 /** The one task that wakes the PC, in a Task Scheduler folder of Kontor's own. */
 export const WAKE_TASK = "\\Kontor\\Wake for scheduled work";
+
+/**
+ * What the wake task runs under the installed desktop shell: Kontor itself, hidden. The shell runs
+ * the daemon on Kontor.exe in Node mode, so the daemon's own executable is the app. A Kontor that
+ * already runs keeps its single-instance lock, and the copy the task starts leaves at once. In
+ * development the daemon runs on plain Node, with nothing installed to start, so it keeps no wake task.
+ */
+export function shellWakeAction(versions: NodeJS.ProcessVersions = process.versions, execPath = process.execPath): TaskAction | null {
+  if (!versions.electron) return null;
+  return { command: execPath, args: ["--hidden"], workingDirectory: dirname(execPath) };
+}
 
 export interface WindowsPlatformOptions {
   /**
@@ -47,6 +60,7 @@ class WindowsPlatform implements Platform {
   private appliedWake: number | null | undefined = undefined;
   private waking: Promise<void> = Promise.resolve();
   private userId: string | undefined;
+  private timersChecked = false;
 
   constructor(private readonly options: WindowsPlatformOptions) {
     this.exec = options.exec ?? nodeExec;
@@ -135,6 +149,7 @@ class WindowsPlatform implements Platform {
         );
         const result = await registerTask(this.exec, task, xml);
         if (result.code !== 0) throw new Error(failure(result));
+        await this.checkWakeTimers();
       }
       this.appliedWake = wanted;
     } catch (error) {
@@ -142,6 +157,16 @@ class WindowsPlatform implements Platform {
       this.appliedWake = undefined;
       const what = wanted === null ? "remove the wake-up task" : `set the PC to wake at ${new Date(wanted).toLocaleString()}`;
       this.log(`Couldn't ${what}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  /** Windows ignores the task's "wake the computer" unless the power plan allows wake timers. Said once. */
+  private async checkWakeTimers() {
+    if (this.timersChecked) return;
+    this.timersChecked = true;
+    const timers = await wakeTimers(this.exec);
+    if (timers && timers.ac !== "allowed") {
+      this.log(`Windows won't wake the PC for scheduled work: "Allow wake timers" in the power plan's sleep settings is ${timers.ac} on AC power`);
     }
   }
 

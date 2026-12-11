@@ -399,8 +399,13 @@ function main() {
 
   // The app ----------------------------------------------------------------------------------
 
-  // `Kontor --quit` quits a running Kontor as its tray does, for an uninstaller or a script.
-  app.on("second-instance", (_event, argv) => (argv.includes("--quit") ? app.quit() : showWindow()));
+  // `Kontor --quit` quits a running Kontor as its tray does, for an uninstaller or a script. `Kontor
+  // --hidden`, which the daemon's wake task runs before scheduled work, finds Kontor running and
+  // leaves the window as it is.
+  app.on("second-instance", (_event, argv) => {
+    if (argv.includes("--quit")) app.quit();
+    else if (!argv.includes("--hidden")) showWindow();
+  });
   app.on("activate", () => showWindow());
   // The window only hides, but if it is ever closed for real, Kontor stays in the tray.
   app.on("window-all-closed", () => {});

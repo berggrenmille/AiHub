@@ -21,7 +21,7 @@ import { CredentialVault, unprotectedKey } from "./services/credentials.ts";
 import { platformProtector } from "./platform/key-stores.ts";
 import { McpConnectors } from "./services/mcp-connectors.ts";
 import { Store } from "./store/store.ts";
-import { windowsPlatform } from "./platform/windows/windows-platform.ts";
+import { shellWakeAction, windowsPlatform } from "./platform/windows/windows-platform.ts";
 
 const config = loadConfig();
 // Started by the desktop shell, the daemon has no terminal anyone sees, so everything it says goes to the log.
@@ -58,8 +58,9 @@ const connectors = codex
       }),
     })
   : undefined;
-// The platform keeps the PC awake while work is due. The desktop shell notifies, so the daemon doesn't.
-const platform = config.osIntegration ? windowsPlatform({ wake: null }) : NO_PLATFORM;
+// The platform keeps the PC awake while work is due and, in the installed app, wakes it for the next
+// scheduled run by starting Kontor hidden. The desktop shell notifies, so the daemon doesn't.
+const platform = config.osIntegration ? windowsPlatform({ wake: config.shell ? shellWakeAction() : null }) : NO_PLATFORM;
 const office = new Office({ store, runtime, vaultDir: config.vaultDir, platform, connectors, workDir: join(config.dataDir, "worktrees") });
 
 // The daemon only listens on loopback (DESIGN.md › Architecture).

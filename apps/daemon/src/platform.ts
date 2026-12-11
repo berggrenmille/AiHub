@@ -1,7 +1,8 @@
 // What the daemon asks of the operating system when it works in the background (DESIGN.md › Windows
 // lifecycle): notifications outside the browser, staying awake while a briefing is due, and waking
-// the PC for the next one. The scheduler decides when; a platform only carries it out. Off Windows,
-// and in tests, nothing happens.
+// the PC for the next one. The scheduler decides when; a platform only carries it out. On Windows the
+// desktop shell shows the notifications, so the daemon's platform only stays awake and wakes. Off
+// Windows, and in tests, nothing happens.
 
 export interface Notification {
   title: string;

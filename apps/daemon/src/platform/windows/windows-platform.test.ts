@@ -6,7 +6,7 @@ import { PassThrough } from "node:stream";
 import { describe, it } from "node:test";
 import { NO_PLATFORM } from "../../platform.ts";
 import type { Exec, ExecResult } from "./exec.ts";
-import { WAKE_TASK, windowsPlatform, type WindowsPlatformOptions } from "./windows-platform.ts";
+import { shellWakeAction, WAKE_TASK, windowsPlatform, type WindowsPlatformOptions } from "./windows-platform.ts";
 
 interface Call {
   command: string;
@@ -19,17 +19,18 @@ interface Call {
 const NOW = new Date("2026-11-08T20:00:00Z");
 const OK: ExecResult = { code: 0, stdout: "", stderr: "" };
 
-/** Records what the platform runs; `answer` decides each result. */
+/** Records what the platform runs, with powercfg's questions apart; `answer` decides each result. */
 function recorder(answer: (call: Call) => ExecResult | Promise<ExecResult> = () => OK) {
   const calls: Call[] = [];
+  const power: Call[] = [];
   const exec: Exec = async (command, args, options) => {
     const call: Call = { command, args, env: options?.env };
     const file = args[args.indexOf("/XML") + 1];
     if (args.includes("/XML") && file) call.xml = readFileSync(file, "utf16le").replace(/^\uFEFF/, "");
-    calls.push(call);
+    (command.endsWith("powercfg.exe") ? power : calls).push(call);
     return answer(call);
   };
-  return { calls, exec };
+  return { calls, power, exec };
 }
 
 class FakeHelper extends EventEmitter {
@@ -107,11 +108,28 @@ describe("the Windows platform", () => {
     assert.match(call.xml ?? "", /<WakeToRun>true<\/WakeToRun>/);
     assert.equal(new Date(/<StartBoundary>(.*)<\/StartBoundary>/.exec(call.xml ?? "")![1]!).getTime(), Date.parse("2026-11-09T04:55:00Z"));
     assert.match(call.xml ?? "", /<UserId>S-1-5-21-1<\/UserId>/);
+    assert.match(call.xml ?? "", /<Command>C:\\Program Files\\Kontor\\Kontor\.exe<\/Command>/);
+    assert.match(call.xml ?? "", /<Arguments>--hidden<\/Arguments>/);
 
     await windows.wakeAt(null);
     assert.deepEqual(calls[1]!.args, ["/Delete", "/TN", WAKE_TASK, "/F"]);
     await windows.wakeAt(null);
     assert.equal(calls.length, 2);
+  });
+
+  it("says once when the power plan won't let the task wake the PC", async () => {
+    const powercfg = "Current AC Power Setting Index: 0x00000000\nCurrent DC Power Setting Index: 0x00000000";
+    const { power, exec } = recorder((call) => (call.command.endsWith("powercfg.exe") ? { code: 0, stdout: powercfg, stderr: "" } : OK));
+    const { platform: windows, logs } = platform(exec);
+    await windows.wakeAt(new Date("2026-11-09T04:55:00Z"));
+    await windows.wakeAt(new Date("2026-11-10T04:55:00Z"));
+    assert.equal(power.length, 1);
+    assert.deepEqual(logs, ['Windows won\'t wake the PC for scheduled work: "Allow wake timers" in the power plan\'s sleep settings is off on AC power']);
+
+    const allowed = recorder((call) => (call.command.endsWith("powercfg.exe") ? { code: 0, stdout: powercfg.replace("0x00000000", "0x00000001"), stderr: "" } : OK));
+    const quiet = platform(allowed.exec);
+    await quiet.platform.wakeAt(new Date("2026-11-09T04:55:00Z"));
+    assert.deepEqual(quiet.logs, []);
   });
 
   it("keeps no wake task when it has nothing to run", async () => {
@@ -182,5 +200,21 @@ describe("the Windows platform", () => {
     assert.match(logs.at(-1) ?? "", /stopped \(exit code 1\): SetThreadExecutionState refused the request/);
     windows.stayAwake(true);
     assert.equal(helpers.length, 2);
+  });
+});
+
+describe("the wake task under the desktop shell", () => {
+  it("starts the installed Kontor hidden", () => {
+    const exe = "C:\\Users\\op\\AppData\\Local\\Programs\\Kontor\\Kontor.exe";
+    assert.deepEqual(shellWakeAction({ ...process.versions, electron: "45.7.0" }, exe), {
+      command: exe,
+      args: ["--hidden"],
+      workingDirectory: "C:\\Users\\op\\AppData\\Local\\Programs\\Kontor",
+    });
+  });
+
+  it("keeps none on plain Node, as in development", () => {
+    const { electron: _, ...node } = process.versions;
+    assert.equal(shellWakeAction(node as NodeJS.ProcessVersions, "C:\\Program Files\\nodejs\\node.exe"), null);
   });
 });
