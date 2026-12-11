@@ -1,5 +1,5 @@
 import { spawn as nodeSpawn, type ChildProcess } from "node:child_process";
-import { NO_PLATFORM, type Platform } from "../platform.ts";
+import { NO_PLATFORM, type Platform } from "../../platform.ts";
 import { AWAKE_SCRIPT } from "./awake.ts";
 import { exec as nodeExec, failure, type Exec } from "./exec.ts";
 import { powershellArgs, powershellPath } from "./powershell.ts";

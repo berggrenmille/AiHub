@@ -21,7 +21,7 @@ import { CredentialVault, unprotectedKey } from "./services/credentials.ts";
 import { platformProtector } from "./platform/key-stores.ts";
 import { McpConnectors } from "./services/mcp-connectors.ts";
 import { Store } from "./store/store.ts";
-import { windowsPlatform } from "./windows/windows-platform.ts";
+import { windowsPlatform } from "./platform/windows/windows-platform.ts";
 
 const config = loadConfig();
 // Started by the desktop shell, the daemon has no terminal anyone sees, so everything it says goes to the log.

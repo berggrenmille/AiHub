@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import type { Store } from "../store/store.ts";
-import { powershellArgs, powershellPath } from "../windows/powershell.ts";
+import { powershellArgs, powershellPath } from "../platform/windows/powershell.ts";
 
 // Sign-ins AiHub keeps for services itself (DESIGN.md › Connectors and capabilities). Each one is
 // sealed with AES-256-GCM under one key, bound to its name, and the key is sealed by the operating

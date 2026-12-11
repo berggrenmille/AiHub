@@ -4,7 +4,7 @@ import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
 import { PassThrough } from "node:stream";
 import { describe, it } from "node:test";
-import { NO_PLATFORM } from "../platform.ts";
+import { NO_PLATFORM } from "../../platform.ts";
 import type { Exec, ExecResult } from "./exec.ts";
 import { WAKE_TASK, windowsPlatform, type WindowsPlatformOptions } from "./windows-platform.ts";
 
