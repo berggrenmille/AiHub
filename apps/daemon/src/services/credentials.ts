@@ -1,6 +1,5 @@
 import { spawn } from "node:child_process";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import type { Store } from "../store/store.ts";
 import { powershellArgs, powershellPath } from "../platform/windows/powershell.ts";
 
 // Sign-ins AiHub keeps for services itself (DESIGN.md › Connectors and capabilities). Each one is
@@ -23,6 +22,19 @@ export interface KeyProtector {
 /** The sealed key belongs to another Windows account or PC, so what it sealed is gone for good. */
 export class KeyLostError extends Error {}
 
+/**
+ * Where the vault keeps what it seals: the store's credentials and settings tables. The office's
+ * Store (@aihub/core) is one; it is declared here so connections don't depend on core.
+ */
+export interface CredentialStore {
+  getCredential(name: string): string | null;
+  setCredential(name: string, sealed: string): void;
+  deleteCredential(name: string): void;
+  clearCredentials(): void;
+  getSetting(key: string): string | null;
+  setSetting(key: string, value: string): void;
+}
+
 const KEY_SETTING = "credential_key";
 const IV_BYTES = 12;
 const TAG_BYTES = 16;
@@ -31,7 +43,7 @@ export class CredentialVault {
   private key: Promise<Buffer> | null = null;
 
   constructor(
-    private readonly store: Store,
+    private readonly store: CredentialStore,
     private readonly protector: KeyProtector,
   ) {}
 

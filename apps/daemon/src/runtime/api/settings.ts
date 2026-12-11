@@ -1,7 +1,6 @@
 // What the operator set for each API provider: its key, kept sealed in the credential vault as
 // `apikey:<provider>`, and its address and whether it is on, kept as a plain setting. Keys are never
 // logged and never leave the daemon except to their own provider.
-import type { CredentialVault } from "../../services/credentials.ts";
 import type { ApiProviderId } from "./types.ts";
 
 export interface ProviderSettings {
@@ -14,6 +13,16 @@ export interface ProviderSettings {
   /** A local server counts as set up once the operator turned it on. */
   enabled(provider: ApiProviderId): boolean;
   setEnabled(provider: ApiProviderId, enabled: boolean): void;
+}
+
+/**
+ * The credential vault (@aihub/connections' CredentialVault), as far as provider settings use it.
+ * Declared here so runtimes don't depend on connections, which sit above them.
+ */
+export interface SecretVault {
+  read<T>(name: string): Promise<T | null>;
+  write(name: string, value: unknown): Promise<void>;
+  delete(name: string): void;
 }
 
 /** Where plain settings live: the store's settings table. */
@@ -35,7 +44,7 @@ export class VaultProviderSettings implements ProviderSettings {
   private readonly keys = new Map<ApiProviderId, Promise<string | null>>();
 
   constructor(
-    private readonly vault: Pick<CredentialVault, "read" | "write" | "delete">,
+    private readonly vault: SecretVault,
     private readonly table: SettingsTable,
   ) {}
 
