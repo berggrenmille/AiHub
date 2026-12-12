@@ -13,6 +13,7 @@ import {
   type Conversation,
   type ConversationKind,
   type Item,
+  type LocalDraft,
   type Meeting,
   type MeetingCaller,
   type MeetingOutcome,
@@ -1745,13 +1746,45 @@ export class Store {
 
   // Views -------------------------------------------------------------------
 
-  addView(view: Pick<View, "kind" | "agentId" | "runId" | "title" | "program" | "outside"> & { dashboardSource?: ServiceSource }): View {
+  addView(view: Pick<View, "kind" | "agentId" | "runId" | "title" | "program" | "outside"> & { dashboardSource?: ServiceSource; decisionItemId?: number }): View {
     const id = crypto.randomUUID();
     const at = this.timestamp();
     this.db
       .prepare("INSERT INTO views (id, kind, agent_id, run_id, title, program, outside, created_at, updated_at, dashboard_source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
       .run(id, view.kind, view.agentId, view.runId, view.title, view.program, view.outside, at, at, view.dashboardSource ? JSON.stringify(view.dashboardSource) : null);
+    if (view.decisionItemId) this.db.prepare("UPDATE views SET decision_item_id = ?, decision_version = (SELECT source_version FROM items WHERE id = ?) WHERE id = ?")
+      .run(view.decisionItemId, view.decisionItemId, id);
     return this.getView(id)!;
+  }
+
+  drafts(): LocalDraft[] {
+    return this.db.prepare("SELECT draft FROM local_drafts ORDER BY rowid DESC").all().map(row => JSON.parse(String(row.draft)));
+  }
+
+  // The caller commits the receipt, draft and queue transition in the same transaction.
+  saveDraft(view: View, draft: LocalDraft) {
+    const item = view.decisionItemId ? this.getItem(view.decisionItemId) : null;
+    if (item) {
+      const current = this.findItem(item.responsibilityId, item.sourceKey);
+      const pinned = this.db.prepare("SELECT decision_version FROM views WHERE id = ?").get(view.id);
+      if (!current || current.sourceVersion !== pinned?.decision_version || !this.closeItem(item.id, "resolved", `Local draft ${draft.receiptId}`)) return false;
+    }
+    this.db.prepare("INSERT INTO local_drafts (view_id, receipt_id, draft, previous_state) VALUES (?, ?, ?, ?)")
+      .run(view.id, draft.receiptId, JSON.stringify(draft), item?.state ?? null);
+    return true;
+  }
+
+  removeDraft(receiptId: string) {
+    const row = this.db.prepare("DELETE FROM local_drafts WHERE receipt_id = ? RETURNING view_id, previous_state").get(receiptId);
+    if (!row) return null;
+    const viewId = String(row.view_id);
+    const itemId = this.getView(viewId)?.decisionItemId;
+    if (itemId && row.previous_state) {
+      this.db.prepare(`UPDATE items SET state = ?, resolution = NULL, updated_at = ?
+        WHERE id = ? AND state = 'resolved' AND resolution = ? AND source_version = (SELECT decision_version FROM views WHERE id = ?)`)
+        .run(String(row.previous_state), this.timestamp(), itemId, `Local draft ${receiptId}`, viewId);
+    }
+    return { viewId, itemId };
   }
 
   getView(id: string): View | null {
@@ -1800,7 +1833,9 @@ export class Store {
     const shown = messageIds.length
       ? (this.db.prepare(`SELECT * FROM views WHERE message_id IN (${marks}) ORDER BY created_at, rowid`).all(...messageIds) as Row[]).map(toView)
       : [];
-    return [...this.dashboards(), ...shown];
+    const decisions = this.db.prepare(`SELECT views.* FROM views JOIN items ON items.id = views.decision_item_id
+      WHERE items.state IN ('new','open') AND items.source_version = views.decision_version ORDER BY views.rowid DESC`).all() as Row[];
+    return [...this.dashboards(), ...shown.filter(view => !view.decisionItemId), ...decisions.map(toView)];
   }
 
   removeView(id: string): boolean {
@@ -2242,6 +2277,7 @@ function toView(row: Row): View {
   return {
     id: String(row.id),
     kind: row.kind as View["kind"],
+    ...(row.decision_item_id != null && { decisionItemId: Number(row.decision_item_id) }),
     agentId: String(row.agent_id),
     runId: (row.run_id as string | null) ?? null,
     messageId: row.message_id === null || row.message_id === undefined ? null : Number(row.message_id),

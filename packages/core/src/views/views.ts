@@ -1,5 +1,5 @@
-import type { ActivityKind, DashboardSourceRequest, View, ViewKind } from "@aihub/shared";
-import { checkView, parseView, viewGuide, type GuideKind } from "@aihub/views";
+import type { DraftInput, LocalDraft, ActivityKind, DashboardSourceRequest, View, ViewKind } from "@aihub/shared";
+import { conflict, decisionPlan, checkView, parseView, viewGuide, type GuideKind } from "@aihub/views";
 import { ConflictError, NotFoundError } from "@aihub/shared/errors";
 import type { Caller, ViewService } from "../gateway/gateway.ts";
 import type { Office } from "../office.ts";
@@ -50,7 +50,7 @@ export class Views implements ViewService {
   }
 
   /** A view under the caller's chat reply, or on its briefing section. */
-  show(caller: Caller, input: { title: string; program: string }): string {
+  show(caller: Caller, input: { title: string; program: string; decisionItemId?: number }): string {
     const { store } = this.office;
     const run = store.getRun(caller.runId);
     if (!run) throw new NotFoundError(`No run ${caller.runId}`);
@@ -59,14 +59,47 @@ export class Views implements ViewService {
     const handedIn = store.viewsOfRun(run.id);
     if (kind === "reply" && handedIn.length >= MAX_REPLY_VIEWS) throw new Error(`A reply carries at most ${MAX_REPLY_VIEWS} views. Put the rest in words.`);
     const notes = this.check(caller, input.program, false);
+    if (input.decisionItemId) {
+      const item = store.getItem(input.decisionItemId);
+      if (kind !== "reply" || !item?.needsOperator || !["open", "new"].includes(item.state) ||
+          (store.getAgent(caller.agentId)?.role !== "chief_of_staff" && store.getResponsibility(item.responsibilityId)?.ownerId !== caller.agentId) ||
+          !decisionPlan(parseView(input.program))) throw new Error("Link only an editable draft to an open item you own.");
+    }
     if (kind === "section" && handedIn[0]) {
       store.updateView(handedIn[0].id, { runId: run.id, title: input.title, program: input.program });
       return `Replaced the view on your section of the briefing.${notes}`;
     }
-    store.addView({ kind, agentId: caller.agentId, runId: run.id, title: input.title, program: input.program, outside: this.outsideFor(caller, kind) });
+    store.addView({ kind, decisionItemId: input.decisionItemId, agentId: caller.agentId, runId: run.id, title: input.title, program: input.program, outside: this.outsideFor(caller, kind) });
     return kind === "section"
       ? `Attached to your section of the briefing. Now file your report as usual.${notes}`
       : `It shows under your reply. Still say in words what matters.${notes}`;
+  }
+
+  /** A deliberate operator action, never a tool available to the model. */
+  saveDraft(id: string, input: DraftInput): LocalDraft {
+    const { store, bus } = this.office;
+    const view = store.getView(id);
+    if (!view || view.kind === "dashboard" || view.updatedAt !== input.updatedAt) throw new ConflictError("This proposal changed. Open the latest version.");
+    const plan = decisionPlan(parseView(view.program));
+    if (!plan || !input.body.trim() || input.body.length > 4000 || (!plan.schedule && input.time)) throw new ConflictError("Review the draft before saving.");
+    const issue = conflict(plan, input.time);
+    if (issue) throw new ConflictError(issue);
+    const { draft, receipt } = store.transaction(() => {
+      if (store.drafts().some(d => d.viewId === id)) throw new ConflictError("A draft for this decision is already saved.");
+      const receipt = store.kontor.addReceipt({
+        agentId: view.agentId, mandateId: view.runId ? store.getRun(view.runId)?.mandateId ?? null : null, runId: view.runId,
+        operation: "kontor:local_draft", level: "prepare", outcome: "done", reversal: "undo",
+        summary: `Saved local draft to ${plan.draft.to}${input.time ? ` for ${input.time}` : ""}. Nothing sent.`,
+        undo: { kind: "undo", label: "Remove the local draft", doneAt: null, ok: null },
+      });
+      const draft = { viewId: id, receiptId: receipt.id, to: plan.draft.to, time: input.time, body: input.body.trim(), savedAt: receipt.at };
+      if (!store.saveDraft(view, draft)) throw new ConflictError("The source changed or the item was closed. Ask for a new proposal.");
+      return { draft, receipt };
+    });
+    bus.publish({ type: "draft", viewId: id, draft });
+    bus.publish({ type: "receipt", receipt });
+    if (view.decisionItemId) bus.publish({ type: "item", item: store.getItem(view.decisionItemId)! });
+    return draft;
   }
 
   /** Saves a dashboard, or a new version of one the caller saved under the same title. */

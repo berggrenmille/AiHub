@@ -51,7 +51,7 @@ export interface ViewService {
   /** The language guide, for a view in a reply or briefing section, or for a dashboard. */
   guide(caller: Caller, kind: "reply" | "dashboard"): string;
   /** A view under the caller's chat reply, or on its briefing section. */
-  show(caller: Caller, input: { title: string; program: string }): string;
+  show(caller: Caller, input: { title: string; program: string; decisionItemId?: number }): string;
   /** Saves a dashboard, or a new version of the caller's one with the same title. */
   saveDashboard(caller: Caller, input: { title: string; program: string; source?: DashboardSourceRequest }): Promise<string>;
   /** The run read what another staff member or the office holds, so its views hold personal data. */

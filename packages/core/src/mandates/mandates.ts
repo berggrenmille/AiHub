@@ -353,6 +353,27 @@ export class Mandates implements GatewayAuthority<Ticket> {
     if (!receipt) throw new NotFoundError(`No receipt ${id}`);
     if (!receipt.undo) throw new ConflictError("This action has no undo.");
     if (receipt.undo.doneAt) throw new ConflictError("This action was already undone.");
+    if (receipt.operation === "kontor:local_draft") {
+      if (by !== "operator") throw new ConflictError("Only you can remove your draft.");
+      const { removed, marked, undone } = this.store.transaction(() => {
+        const removed = this.store.removeDraft(id);
+        const marked = this.kontor.markUndone(id, true);
+        if (!removed || !marked) throw new ConflictError("This draft was already removed.");
+        const undone = this.kontor.addReceipt({
+          agentId: receipt.agentId, mandateId: receipt.mandateId, runId: receipt.runId, operation: receipt.operation,
+          level: "prepare", outcome: "undone", reversal: "none", summary: "Removed the local draft. Nothing sent.", undoes: id,
+        });
+        return { removed, marked, undone };
+      });
+      const { bus } = this.office;
+      bus.publish({ type: "receipt", receipt: marked });
+      bus.publish({ type: "receipt", receipt: undone });
+      bus.publish({ type: "draft", viewId: removed.viewId, draft: null });
+      const view = this.store.getView(removed.viewId);
+      if (view) bus.publish({ type: "view", view });
+      if (removed.itemId) bus.publish({ type: "item", item: this.store.getItem(removed.itemId)! });
+      return undone;
+    }
     const inverse = this.undo.find(receipt.operation);
     const state = this.kontor.undoStateOf(id);
     if (!inverse || state === null) throw new ConflictError("AiHub no longer knows how to undo this.");

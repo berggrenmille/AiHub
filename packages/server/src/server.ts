@@ -658,6 +658,16 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   });
 
   // Views (DESIGN.md › Views): a dashboard fetches read-only office data, and the operator removes dashboards.
+  app.post<{ Params: { id: string } }>("/api/views/:id/draft", async (request, reply) => {
+    const body = bodyOf(z.object({ updatedAt: z.string().max(64), body: z.string().trim().min(1).max(4000), time: z.string().max(5) }).strict(), request.body);
+    if (!body.ok) return reply.code(400).send({ error: body.error });
+    try {
+      return office.views.saveDraft(request.params.id, body.data);
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
   app.post("/api/views/data", async (request, reply) => {
     const body = bodyOf(ViewDataBody, request.body);
     if (!body.ok) return reply.code(400).send({ error: body.error });

@@ -1044,7 +1044,9 @@ const viewInput = (program: string) =>
     })
     .strict();
 
-const ViewInput = viewInput("The view in OpenUI Lang, starting with root = Stack([...]). See aihub_view_guide.");
+const ViewInput = viewInput("The view in OpenUI Lang, starting with root = Stack([...]). See aihub_view_guide.").extend({
+  decisionItemId: z.number().int().positive().optional().describe("For an editable ReplyDraft, attach it to the matching open inbox item by its supplied numeric id. Omit when unknown."),
+});
 const DashboardInput = viewInput("The dashboard in OpenUI Lang, starting with root = Dashboard([...]). See aihub_view_guide for a dashboard.").extend({
   source: z.object({
     service: z.string().trim().min(1).max(80),
@@ -1057,7 +1059,7 @@ const DashboardInput = viewInput("The dashboard in OpenUI Lang, starting with ro
 export const showViewTool = defineTool({
   name: "aihub_show_view",
   description:
-    "Show the operator a view where it reads better than text, such as prices over the day as a chart or a week's meetings as a timeline. In chat it shows under your reply; in a briefing run, on your section. AiHub checks the program first and tells you what to fix. Read aihub_view_guide first.",
+    "Use a working interface for scheduling conflicts and replies (ScheduleChoice, SourceMessage and ReplyDraft). Show a view where it reads better than text, such as prices over the day as a chart or a week's meetings as a timeline. In chat it shows under your reply; in a briefing run, on your section. AiHub checks the program first and tells you what to fix. Read aihub_view_guide first.",
   input: ViewInput,
   roles: ["chief_of_staff", "supervisor"],
   profiles: ["conversation", "data"],

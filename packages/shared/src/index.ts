@@ -1054,6 +1054,8 @@ export interface StateSnapshot {
   changes?: OfficeChange[];
   /** Dashboards, and the views under the messages in this snapshot. */
   views: View[];
+  drafts?: LocalDraft[];
+  sampleOffice?: boolean;
   /** Services AiHub reaches outside accounts through, including those proposed or removed, newest first. */
   services: Service[];
   /** Operations staff may call on services. */
@@ -1113,6 +1115,7 @@ export type DaemonEvent =
   | { type: "staff_change"; change: StaffChange }
   | { type: "change"; change: OfficeChange }
   | { type: "view"; view: View }
+  | { type: "draft"; viewId: string; draft: LocalDraft | null }
   | { type: "service"; service: Service }
   /** Every operation staff may call on services, after any change. */
   | { type: "service_grants"; grants: ServiceGrant[] }
@@ -1244,7 +1247,23 @@ export interface PolicyVersion {
 export type ViewKind = "reply" | "section" | "dashboard";
 
 /** Interface a staff member wrote in OpenUI Lang, checked by the daemon and drawn by the web app. */
+export interface LocalDraft {
+  viewId: string;
+  receiptId: string;
+  to: string;
+  body: string;
+  time: string;
+  savedAt: string;
+}
+
+export interface DraftInput {
+  updatedAt: string;
+  body: string;
+  time: string;
+}
+
 export interface View {
+  decisionItemId?: number;
   id: string;
   kind: ViewKind;
   /** Who wrote it. A dashboard by the Chief of Staff is the office's. */

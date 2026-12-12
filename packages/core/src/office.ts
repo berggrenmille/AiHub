@@ -692,6 +692,7 @@ export class Office {
       staffChanges: this.store.listStaffChanges(),
       changes: this.store.listOfficeChanges(),
       // The briefing's views show on the Today page, even once its message is older than the chat's recent ones.
+      drafts: this.store.drafts(),
       views: this.store.listViews([...messages.map((message) => message.id), ...(briefing ? [briefing.messageId] : [])]),
       services: this.services.list(),
       serviceGrants: this.services.grants(),

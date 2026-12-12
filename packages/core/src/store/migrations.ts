@@ -646,4 +646,16 @@ export const MIGRATIONS: string[] = [
   `
   ALTER TABLE routines DROP COLUMN daily_turn_budget;
   `,
+  // v28: an optional source revision pins an interactive reply to a single inbox item.
+  `
+  ALTER TABLE views ADD COLUMN decision_item_id INTEGER REFERENCES items(id) ON DELETE SET NULL;
+  ALTER TABLE views ADD COLUMN decision_version TEXT;
+  CREATE INDEX view_decisions ON views(decision_item_id) WHERE decision_item_id IS NOT NULL;
+  CREATE TABLE local_drafts (
+    view_id TEXT PRIMARY KEY REFERENCES views(id) ON DELETE CASCADE,
+    receipt_id TEXT NOT NULL UNIQUE REFERENCES receipts(id),
+    draft TEXT NOT NULL,
+    previous_state TEXT
+  );
+  `,
 ];

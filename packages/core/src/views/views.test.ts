@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
 import type { DaemonEvent } from "@aihub/shared";
-import { DASHBOARD_EXAMPLE, KANBAN_EXAMPLE, REPLY_EXAMPLE } from "@aihub/views";
+import { CONFLICT_EXAMPLE, DASHBOARD_EXAMPLE, KANBAN_EXAMPLE, REPLY_EXAMPLE } from "@aihub/views";
 import { runBriefing } from "../briefing/briefing.ts";
 import { sampleSections, seedSampleStaff } from "../briefing/samples.ts";
 import { Office } from "../office.ts";
@@ -36,6 +36,25 @@ async function chat(office: Office, conversationId: string, text: string) {
 }
 
 describe("Views in chat", () => {
+  it("saves once, undoes after reload and refuses stale scheduling proposals", async () => {
+    const { office, store } = startOffice();
+    const source = { responsibilityId: store.activeResponsibilityOf("prices")!.id, sourceKey: "clash", sourceVersion: "1", title: "Clash", detail: "", urgency: "today" as const, needsOperator: true, expiresAt: null };
+    const item = store.upsertItem(source).item;
+    const view = store.addView({ kind: "reply", title: "Choose", program: CONFLICT_EXAMPLE, agentId: "prices", outside: "ask", runId: null, decisionItemId: item.id });
+    const input = { updatedAt: view.updatedAt, body: "Edited reply", time: "11:00" };
+    assert.throws(() => office.views.saveDraft(view.id, { ...input, time: "11:30" }), /15 min/);
+    const draft = office.views.saveDraft(view.id, input);
+    assert.deepEqual(office.snapshot().drafts, [draft]);
+    assert.equal(store.getItem(item.id)?.state, "resolved");
+    assert.throws(() => office.views.saveDraft(view.id, input), /already saved/);
+    await office.mandates.undoReceipt(draft.receiptId);
+    assert.equal(store.getItem(item.id)?.state, "new");
+    assert.deepEqual(office.snapshot().drafts, []);
+    store.upsertItem({ ...source, sourceVersion: "2" });
+    assert.throws(() => office.views.saveDraft(view.id, input), /source changed/);
+    assert.equal(store.kontor.listReceipts().length, 2);
+    store.close();
+  });
   it("shows a view under the staff member's reply, after it read the guide", async () => {
     const { office, store, runtime, events } = startOffice();
     const conversation = office.openChat("prices");
