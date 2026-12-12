@@ -5562,3 +5562,5 @@ button.meeting-room:focus-visible {
 .welcome.signing-in .welcome-box textarea {
   min-height: 76px;
 }
+
+.panel-loading { padding: 18px 24px; color: var(--muted); font-size: 15px; }

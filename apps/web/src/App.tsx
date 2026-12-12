@@ -1,34 +1,19 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, type ComponentType, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Agent } from "@aihub/shared";
 import { ActivityLog, ActivityTicker, Toasts } from "./components/Activity.tsx";
-import { AssignmentsDrawer } from "./components/Assignments.tsx";
-import { AccessPanel } from "./components/AccessPanel.tsx";
 import { AccountsDrawer, accountsOf } from "./components/AccountsDrawer.tsx";
-import { ProjectsDrawer } from "./components/ProjectsDrawer.tsx";
-import { CallMeeting } from "./components/CallMeeting.tsx";
-import { ChatPanel } from "./components/ChatPanel.tsx";
-import { ChatsPage } from "./components/ChatsPage.tsx";
-import { Dashboards } from "./components/Dashboards.tsx";
-import { MeetingPanel } from "./components/MeetingPanel.tsx";
-import { NotesView } from "./components/NotesView.tsx";
-import { PolicyDrawer } from "./components/PolicyDrawer.tsx";
 import { OfficeFloor } from "./components/office/OfficeFloor.tsx";
-import { ProfileCard } from "./components/ProfileCard.tsx";
 import { Rail, type Badge, type Page, type Theme } from "./components/Rail.tsx";
 import { SettingsPage, type SettingsSection } from "./components/SettingsPage.tsx";
 import { Roster } from "./components/Roster.tsx";
 import { Drafts, DraftShelf } from "./views/Drafts.tsx";
 import { ViewFrame } from "./views/LazyViewFrame.tsx";
 import reviewStyles from "./views/Decision.module.css";
-import { TodayItems } from "./components/Today.tsx";
 import { DashboardLink, LedgerLinks } from "./screens/Receipts.tsx";
-import { LedgerPage } from "./screens/LedgerPage.tsx";
-import { MandatePage, type MandateActions } from "./screens/MandatePage.tsx";
-import { MandatesPage } from "./screens/MandatesPage.tsx";
-import { PersonPanel, type PersonTab } from "./screens/PersonPanel.tsx";
+import type { MandateActions } from "./screens/MandatePage.tsx";
+import type { PersonTab } from "./screens/PersonPanel.tsx";
 import { ProvidersSection } from "./screens/ProvidersSection.tsx";
 import { RunNotes } from "./screens/RunNotes.tsx";
-import { TodayPage } from "./screens/TodayPage.tsx";
 import type { ReceiptFilter } from "./lib/kontor.ts";
 import { TopBar } from "./components/TopBar.tsx";
 import { Welcome } from "./components/Welcome.tsx";
@@ -60,6 +45,34 @@ type Drawer = "chat" | "activity" | "assignments" | null;
 const CLOCK_SHIFT = import.meta.env.DEV ? clockShift(window.location.search, new Date()) : 0;
 
 /** Presences that count as working in the top bar. */
+// Keep the office and welcome fast. An opening drawer suspends only its own contents.
+function panel<Props extends object>(load: () => Promise<ComponentType<Props>>) {
+  const Screen = lazy(async () => ({ default: await load() }));
+  return function Deferred(props: Props) {
+    return <Suspense fallback={<div role="status" className="panel-loading">Opening…</div>}>
+      <Screen {...props} />
+    </Suspense>;
+  };
+}
+
+const AccessPanel = panel(() => import("./components/AccessPanel.tsx").then(m => m.AccessPanel));
+const AssignmentsDrawer = panel(() => import("./components/Assignments.tsx").then(m => m.AssignmentsDrawer));
+const ProjectsDrawer = panel(() => import("./components/ProjectsDrawer.tsx").then(m => m.ProjectsDrawer));
+const CallMeeting = panel(() => import("./components/CallMeeting.tsx").then(m => m.CallMeeting));
+const ChatPanel = panel(() => import("./components/ChatPanel.tsx").then(m => m.ChatPanel));
+const ChatsPage = panel(() => import("./components/ChatsPage.tsx").then(m => m.ChatsPage));
+const Dashboards = panel(() => import("./components/Dashboards.tsx").then(m => m.Dashboards));
+const MeetingPanel = panel(() => import("./components/MeetingPanel.tsx").then(m => m.MeetingPanel));
+const NotesView = panel(() => import("./components/NotesView.tsx").then(m => m.NotesView));
+const PolicyDrawer = panel(() => import("./components/PolicyDrawer.tsx").then(m => m.PolicyDrawer));
+const ProfileCard = panel(() => import("./components/ProfileCard.tsx").then(m => m.ProfileCard));
+const TodayItems = panel(() => import("./components/Today.tsx").then(m => m.TodayItems));
+const LedgerPage = panel(() => import("./screens/LedgerPage.tsx").then(m => m.LedgerPage));
+const MandatePage = panel(() => import("./screens/MandatePage.tsx").then(m => m.MandatePage));
+const MandatesPage = panel(() => import("./screens/MandatesPage.tsx").then(m => m.MandatesPage));
+const PersonPanel = panel(() => import("./screens/PersonPanel.tsx").then(m => m.PersonPanel));
+const TodayPage = panel(() => import("./screens/TodayPage.tsx").then(m => m.TodayPage));
+
 const WORKING: ReadonlySet<Presence> = new Set(["collecting", "working", "reviewing"]);
 
 export function App() {
