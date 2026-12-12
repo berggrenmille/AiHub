@@ -1,5 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { AgentRuntime } from "@aihub/runtimes/types";
 import { ApiRuntime } from "@aihub/runtimes/api/api-runtime";
 import { MemoryProviderSettings } from "@aihub/runtimes/api/settings";
 import { checkView, decisionPlan, parseView, viewGuide } from "@aihub/views";
@@ -33,16 +34,24 @@ export async function rehearse(provider: "ollama" | "lmstudio", dir: string, tes
   settings.setEnabled(provider, true);
   if (testEndpoint) settings.setBaseUrl(provider, testEndpoint);
   const runtime = new ApiRuntime({ provider, settings, contextsDir: dir });
+  return rehearseRuntime(runtime, dir);
+}
+
+/** Owns a dedicated runtime. Never pass the runtime of an office serving users. */
+export async function rehearseRuntime(runtime: AgentRuntime, dir: string, preferred?: string) {
   const trace: unknown[] = [];
   const programs: string[] = [];
   const target = join(dir, "rehearsal.json");
   try {
-    const model = (await runtime.models())[0]?.id;
-    if (!model) throw new Error("Load a tool-capable local model before rehearsing.");
+    const catalog = await runtime.models();
+    const chosen = preferred ? catalog.find(item => item.id === preferred) : catalog.find(item => item.isDefault) ?? catalog[0];
+    if (!chosen) throw new Error("Load a tool-capable model before rehearsing.");
+    const model = chosen.id;
+    const selection = { model, effort: chosen.defaultEffort };
     const guide = viewGuide("reply").replace(samplePrograms[0], "").replace(samplePrograms[1], "");
     for (const [index, records] of cases.entries()) {
       const context = await runtime.startContext({
-        profile: "conversation", ephemeral: true, model: { model, effort: "" },
+        profile: "conversation", ephemeral: true, model: selection,
         instructions: `Answer using exactly one show_preview call. Use a Stack, with editable decisions directly inside the Stack. Use the records literally.\n${guide}\nRecords for this office: ${records}`,
         tools: [{ name: "show_preview", description: "Propose one OpenUI screen. After success, stop.", inputSchema: {
           type: "object", properties: { program: { type: "string" } }, required: ["program"], additionalProperties: false,
@@ -52,7 +61,7 @@ export async function rehearse(provider: "ollama" | "lmstudio", dir: string, tes
       const control = new AbortController();
       let accepted = "";
       const result = await runtime.runTurn(context, {
-        input: "What needs me?", timeoutMs: 120000, signal: control.signal,
+        input: "What needs me?", model: selection, timeoutMs: 120000, signal: control.signal,
         onToolCall: async call => {
           if (accepted || attempts.length >= 3) {
             control.abort();
@@ -66,7 +75,8 @@ export async function rehearse(provider: "ollama" | "lmstudio", dir: string, tes
           return { ok: !issue, text: issue ?? "Preview accepted. Finish." };
         },
       });
-      trace.push({ model, records, question: "What needs me?", attempts, status: result.status, usage: result.usage });
+      trace.push({ model, actualModel: result.model?.model, records, question: "What needs me?", attempts, status: result.status, usage: result.usage });
+      if (result.status !== "completed") throw new Error(`Scene ${index + 1} ${result.status}: ${result.error ?? "incomplete turn"}`);
       if (!accepted) throw new Error(`Scene ${index + 1} failed validation. Inspect ${target}. No scripted response was substituted.`);
       programs.push(accepted);
     }

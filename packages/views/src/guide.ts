@@ -15,8 +15,8 @@ export type GuideKind = "reply" | "dashboard";
 const REPLY_INTRO = [
   "# Views",
   "A view shows the operator what reads better as interface than as text: a chart, a table, a few key numbers, a list, a timeline, or cards. You write it as a short program in OpenUI Lang, described below, and hand it in with aihub_show_view. AiHub checks it, tells you what to fix if anything is wrong, and draws it with its own components under your reply.",
-  "For a decision, build the working interface first. Add one sentence of fallback text. Only use evidence and times in the request or sources. Never invent senders, messages, dates or availability. Saving is local only.",
-  "Choose the smallest useful screen. For an overlap compare candidate times with the fixed event and include {time} in the editable draft. First time is the original slot. Use 24-hour clock times. For a reply alone omit the schedule. For a quiet day use Text or Timeline. These examples illustrate structure only:",
+  "For a decision, build the working interface first. Keep the fallback sentence in the chat reply, outside the view. Omit commentary about the layout or missing components. Only use evidence and times in the request or sources. Never invent senders, messages, dates or availability. Saving is local only.",
+  "Choose the smallest useful screen. For an overlap compare candidate times with the fixed event and include {time} in the editable draft. The first time is the original slot. Keep draft wording true as the operator switches times. Ask about the start and duration without promising that a constraint is met. Use 24-hour clock times. For a reply alone omit the schedule. For a quiet day use Text or Timeline. These examples illustrate structure only:",
   CONFLICT_EXAMPLE, FOLLOW_UP_EXAMPLE,
   "Write the data into the program. A view in a reply or a briefing section can't fetch anything.",
 ].join("\n\n");

@@ -24,6 +24,19 @@ The tour uses scripted responses and real local records. The same OpenUI parser,
 
 With a tool-capable model already loaded, run `npm run demo -- --rehearse=ollama` or `npm run demo -- --rehearse=lmstudio`. The first model on the local server receives three sets of synthetic records and the same question. Kontor validates each generated program before launching the sample. The UI then replays those programs against writable local records. The terminal prints the folder containing `rehearsal.json`. Inspect the trace and the replies before recording. Label replay footage as replay. No production office or API key is used.
 
+### Verify a signed-in plan
+
+These optional checks use your existing Codex or Claude sign-in and consume plan usage. Run one command at a time with a model available on your account.
+
+```sh
+npm run verify:live -- codex gpt-6.2-sol
+npm run verify:live -- claude claude-sonnet-5-5
+```
+
+Each check runs two real chats against synthetic records in an in-memory office. It tests a linked decision, save and undo, then authorizes one public Microsoft Learn search operation. A fixed query runs twice, through a permission check and a model call. Kontor matches the title and link in the resulting card to the returned text. The check uses no existing office data or connected apps. Sign-in, network and service availability can affect the result.
+
+Append `--scenes` to generate just the three sample screens without the Learn integration. The terminal prints the temporary folder with `verification.json` or `rehearsal.json`. Review generated content before sharing it.
+
 ## Run with your model
 
 ```sh
