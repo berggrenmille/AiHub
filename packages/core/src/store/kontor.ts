@@ -15,7 +15,7 @@ import type {
   Space,
   Spending,
 } from "@aihub/shared";
-import { localDate, TIMEZONE } from "@aihub/shared/time";
+import { addDays, localDate, TIMEZONE, zonedInstant } from "@aihub/shared/time";
 
 // Kontor's records (docs/v2/03-technical-plan.md › Data model): spaces, mandates, receipts, asks, and
 // money spent per local day. The Store owns the database; these are its Kontor tables.
@@ -384,6 +384,27 @@ export class KontorStore {
       .prepare("SELECT COALESCE(SUM(usd), 0) AS usd FROM spending WHERE day = ? AND (? IS NULL OR mandate_id = ?) AND (? IS NULL OR space_id = ?)")
       .get(day, filter.mandateId ?? null, filter.mandateId ?? null, filter.spaceId ?? null, filter.spaceId ?? null) as Row;
     return Number(row.usd);
+  }
+
+  /** A local pilot report with no names, prompts or message bodies. Count actual events, including
+   * undo on its own day. Use the spending table so a run with several receipts counts only once. */
+  week(): import("@aihub/shared").OfficeWeek {
+    const today = this.today();
+    const days = Array.from({ length: 7 }, (_, i) => {
+      const day = addDays(today, i - 6);
+      return { day, saved: 0, reversed: 0, failed: 0, estimatedUsd: this.spentToday({}, day) };
+    });
+    const start = zonedInstant(days[0]!.day, "00:00", TIMEZONE);
+    const rows = this.db.prepare("SELECT at, operation, outcome FROM receipts WHERE at >= ? AND (operation = 'kontor:local_draft' OR outcome = 'failed')");
+    for (const row of rows.iterate(start.toISOString())) {
+      const date = localDate(new Date(String(row.at)), TIMEZONE);
+      const day = days.find(d => d.day === date);
+      if (!day) continue;
+      if (row.outcome === "failed") day.failed++;
+      if (row.outcome === "done") day.saved++;
+      if (row.outcome === "undone") day.reversed++;
+    }
+    return { days };
   }
 
   spending(plans: Spending["plans"] = []): Spending {

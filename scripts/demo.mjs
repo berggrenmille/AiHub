@@ -7,7 +7,7 @@ const sample = mkdtempSync(join(tmpdir(), "kontor-demo-"));
 Object.assign(process.env, {
   AIHUB_PORT: process.env.KONTOR_DEMO_PORT ?? "7421",
   AIHUB_HOMES_DIR: sample, AIHUB_DATA_DIR: sample, AIHUB_VAULT_DIR: join(sample, "notes"),
-  AIHUB_DEMO: "on", AIHUB_NOTIFY: "off",
+  AIHUB_DEMO: "on", AIHUB_NOTIFICATIONS: "off",
 });
 const option = process.argv.find(arg => arg.startsWith("--rehearse"));
 if (option && !["--rehearse=ollama", "--rehearse=lmstudio"].includes(option)) throw new Error("Choose --rehearse=ollama or --rehearse=lmstudio.");

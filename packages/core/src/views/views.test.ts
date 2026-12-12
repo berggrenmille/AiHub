@@ -50,6 +50,11 @@ describe("Views in chat", () => {
     await office.mandates.undoReceipt(draft.receiptId);
     assert.equal(store.getItem(item.id)?.state, "new");
     assert.deepEqual(office.snapshot().drafts, []);
+    const week = store.kontor.week();
+    assert.equal(week.days.length, 7);
+    assert.equal(week.days.at(-1)?.saved, 1);
+    assert.equal(week.days.at(-1)?.reversed, 1);
+    assert.ok(!JSON.stringify(week).includes(input.body));
     store.upsertItem({ ...source, sourceVersion: "2" });
     assert.throws(() => office.views.saveDraft(view.id, input), /source changed/);
     assert.equal(store.kontor.listReceipts().length, 2);

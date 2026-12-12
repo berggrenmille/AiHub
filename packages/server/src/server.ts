@@ -840,6 +840,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     }
   });
 
+  app.get("/api/receipts/week", async () => office.store.kontor.week());
   app.get("/api/receipts", async (request, reply) => {
     const query = bodyOf(ReceiptsQuery, request.query);
     if (!query.ok) return reply.code(400).send({ error: query.error });

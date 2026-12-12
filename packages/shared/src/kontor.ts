@@ -218,6 +218,10 @@ export interface ModelPrice {
 }
 
 /** Money spent, for the top bar and the ledger. */
+export interface OfficeWeek {
+  days: Array<{ day: string; saved: number; reversed: number; failed: number; estimatedUsd: number }>;
+}
+
 export interface Spending {
   /** The operator's local day, "YYYY-MM-DD". */
   day: string;

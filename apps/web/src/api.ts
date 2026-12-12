@@ -551,3 +551,7 @@ export function testProvider(provider: string): Promise<ProviderTestResult> {
 export function saveDraft(id: string, input: import("@aihub/shared").DraftInput) {
   return request<import("@aihub/shared").LocalDraft>(`/api/views/${encodeURIComponent(id)}/draft`, json("POST", input));
 }
+
+export function officeWeek() {
+  return request<import("@aihub/shared").OfficeWeek>("/api/receipts/week");
+}
