@@ -1,9 +1,35 @@
-import { createContext, useContext, useState } from "react";
-import type { LocalDraft } from "@aihub/shared";
+import { createContext, useContext, useState, type ReactNode } from "react";
+import type { LocalDraft, View } from "@aihub/shared";
 import { undoReceipt } from "../api.ts";
 import s from "./Decision.module.css";
 
 export const Drafts = createContext<LocalDraft[]>([]);
+
+type ReviewState = { time?: string; read?: boolean; edits?: Record<string, string>; busy?: boolean };
+const ReviewEdits = createContext<{
+  values: Record<string, ReviewState>;
+  change(key: string, patch: ReviewState): void;
+} | null>(null);
+
+// Identical proposals can appear in both Today and a conversation. Keep edits in memory
+// while navigating, isolated by the source and exact proposal. Never cache mail on disk.
+export function DraftWorkspace({ drafts, children }: { drafts: LocalDraft[]; children: ReactNode }) {
+  const [values, set] = useState<Record<string, ReviewState>>({});
+  function change(key: string, patch: ReviewState) {
+    set(current => ({ ...current, [key]: { ...current[key], ...patch } }));
+  }
+  return <Drafts.Provider value={drafts}>
+    <ReviewEdits.Provider value={{ values, change }}>{children}</ReviewEdits.Provider>
+  </Drafts.Provider>;
+}
+
+export function useReviewEdits(view: View) {
+  const workspace = useContext(ReviewEdits);
+  const [fallback, set] = useState<ReviewState>({});
+  const key = view.decisionItemId ? `${view.decisionItemId}:${view.program}` : `${view.id}:${view.updatedAt}`;
+  const change = (patch: ReviewState) => workspace ? workspace.change(key, patch) : set(current => ({ ...current, ...patch }));
+  return [workspace?.values[key] ?? fallback, change] as const;
+}
 
 export function Saved({ draft }: { draft: LocalDraft }) {
   const [status, setStatus] = useState("");

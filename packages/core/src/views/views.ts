@@ -92,7 +92,7 @@ export class Views implements ViewService {
         summary: `Saved local draft to ${plan.draft.to}${input.time ? ` for ${input.time}` : ""}. Nothing sent.`,
         undo: { kind: "undo", label: "Remove the local draft", doneAt: null, ok: null },
       });
-      const draft = { viewId: id, receiptId: receipt.id, to: plan.draft.to, time: input.time, body: input.body.trim(), savedAt: receipt.at };
+      const draft = { ...(view.decisionItemId && { decisionItemId: view.decisionItemId }), viewId: id, receiptId: receipt.id, to: plan.draft.to, time: input.time, body: input.body.trim(), savedAt: receipt.at };
       if (!store.saveDraft(view, draft)) throw new ConflictError("The source changed or the item was closed. Ask for a new proposal.");
       return { draft, receipt };
     });

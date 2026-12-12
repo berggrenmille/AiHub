@@ -37,6 +37,9 @@ try {
   const reply = page.getByRole("textbox", { name: "Reply to Mia" });
   assert.match(await reply.inputValue(), /11:00/);
   await reply.fill("Mia, could we do 11:00?");
+  await button("Ledger").click();
+  await button(/^Today/).click();
+  assert.equal(await reply.inputValue(), "Mia, could we do 11:00?");
   await button("Save draft").click();
   await page.getByText("Mia, could we do 11:00?", { exact: true }).waitFor();
   await page.setViewportSize({ width: 390, height: 844 });

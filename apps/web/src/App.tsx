@@ -6,7 +6,7 @@ import { OfficeFloor } from "./components/office/OfficeFloor.tsx";
 import { Rail, type Badge, type Page, type Theme } from "./components/Rail.tsx";
 import { SettingsPage, type SettingsSection } from "./components/SettingsPage.tsx";
 import { Roster } from "./components/Roster.tsx";
-import { Drafts, DraftShelf } from "./views/Drafts.tsx";
+import { DraftWorkspace, DraftShelf } from "./views/Drafts.tsx";
 import { ViewFrame } from "./views/LazyViewFrame.tsx";
 import reviewStyles from "./views/Decision.module.css";
 import { DashboardLink, LedgerLinks } from "./screens/Receipts.tsx";
@@ -635,7 +635,7 @@ export function App() {
   return (
     <LedgerLinks.Provider value={{ dashboards, drafts: state.drafts, runs: state.runs, mandates: state.mandates, followUp: askStaff,
       openDashboard: id => { setDashboardId(id); setDrawer(null); goTo("dashboards"); } }}>
-    <Drafts.Provider value={state.drafts}>
+    <DraftWorkspace drafts={state.drafts}>
     <div className={`app${drawer ? " with-drawer" : ""}`}>
       <Rail
         page={page}
@@ -1029,7 +1029,7 @@ export function App() {
         />
       )}
     </div>
-    </Drafts.Provider>
+    </DraftWorkspace>
     </LedgerLinks.Provider>
   );
 }

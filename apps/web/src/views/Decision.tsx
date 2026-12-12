@@ -2,7 +2,7 @@ import { createContext, useContext, useMemo, useState, type ReactNode } from "re
 import { minute, timeLabel, conflict, decisionPlan, parseView, type DecisionPlan } from "@aihub/views";
 import type { View } from "@aihub/shared";
 import { saveDraft } from "../api.ts";
-import { Drafts, Saved } from "./Drafts.tsx";
+import { Drafts, Saved, useReviewEdits } from "./Drafts.tsx";
 import s from "./Decision.module.css";
 
 interface Review {
@@ -14,6 +14,8 @@ interface Review {
   reveal(): void;
   busy: boolean;
   setBusy(value: boolean): void;
+  edits: Record<string, string>;
+  edit(body: string): void;
 }
 const Context = createContext<Review | null>(null);
 
@@ -22,13 +24,18 @@ export function ReviewProvider({ view, children }: { view: View; children: React
     if (!view.program.includes("ReplyDraft")) return null;
     try { return decisionPlan(parseView(view.program)); } catch { return null; }
   }, [view.program]);
-  const [time, select] = useState(plan?.schedule?.options[0] ?? "");
-  const [read, reveal] = useState(!plan?.schedule || !plan.message);
-  const [busy, setBusy] = useState(false);
-  const saved = useContext(Drafts).find(draft => draft.viewId === view.id);
+  const [state, update] = useReviewEdits(view);
+  const time = state.time ?? plan?.schedule?.options[0] ?? "";
+  const read = state.read ?? (!plan?.schedule || !plan.message);
+  const saved = useContext(Drafts).find(draft => draft.viewId === view.id ||
+    (view.decisionItemId && draft.decisionItemId === view.decisionItemId));
   if (!plan) return children;
   if (saved) return <Saved draft={saved} />;
-  return <Context.Provider value={{ plan, view, time, select, read, reveal: () => reveal(true), busy, setBusy }}>
+  return <Context.Provider value={{
+    plan, view, time, select: time => update({time}), read, reveal: () => update({read: true}),
+    busy: !!state.busy, setBusy: busy => update({busy}), edits: state.edits ?? {},
+    edit: body => update({edits: { ...state.edits, [time]: body }}),
+  }}>
     {children}
   </Context.Provider>;
 }
@@ -70,16 +77,16 @@ export function EvidenceView() {
 
 export function DraftView() {
   const review = useContext(Context);
-  const [edits, setEdits] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   if (!review) return <p>Draft unavailable. Ask for a new comparison.</p>;
   const { view, plan, time, read, busy, setBusy } = review;
-  const body = edits[time] ?? plan.draft.body.replaceAll("{time}", time);
+  const body = review.edits[time] ?? plan.draft.body.replaceAll("{time}", time);
   async function save() {
     setBusy(true);
     setError("");
     try {
       await saveDraft(view.id, { time, body, updatedAt: view.updatedAt });
+      setBusy(false);
     } catch (err) {
       setBusy(false);
       setError(String(err));
@@ -88,7 +95,7 @@ export function DraftView() {
   return <div className={s.review}>
     <label>Reply to {plan.draft.to}
       <textarea rows={2} value={body} maxLength={4000} disabled={busy}
-        onChange={event => setEdits({ ...edits, [time]: event.target.value })} />
+        onChange={event => review.edit(event.target.value)} />
     </label>
     {error && <p role="alert">{error}</p>}
     <div className={s.row}>

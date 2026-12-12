@@ -159,8 +159,9 @@ function Week({ latest, today }: { latest?: Receipt; today?: string }) {
   const { days } = week;
   const sum = (field: "saved" | "reversed" | "failed" | "estimatedUsd") => days.reduce((total, d) => total + d[field], 0);
   const max = Math.max(1, ...days.map(d => d.saved));
+  const active = days.filter(d => d.saved > 0).length;
   return <details className={s.week}>
-    <summary>Last 7 days · {sum("saved")} drafts saved across {days.filter(d => d.saved > 0).length} days</summary>
+    <summary>Last 7 days · {sum("saved")} draft{sum("saved") === 1 ? "" : "s"} saved across {active} day{active === 1 ? "" : "s"}</summary>
     <div className={s.days}>
       {days.map(day => <div key={day.day} title={day.day}>
         <strong>{day.saved}</strong>
@@ -168,7 +169,7 @@ function Week({ latest, today }: { latest?: Receipt; today?: string }) {
         <small>{day.day.slice(5)}</small>
       </div>)}
     </div>
-    <p>{sum("reversed")} draft reversals · {sum("failed")} failed actions · {formatUsd(sum("estimatedUsd"))} estimated API usage</p>
+    <p>{sum("reversed")} draft reversal{sum("reversed") === 1 ? "" : "s"} · {sum("failed")} failed action{sum("failed") === 1 ? "" : "s"} · {formatUsd(sum("estimatedUsd"))} estimated API usage</p>
     <Button size="s" onClick={() => download("week", week)}>Export totals only</Button>
     <p>Daily totals stay on this device. The weekly export excludes messages and names.</p>
   </details>;

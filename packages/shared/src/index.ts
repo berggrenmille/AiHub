@@ -1248,6 +1248,7 @@ export type ViewKind = "reply" | "section" | "dashboard";
 
 /** Interface a staff member wrote in OpenUI Lang, checked by the daemon and drawn by the web app. */
 export interface LocalDraft {
+  decisionItemId?: number;
   viewId: string;
   receiptId: string;
   to: string;
