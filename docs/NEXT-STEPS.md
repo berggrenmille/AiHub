@@ -1,3 +1,5 @@
+> Historical planning document. For the current local build and remaining checks see [Kontor implementation](v2/08-implementation.md).
+
 # Next steps
 
 Where the build stands against [DESIGN.md](../DESIGN.md) › Build sequence and acceptance.

@@ -1,3 +1,5 @@
+> Historical planning document. For the current local build and remaining checks see [Kontor implementation](08-implementation.md).
+
 # Building 2.0: work streams
 
 Written 2026-12-11. How phases 0 and 1 of [03-technical-plan.md](03-technical-plan.md) are split into work that runs side by side. Everything branches from `v2` and merges back into it.

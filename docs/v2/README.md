@@ -1,8 +1,8 @@
-# AiHub 2.0: plan and vision
+# Kontor v2
 
-Written 2026-12-07, revised 2026-12-11. The name for 2.0 is **Kontor**.
+**Current status, 12 December 2026** · [Implementation and rehearsal](08-implementation.md) covers the working local build. The plans below predate the product review. This release offers Watch, Prepare and Act. Payment automation is disabled. Hosted execution remains a proposal.
 
-## The short version
+## Original proposal
 
 - **Is there value?** Not in 1.0 as it stands, and not in the idea of a chief of staff over agents in an office: OpenAI, xAI and Anthropic now bundle that into $20–30 plans, and open source has three projects with over 100,000 stars each. There is value in a narrow position those products leave open: an agent team on your own machine, on any model, where the cost and the authority of every action are visible and enforced. 1.0's engine already does the hard part of that.
 - **What to build.** Keep the engine, rebuild the surface. Mandates with four levels of authority instead of approval cards; a ledger with a receipt and an undo for every action; money budgets instead of energy; the living office kept as the home screen and redrawn; an installer for Windows and macOS; any model through API keys or local models.
@@ -19,6 +19,8 @@ Written 2026-12-07, revised 2026-12-11. The name for 2.0 is **Kontor**.
 | [04-business-strategy.md](04-business-strategy.md) | Open source and the paid cloud, the cost model, running it alone, gates, exit |
 | [05-prerequisites.md](05-prerequisites.md) | Skills, accounts and decisions needed before development starts |
 | [06-build.md](06-build.md) | How phases 0 and 1 are split into parallel work streams, and the shared contract |
+| [07-product-review.md](07-product-review.md) | Baseline findings and the competition story |
+| [08-implementation.md](08-implementation.md) | Current behavior, rehearsal, pilot and release checks |
 | [kontor-pitch.pptx](kontor-pitch.pptx) | A 14-slide sales pitch with speaker notes, using the screens below |
 
 ## Design mock
