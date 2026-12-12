@@ -201,6 +201,7 @@ export function TodayPage(props: TodayPageProps) {
                   </li>
                 )}
               </ul>
+              <p className={s.muted}>API estimates only. Plans and local models are separate. Usage reports can arrive after a limit is reached.</p>
               {line && <p className={s.total}>{line.cap === null ? `${line.spent}, no daily cap` : `${line.spent} of the $${line.cap} cap`}</p>}
             </section>
           )}

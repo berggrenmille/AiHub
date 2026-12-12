@@ -369,7 +369,7 @@ function CapsRow({ mandate, space, onSave }: { mandate: Mandate; space: Space | 
       {editing ? (
         <form className={s.form} onSubmit={submit}>
           <div className={s.pair}>
-            <Field label="A day, for the model" hint="In dollars. Empty: only the space's cap applies.">
+            <Field label="A day, for the model" hint="Estimated USD. Usage reporting can lag. Leave empty to use the space limit.">
               {(field) => <TextInput {...field} inputMode="decimal" value={daily} onChange={(event) => setDaily(event.target.value)} autoFocus />}
             </Field>
           </div>
@@ -379,7 +379,7 @@ function CapsRow({ mandate, space, onSave }: { mandate: Mandate; space: Space | 
         <>
           <p className={s.text}>{parts.join(" ")}</p>
           <p className={cx(s.text, s.muted)}>
-            Spent today {formatUsd(mandate.spentTodayUsd)}
+            Estimated today {formatUsd(mandate.spentTodayUsd)}
             {mandate.dailyCapUsd !== null && ` of ${formatUsd(mandate.dailyCapUsd)}`}.
             {space && (space.dailyCapUsd === null ? ` ${space.name} has no daily cap.` : ` ${space.name} allows ${formatUsd(space.dailyCapUsd)} a day across its mandates.`)}
           </p>

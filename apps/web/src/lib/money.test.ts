@@ -32,9 +32,9 @@ describe("money", () => {
   it("says what was spent against the cap, and when it is reached", () => {
     const line = spendingLine({ day: "2026-12-11", todayUsd: 1.84, dailyCapUsd: 5, plans: [] })!;
     assert.deepEqual([line.spent, line.cap, line.reached], ["$1.84", "5.00", false]);
-    assert.equal(line.label, "Spent today $1.84 of the $5.00 daily cap");
+    assert.equal(line.label, "Estimated today $1.84 of the $5.00 daily cap");
     assert.equal(spendingLine({ day: "2026-12-11", todayUsd: 5, dailyCapUsd: 5, plans: [] })!.reached, true);
     const uncapped = spendingLine({ day: "2026-12-11", todayUsd: 0.2, dailyCapUsd: null, plans: [] })!;
-    assert.deepEqual([uncapped.cap, uncapped.share, uncapped.label], [null, null, "Spent today $0.20, no daily cap"]);
+    assert.deepEqual([uncapped.cap, uncapped.share, uncapped.label], [null, null, "Estimated today $0.20, no daily cap"]);
   });
 });

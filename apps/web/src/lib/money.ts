@@ -33,6 +33,6 @@ export function spendingLine(spending: Spending | null | undefined): { spent: st
   const reached = spending.dailyCapUsd !== null && spending.dailyCapUsd > 0 && spending.todayUsd >= spending.dailyCapUsd;
   const spent = formatUsd(spending.todayUsd);
   const cap = spending.dailyCapUsd === null ? null : formatCap(spending.dailyCapUsd);
-  const label = cap === null ? `Spent today ${spent}, no daily cap` : `Spent today ${spent} of the ${formatUsd(spending.dailyCapUsd!)} daily cap${reached ? ", reached" : ""}`;
+  const label = cap === null ? `Estimated today ${spent}, no daily cap` : `Estimated today ${spent} of the ${formatUsd(spending.dailyCapUsd!)} daily cap${reached ? ", reached" : ""}`;
   return { spent, cap, share, reached, label };
 }

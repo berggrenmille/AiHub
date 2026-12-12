@@ -258,6 +258,27 @@ describe("Money caps", () => {
     assert.equal((await office.mandates.startRun(mandate, "Test.")).run.state, "done");
   });
 
+  it("shares live estimates across parallel runs and releases the reservations", () => {
+    const context = setUp();
+    const { office, store } = context;
+    store.upsertAgent({ id: "ines", name: "Ines", role: "supervisor", managerId: CHIEF_OF_STAFF_ID, profile: "data", charter: "" });
+    office.mandates.updateSpace(HOME_SPACE_ID, { dailyCapUsd: 0.05 });
+    const first = underMandate(context);
+    const second = underMandate(context);
+    const model = "anthropic/claude-sonnet-5-5";
+    const a = office.mandates.guard(first.run, model)!;
+    const b = office.mandates.guard(second.run, model)!;
+    const usage = { inputTokens: 15000, cachedInputTokens: 0, outputTokens: 0 };
+    a.usage(usage, model);
+    assert.equal(a.signal.aborted, false);
+    b.usage(usage, model);
+    assert.equal(b.signal.aborted, true);
+    a.release();
+    b.release();
+    assert.equal(office.mandates.capFor(null)?.leftUsd, 0.05);
+    assert.throws(() => office.mandates.guard(first.run, "openai/unknown"), /Cannot estimate/);
+  });
+
   it("counts runs on models without a price as nothing toward the cap", async () => {
     const context = setUp();
     const { office, store } = context;

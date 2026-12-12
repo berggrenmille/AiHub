@@ -16,11 +16,11 @@ interface SpendMeterProps {
 }
 
 /**
- * Spent today against the cap: "Spent today $1.84 / 5.00" and a bar. Renders nothing without
+ * Estimated today against the cap: "Estimated today $1.84 / 5.00" and a bar. Renders nothing without
  * spending records, so no figure is ever made up. At the cap the bar turns orange: work waits for
  * the operator to raise it.
  */
-export function SpendMeter({ spending, label = "Spent today", className }: SpendMeterProps) {
+export function SpendMeter({ spending, label = "Estimated today", className }: SpendMeterProps) {
   const line = spendingLine(spending);
   if (!line) return null;
   return (
@@ -32,7 +32,7 @@ export function SpendMeter({ spending, label = "Spent today", className }: Spend
         <span
           className={cx(styles.track, line.reached && styles.reached)}
           role="meter"
-          aria-label="Spent today against the daily cap"
+          aria-label="Estimated today against the daily cap"
           aria-valuemin={0}
           aria-valuemax={spending!.dailyCapUsd!}
           aria-valuenow={Math.min(spending!.todayUsd, spending!.dailyCapUsd!)}

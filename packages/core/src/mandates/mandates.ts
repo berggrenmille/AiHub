@@ -65,6 +65,8 @@ export interface CapLimit {
 
 /** Watches a streaming run's usage and stops it at the cap. */
 export interface CapGuard {
+  release(): void;
+  readonly unpriced: boolean;
   signal: AbortSignal;
   usage(usage: Usage, model: string | null | undefined): void;
   /** The cap it stopped at, once it did. */
@@ -471,8 +473,10 @@ export class Mandates implements GatewayAuthority<Ticket> {
     );
   }
 
+  private readonly inFlight = new Map<string, { space: string; mandate?: string; usd: number }>();
+
   /** The tightest cap on a run under this mandate (or none, for the Home space), with what is left today. */
-  capFor(mandate: Mandate | null): CapLimit | null {
+  capFor(mandate: Mandate | null, excluding?: string): CapLimit | null {
     const limits: CapLimit[] = [];
     if (mandate?.dailyCapUsd !== null && mandate?.dailyCapUsd !== undefined) {
       limits.push({ scope: "mandate", id: mandate.id, name: `"${mandate.purpose}"`, capUsd: mandate.dailyCapUsd, leftUsd: mandate.dailyCapUsd - this.kontor.spentToday({ mandateId: mandate.id }) });
@@ -480,6 +484,13 @@ export class Mandates implements GatewayAuthority<Ticket> {
     const space = this.kontor.getSpace(mandate?.spaceId ?? HOME_SPACE_ID);
     if (space && space.dailyCapUsd !== null) {
       limits.push({ scope: "space", id: space.id, name: space.name, capUsd: space.dailyCapUsd, leftUsd: space.dailyCapUsd - this.kontor.spentToday({ spaceId: space.id }) });
+    }
+    for (const [runId, reservation] of this.inFlight) {
+      if (runId === excluding) continue;
+      for (const limit of limits) {
+        const owner = limit.scope === "space" ? reservation.space : reservation.mandate;
+        if (owner === limit.id) limit.leftUsd -= reservation.usd;
+      }
     }
     return limits.sort((a, b) => a.leftUsd - b.leftUsd)[0] ?? null;
   }
@@ -505,28 +516,45 @@ export class Mandates implements GatewayAuthority<Ticket> {
     return `Today's cap of ${money(limit.capUsd)} for ${limit.name} is reached, so it didn't start.`;
   }
 
-  /** Stops a streaming run once its cost reaches the cap that applies to it. Null when no cap applies. */
-  guard(run: Run): CapGuard | null {
+  /** Reserve a first cent for priced background work, then replace it with each cumulative estimate.
+   * Reporting can lag real charges, so the stop is best-effort. The durable ledger takes over on finish. */
+  guard(run: Run, model?: string): CapGuard | null {
     const mandate = run.mandateId ? this.kontor.getMandate(run.mandateId) : null;
     const limit = this.capFor(mandate);
     if (!limit) return null;
+    const isUnpriced = (id?: string | null) => !!id?.includes("/") && !/^(ollama|lmstudio)\//.test(id) && !priceOf(id);
+    if (isUnpriced(model)) throw new Error("Cannot estimate this API model under a daily limit. Select a priced model.");
+    if (limit.leftUsd <= 0) throw new Error("Other runs have reserved the remaining estimated budget.");
+    const reservation = { space: mandate?.spaceId ?? HOME_SPACE_ID, mandate: mandate?.id,
+      usd: priceOf(model) ? Math.min(0.01, limit.leftUsd) : 0 };
+    this.inFlight.set(run.id, reservation);
     const controller = new AbortController();
     let stopped: CapLimit | null = null;
+    let unpriced = false;
     return {
       signal: controller.signal,
-      usage: (usage, model) => {
-        const cost = costOf(usage, priceOf(model));
-        if (cost === null || stopped || cost < limit.leftUsd) return;
-        stopped = limit;
+      release: () => { this.inFlight.delete(run.id); },
+      usage: (usage, actualModel) => {
+        if (stopped || unpriced || !this.inFlight.has(run.id)) return;
+        const id = actualModel ?? model;
+        const cost = costOf(usage, priceOf(id));
+        if (isUnpriced(id)) {
+          unpriced = true;
+          controller.abort();
+          return;
+        }
+        if (cost === null) return;
+        reservation.usd = Math.max(reservation.usd, cost);
+        const current = this.capFor(mandate, run.id);
+        if (!current || cost < current.leftUsd) return;
+        stopped = current;
         controller.abort();
       },
-      get stopped() {
-        return stopped;
-      },
+      get unpriced() { return unpriced; },
+      get stopped() { return stopped; },
     };
   }
 
-  /** A run stopped at its cap: the operator decides whether to raise it. */
   stoppedAtCap(run: Run, limit: CapLimit): string {
     const mandate = run.mandateId ? this.kontor.getMandate(run.mandateId) : null;
     this.capReachedAsk(run, mandate, limit);
@@ -619,7 +647,7 @@ export class Mandates implements GatewayAuthority<Ticket> {
       `How far you may go: ${LEVEL_WORDS[mandate.level]}.`,
       ...(rules.length ? ["Rules:", ...rules] : []),
       "Inside the mandate you act, and AiHub writes a receipt the operator can read and often undo. A call outside it doesn't run: AiHub asks the operator, and tells you so. Don't try another way around a refusal.",
-      limit ? `Money left today: ${money(Math.max(0, limit.leftUsd))} of ${money(limit.capUsd)} for ${limit.name}. The run stops at the cap.` : "",
+      limit ? `Money left today: ${money(Math.max(0, limit.leftUsd))} of ${money(limit.capUsd)} for ${limit.name}. Estimates can lag provider charges.` : "",
       "When you are done, reply with a short summary of what you did and what needs the operator.",
     ]
       .filter((line, index, lines) => line !== "" || lines[index - 1] !== "")

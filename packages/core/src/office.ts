@@ -1100,6 +1100,7 @@ export class Office {
     let text = "";
     let blocker: TurnBlocker | null = null;
     let provider: string | null = null;
+    let guard: import("./mandates/mandates.ts").CapGuard | null = null;
     try {
       if (trusted && (agent.status !== "active" || agent.role !== "supervisor" || !agent.trustedDeveloper)) {
         throw new Error("The operator revoked Trusted developer access for this task.");
@@ -1107,7 +1108,6 @@ export class Office {
       // Money: a run whose cap is reached doesn't start, and one that reaches it while streaming stops.
       const refused = this.mandates.refuseStart(this.store.getRun(runId)!);
       if (refused) throw new Error(refused);
-      const guard = this.mandates.guard(this.store.getRun(runId)!);
       // A worker has no responsibility of its own: it works under its supervisor's, the run's.
       const responsibility =
         this.store.activeResponsibilityOf(agent.id) ?? (task.responsibilityId ? this.store.getResponsibility(task.responsibilityId) : null);
@@ -1124,6 +1124,7 @@ export class Office {
         }
       }
       const model = await this.modelFor(agent);
+      guard = this.mandates.guard(this.store.getRun(runId)!, model?.model);
       const policy = this.store.currentPolicy()?.body;
       const identity = workspace || trusted
         ? instructionsFor(agent, { responsibility, web, policy })
@@ -1161,11 +1162,14 @@ ${task.instructions}`,
       text = result.text;
       blocker = result.blocker ?? null;
       provider = result.provider ?? null;
-      if (guard?.stopped) this.finishRun(runId, "failed", this.mandates.stoppedAtCap(run, guard.stopped));
+      if (guard?.unpriced) this.finishRun(runId, "failed", "Unknown API price under a daily limit.");
+      else if (guard?.stopped) this.finishRun(runId, "failed", this.mandates.stoppedAtCap(run, guard.stopped));
       else if (result.status === "completed") this.finishRun(runId, "done");
       else this.finishRun(runId, "failed", result.error ?? `The turn was ${result.status}`);
     } catch (error) {
       this.finishRun(runId, "failed", errorText(error));
+    } finally {
+      guard?.release();
     }
     return { run: this.store.getRun(runId)!, text, blocker, provider };
   }
