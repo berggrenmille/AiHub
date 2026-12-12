@@ -902,7 +902,7 @@ export function App() {
                     onClose={closeSettings}
                   />
                 )}
-                {shownSection === "keys" && <ProvidersSection />}
+                {shownSection === "keys" && (state.sampleOffice ? <p>Sample data · Real credentials and provider calls are disabled.</p> : <ProvidersSection />)}
                 {shownSection === "models" && (
                   <AccountsDrawer
                     runtime={state.runtime}

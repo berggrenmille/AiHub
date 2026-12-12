@@ -50,6 +50,6 @@ function readAnswer(status: number, body: string): Answer {
   if (status === 200 && json.status === "ok" && typeof json.version === "string") {
     return { kind: "aihub", version: json.version, startedAt: String(json.startedAt ?? "") };
   }
-  if (status === 401 && typeof json.error === "string" && json.error.includes("AiHub")) return { kind: "other-aihub" };
+  if (status === 401 && typeof json.error === "string" && /AiHub|Kontor/.test(json.error)) return { kind: "other-aihub" };
   return { kind: "other", detail: `HTTP ${status}` };
 }

@@ -41,6 +41,7 @@ export function ProjectsDrawer(props: ProjectsDrawerProps) {
         </button>
       </header>
       <div className="drawer-body projects-body">
+        <p className="muted small">Workspace and Trusted developer tasks use Codex or Claude. If you choose a local model or API provider, project context can go to a signed-in plan.</p>
         {props.projects.length === 0 ? (
           <p className="muted">No projects yet. Add a folder below, then let a supervisor in.</p>
         ) : (

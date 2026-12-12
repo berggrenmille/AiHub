@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import type { ApiProviderStatus, ProviderTestResult } from "@aihub/shared";
-import { ApiError, errorText, listProviders, removeProvider, setProvider, testProvider } from "../api.ts";
+import { ApiError, errorText, listProviders, removeProvider, setProvider, previewProvider, testProvider } from "../api.ts";
 import { Button } from "../ui/Button.tsx";
 import { EmptyState } from "../ui/EmptyState.tsx";
 import { TextInput } from "../ui/Field.tsx";
@@ -11,12 +11,14 @@ import s from "./ProvidersSection.module.css";
 // takes a key, which goes to the daemon and is never sent back; a local server takes its address.
 // Each can be tested with one small call.
 
-export function ProvidersSection() {
+export function ProvidersSection({ kind }: { kind?: "cloud" | "local" }) {
+  const [storage, setStorage] = useState<string>();
   const [providers, setProviders] = useState<ApiProviderStatus[] | null>(null);
   const [failure, setFailure] = useState<{ text: string; unsupported: boolean } | null>(null);
   const load = useCallback(() => {
     listProviders().then(
-      ({ providers }) => {
+      ({ providers, storage }) => {
+        setStorage(storage);
         setProviders(providers);
         setFailure(null);
       },
@@ -32,9 +34,9 @@ export function ProvidersSection() {
   return (
     <section className={s.section} aria-labelledby="keys-title">
       <h2 id="keys-title" className={s.title}>
-        API keys
+        {kind === "local" ? "Use a local model" : "Connect a provider"}
       </h2>
-      <p className={s.lead}>Keys stay on this computer, sealed by its own key store. Kontor never shows a saved key again.</p>
+      {storage && <p className={s.lead}>{storage === "none" ? "No system key store. Anyone who can read the vault can recover your keys." : `Vault key store · ${storage}.`} The OpenUI test makes one model call with sample text. Provider charges may apply.</p>}
 
       {failure &&
         (failure.unsupported ? (
@@ -49,7 +51,7 @@ export function ProvidersSection() {
         ))}
       {!failure && providers === null && <p className={s.muted}>Reading the providers…</p>}
 
-      {cloud.length > 0 && (
+      {kind !== "local" && cloud.length > 0 && (
         <>
           <h3 className={s.group}>Cloud</h3>
           <ul className={s.list}>
@@ -59,7 +61,7 @@ export function ProvidersSection() {
           </ul>
         </>
       )}
-      {local.length > 0 && (
+      {kind !== "cloud" && local.length > 0 && (
         <>
           <h3 className={s.group}>On this computer</h3>
           <ul className={s.list}>
@@ -152,6 +154,8 @@ function ProviderRow({ provider, onChange }: { provider: ApiProviderStatus; onCh
           >
             {busy === "test" ? "Testing…" : "Test"}
           </Button>
+          {provider.configured && <Button size="s" disabled={busy !== null}
+            onClick={() => run("test", async () => setTest(await previewProvider(provider.id)))}>Test OpenUI</Button>}
           {(provider.hasKey || (local && provider.configured)) && (
             <Button variant="quiet" size="s" disabled={busy !== null} onClick={() => run("remove", async () => onChange(await removeProvider(provider.id)))}>
               {busy === "remove" ? "Removing…" : local ? "Turn off" : "Remove key"}

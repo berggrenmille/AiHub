@@ -14,6 +14,7 @@ export interface ProviderRoutesOptions {
   runtimes: ApiRuntime[];
   settings: ProviderSettings;
   /** Called after a provider's setup changed, so the office asks who is signed in again. */
+  storage?: string;
   onChange?: () => void;
 }
 
@@ -67,12 +68,13 @@ export function registerProviderRoutes(app: FastifyInstance, options: ProviderRo
   };
 
   app.get("/api/providers", async () => ({
+    storage: options.storage,
     providers: await Promise.all(PROVIDERS.filter((info) => runtimeOf(info)).map(status)),
   }));
 
   app.put<{ Params: { provider: string } }>("/api/providers/:provider", async (request, reply) => {
     const info = known(request.params.provider);
-    if (!info) return reply.code(404).send({ error: `AiHub doesn't run ${request.params.provider}` });
+    if (!info) return reply.code(404).send({ error: `Kontor doesn't run ${request.params.provider}` });
     const body = ProviderBody.safeParse(request.body ?? {});
     if (!body.success) return reply.code(400).send({ error: z.prettifyError(body.error) });
     const { apiKey, baseUrl } = body.data;
@@ -89,7 +91,7 @@ export function registerProviderRoutes(app: FastifyInstance, options: ProviderRo
 
   app.delete<{ Params: { provider: string } }>("/api/providers/:provider", async (request, reply) => {
     const info = known(request.params.provider);
-    if (!info) return reply.code(404).send({ error: `AiHub doesn't run ${request.params.provider}` });
+    if (!info) return reply.code(404).send({ error: `Kontor doesn't run ${request.params.provider}` });
     settings.deleteApiKey(info.id);
     settings.setBaseUrl(info.id, null);
     settings.setEnabled(info.id, false);
@@ -97,9 +99,15 @@ export function registerProviderRoutes(app: FastifyInstance, options: ProviderRo
     return status(info);
   });
 
+  app.post<{ Params: { provider: string } }>("/api/providers/:provider/preview", async (request, reply) => {
+    const info = known(request.params.provider);
+    if (!info) return reply.code(404).send({ error: "Unknown provider" });
+    return runtimeOf(info)!.preview();
+  });
+
   app.post<{ Params: { provider: string } }>("/api/providers/:provider/test", async (request, reply) => {
     const info = known(request.params.provider);
-    if (!info) return reply.code(404).send({ error: `AiHub doesn't run ${request.params.provider}` });
+    if (!info) return reply.code(404).send({ error: `Kontor doesn't run ${request.params.provider}` });
     return runtimeOf(info)!.check();
   });
 }

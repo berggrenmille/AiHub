@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import type { AccountStatus, Agent } from "@aihub/shared";
-import { errorText } from "../api.ts";
+import { ProvidersSection } from "../screens/ProvidersSection.tsx";
+import { openSample, errorText } from "../api.ts";
 import { ROLE_LABELS } from "../format.ts";
 import { lookFor } from "../lib/avatar.ts";
 import { signInNeeded, WELCOME_EXAMPLES } from "../lib/welcome.ts";
@@ -32,6 +33,7 @@ export function Welcome({ chief, accounts, signIn, onSend, onSkip }: WelcomeProp
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const [setup, setSetup] = useState<"local" | "cloud">();
   const signedOut = signInNeeded(accounts);
   const blocked = signedOut.length > 0;
 
@@ -85,12 +87,18 @@ export function Welcome({ chief, accounts, signIn, onSend, onSkip }: WelcomeProp
           <p className="welcome-lede">I run your office. Tell me what you want handled and I'll propose the staff for it. Nobody starts until you approve.</p>
         </div>
 
-        {blocked && (
+        {(blocked || setup) && (
           <section className="welcome-signin" aria-labelledby="welcome-signin-title">
-            <h2 id="welcome-signin-title">First, sign in to a model plan</h2>
-            <p className="muted small">Your staff think with it. Its own page takes your password, in a new tab; Kontor never sees it.</p>
+            <h2 id="welcome-signin-title">Choose how to run your office</h2>
+            <div className="button-row">
+              <button className="button primary" onClick={() => void openSample().catch(e => setError(errorText(e)))}>Try sample office</button>
+              <button className="button" aria-pressed={setup === "local"} onClick={() => setSetup("local")}>Use local model</button>
+              <button className="button" aria-pressed={setup === "cloud"} onClick={() => setSetup("cloud")}>Connect provider</button>
+            </div>
+            {setup && <ProvidersSection kind={setup} />}
+            <p className="muted small">{blocked ? "Or use a Codex or Claude plan." : "Connected. Your request is ready below."}</p>
             <ul className="plain-list">
-              {signedOut.map((account) => (
+              {signedOut.filter(account => account.provider === "Codex" || account.provider === "Claude").map((account) => (
                 <SignInRow key={account.provider} account={account} actions={signIn} />
               ))}
             </ul>
@@ -115,7 +123,7 @@ export function Welcome({ chief, accounts, signIn, onSend, onSkip }: WelcomeProp
             />
             <div className="welcome-box-foot">
               <p id="welcome-hint" className="muted small">
-                {blocked ? `Sign in above, and ${chief.name} can answer.` : "Enter sends. Shift+Enter starts a new line."}
+                {blocked ? `Connect a model above, and ${chief.name} can answer.` : "Enter sends. Shift+Enter starts a new line."}
               </p>
               <button type="submit" className="button primary" disabled={!draft.trim() || sending || blocked}>
                 <Icon name="send" size={16} /> {sending ? "Sending…" : `Send to ${chief.name}`}

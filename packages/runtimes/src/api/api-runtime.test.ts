@@ -55,6 +55,15 @@ function turn(input: string, extra: Partial<RunTurnOptions> = {}): RunTurnOption
 }
 
 describe("ApiRuntime", () => {
+  it("verifies the OpenUI tool response without giving the model any office tools", async () => {
+    const { server, runtime } = await setUp("anthropic", "anthropic");
+    server.reply({ toolCalls: [{ id: "p", name: "preview", arguments: { program: 'root = Stack([Text("Ready")])' } }] }, { text: "Ready." });
+    assert.equal((await runtime.preview()).ok, true);
+    assert.equal((await runtime.preview()).ok, false);
+    assert.equal(server.calls.length, 2);
+    assert.ok(!JSON.stringify(server.calls).includes("aihub_get_roster"));
+  });
+
   it("counts usage the repo's way, cached input inside input, across every call of a turn, and reports it as it streams", async () => {
     const { server, runtime } = await setUp("anthropic", "anthropic");
     server.reply(

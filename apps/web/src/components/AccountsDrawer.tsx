@@ -148,6 +148,8 @@ function AccountRow({ account, staff, runsDefault, accounts, models, office, onS
 
       {signingIn ? (
         <AccountSigningIn account={account} flow={flow} />
+      ) : provider !== "Codex" && provider !== "Claude" ? (
+        <p className="muted small">Manage this provider in Settings → API keys.</p>
       ) : !account.manageable ? (
         account.signIn && <p className="muted small">{account.signIn}</p>
       ) : confirming ? (

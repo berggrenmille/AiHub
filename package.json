@@ -10,6 +10,7 @@
     "packages/*"
   ],
   "scripts": {
+    "demo": "npm run build -w @aihub/web && node --import tsx scripts/demo.mjs",
     "dev": "concurrently -k -n daemon,web -c blue,magenta \"npm:dev:daemon\" \"npm:dev:web\"",
     "dev:fake": "concurrently -k -n daemon,web -c blue,magenta \"npm run dev -w @aihub/daemon -- --fake-runtime\" \"npm:dev:web\"",
     "dev:daemon": "npm run dev -w @aihub/daemon",

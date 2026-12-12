@@ -520,7 +520,7 @@ export function answerAsk(askId: string, body: AnswerAskRequest): Promise<Ask> {
   return request<Ask>(`/api/asks/${encodeURIComponent(askId)}/answer`, json("POST", body));
 }
 
-export function listProviders(): Promise<ProvidersResponse> {
+export function listProviders(): Promise<ProvidersResponse & { storage?: string }> {
   return request<ProvidersResponse>("/api/providers");
 }
 
@@ -535,6 +535,15 @@ export function removeProvider(provider: string): Promise<ApiProviderStatus> {
 }
 
 /** One small call to the provider, to see that the key or address works. */
+export async function openSample() {
+  const { url } = await request<{url: string}>("/api/sample", json("POST", {}));
+  window.location.assign(url);
+}
+
+export function previewProvider(provider: string) {
+  return request<ProviderTestResult>(`/api/providers/${encodeURIComponent(provider)}/preview`, json("POST", {}));
+}
+
 export function testProvider(provider: string): Promise<ProviderTestResult> {
   return request<ProviderTestResult>(`/api/providers/${encodeURIComponent(provider)}/test`, json("POST", {}));
 }

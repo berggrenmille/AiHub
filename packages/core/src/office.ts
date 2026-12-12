@@ -409,6 +409,12 @@ export class Office {
   }
 
   /** Asks the runtime who is signed in and publishes the answer. */
+  async providersChanged() {
+    await this.catalogLoading?.catch(() => {});
+    this.catalog = null;
+    return this.refreshRuntimeStatus();
+  }
+
   async refreshRuntimeStatus(): Promise<RuntimeStatus> {
     return (await this.checkRuntime()).status;
   }

@@ -1,3 +1,5 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import pkg from "../package.json" with { type: "json" };
 import { loadConfig } from "./config.ts";
@@ -18,7 +20,7 @@ import { installToken } from "@aihub/core/security";
 import { buildServer, SIGN_IN_CALLBACK } from "@aihub/server/server";
 import { OfficeConnectors } from "@aihub/connections/services/connectors";
 import { CredentialVault, unprotectedKey } from "@aihub/connections/services/credentials";
-import { platformProtector } from "./platform/key-stores.ts";
+import { chooseProtector, onPath, platformProtector } from "./platform/key-stores.ts";
 import { McpConnectors } from "@aihub/connections/services/mcp-connectors";
 import { Store } from "@aihub/core/store/store";
 import { shellWakeAction, windowsPlatform } from "./platform/windows/windows-platform.ts";
@@ -45,7 +47,7 @@ const runtime = codex
       { name: CLAUDE, runtime: new ClaudeRuntime({ claudeHome: config.claudeHome, cli: pinnedClaudeCommand(config.root) }), modelPrefix: "claude-" },
     )
   : new MixedRuntime({ name: CODEX, runtime: demoRuntime() }, { name: CLAUDE, runtime: demoClaudeRuntime(), modelPrefix: "claude-" });
-// AiHub reaches MCP servers itself, with sign-ins sealed by the system for the operator's account; ChatGPT
+// Kontor reaches MCP servers itself, with sign-ins sealed by the system for the operator's account; ChatGPT
 // apps stay with Codex. The fake office keeps its fake services.
 const connectors = codex
   ? new OfficeConnectors({
@@ -64,6 +66,7 @@ const office = new Office({ store, runtime, vaultDir: config.vaultDir, platform,
 
 // The daemon only listens on loopback (DESIGN.md › Architecture).
 const webRoot = join(config.root, "apps", "web", "dist");
+let sample: ReturnType<typeof startSample> | undefined;
 const app = await buildServer({
   office,
   version: pkg.version,
@@ -74,7 +77,15 @@ const app = await buildServer({
   logger: log ? { level: "info", stream: log } : true,
   onQuit: config.shell ? () => void quit() : undefined,
   sampleOffice: config.fakeRuntime,
-  apiProviders: config.fakeRuntime ? undefined : { runtimes: apiRuntimes, settings: apiSettings, onChange: () => void office.refreshRuntimeStatus().catch(() => {}) },
+  openSample: config.fakeRuntime ? undefined : async () => {
+    sample ??= startSample().catch(error => { sample = undefined; throw error; });
+    return (await sample).url;
+  },
+  apiProviders: config.fakeRuntime ? undefined : {
+    runtimes: apiRuntimes, settings: apiSettings,
+    storage: chooseProtector({ platform: process.platform, hasSecretTool: () => onPath("secret-tool") }),
+    onChange: () => void office.providersChanged().catch(() => {}),
+  },
 });
 
 // Claim the port before the office starts, since starting closes out runs a daemon left unfinished:
@@ -83,19 +94,20 @@ try {
   await app.listen({ host: config.host, port: config.port });
 } catch (error) {
   await app.close();
+  if (sample) await (await sample).close();
   await connectors?.close();
   await runtime.close();
   store.close();
   if ((error as NodeJS.ErrnoException).code !== "EADDRINUSE") throw error;
   const answer = await askHealth(config.port, token);
   if (answer.kind === "aihub") {
-    console.info(`AiHub is already running at http://127.0.0.1:${config.port}/`);
+    console.info(`Kontor is already running at http://127.0.0.1:${config.port}/`);
     process.exit(0);
   }
   console.error(
     answer.kind === "other-aihub"
-      ? `Another AiHub, with a different data folder, is using port ${config.port}. Stop it, or give this one another port with AIHUB_PORT.`
-      : `Port ${config.port} is in use by another program, so AiHub can't start. Give AiHub another port with AIHUB_PORT.`,
+      ? `Another Kontor, with a different data folder, is using port ${config.port}. Stop it, or give this one another port with AIHUB_PORT.`
+      : `Port ${config.port} is in use by another program, so Kontor can't start. Give Kontor another port with AIHUB_PORT.`,
   );
   process.exit(1);
 }
@@ -117,6 +129,7 @@ async function stop() {
   stopping = true;
   office.scheduler?.stop();
   await app.close();
+  if (sample) await (await sample).close();
   office.notebook.close();
   await connectors?.close();
   await runtime.close();
@@ -135,3 +148,28 @@ process.on("SIGINT", () => void stop());
 process.on("SIGTERM", () => void stop());
 // Windows signals sign-out and shutdown to a console program as SIGHUP.
 process.on("SIGHUP", () => void stop());
+
+// The tour runs on its own loopback listener with a separate store and no live providers.
+async function startSample() {
+  const root = mkdtempSync(join(tmpdir(), "kontor-tour-"));
+  const store = new Store(join(root, "sample.db"));
+  const runtime = demoRuntime();
+  const office = new Office({ store, runtime, vaultDir: join(root, "notes"), platform: NO_PLATFORM, workDir: join(root, "work") });
+  const app = await buildServer({ office, version: pkg.version, token: installToken(store), webRoot, sampleOffice: true, logger: false });
+  const close = async () => {
+    await app.close();
+    office.notebook.close();
+    await runtime.close();
+    store.close();
+  };
+  try {
+    office.start();
+    seedDemoOffice(office);
+    await office.refreshRuntimeStatus();
+    const url = await app.listen({ host: "127.0.0.1", port: 0 });
+    return { url, close };
+  } catch (error) {
+    await close();
+    throw error;
+  }
+}

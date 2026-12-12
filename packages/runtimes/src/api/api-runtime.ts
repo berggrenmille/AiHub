@@ -1,3 +1,4 @@
+import { checkView } from "@aihub/views";
 import { randomUUID } from "node:crypto";
 import {
   ContextUnavailableError,
@@ -302,6 +303,34 @@ export class ApiRuntime implements AgentRuntime {
   }
 
   /** One free call, such as listing models, that proves the key and address work. */
+  /** A synthetic tool call. No office context, gateway, history or side effects. */
+  async preview() {
+    try {
+      const endpoint = await this.endpoint();
+      if (!endpoint) return { ok: false, detail: "Configure the provider first." };
+      const models = await this.models();
+      const model = (models.find(m => m.isDefault) ?? models[0])?.id;
+      if (!model) return { ok: false, detail: "Load a chat model first." };
+      const result = await this.adapter.call(endpoint, {
+        model: model.slice(model.indexOf("/") + 1), effort: null, maxOutputTokens: 512, web: null,
+        instructions: 'Call preview once with this exact program: root = Stack([Text("Ready")])',
+        items: [{ role: "user", text: "Show me Ready." }],
+        tools: [{ name: "preview", description: "Preview a small OpenUI view.", inputSchema: {
+          type: "object", properties: { program: { type: "string" } }, required: ["program"], additionalProperties: false,
+        } }],
+      }, { text() {}, usage() {}, web() {} }, AbortSignal.timeout(30_000));
+      const call = result.toolCalls[0];
+      const program = (call?.arguments as {program?: unknown} | null)?.program;
+      if (result.toolCalls.length !== 1 || call?.name !== "preview" || typeof program !== "string" ||
+          program.trim() !== 'root = Stack([Text("Ready")])' || checkView(program, { fetches: false }).problems.length) {
+        return { ok: false, detail: `${model} answered but did not produce the requested OpenUI tool call.` };
+      }
+      return { ok: true, detail: `${model} produced a valid OpenUI tool call.` };
+    } catch (error) {
+      return { ok: false, detail: error instanceof Error ? error.message : "The preview failed." };
+    }
+  }
+
   async check(): Promise<{ ok: boolean; detail: string }> {
     const endpoint = await this.endpoint(true);
     if (!endpoint) return { ok: false, detail: `No API key. ${this.setupHint()}` };
