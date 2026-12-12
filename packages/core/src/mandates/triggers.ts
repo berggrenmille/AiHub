@@ -75,7 +75,8 @@ export class MandateTriggers {
   /** Reads what changed on the connection since the mandate last looked. Nothing new: no run. */
   private async fromSource(mandate: Mandate, connectionId: string, now: Date): Promise<boolean> {
     const { store } = this.office;
-    const connection = store.getConnection(connectionId);
+    if (!mandate.reach.some(r => r.kind === "connection" && r.connectionId === connectionId)) return false;
+    const connection = store.connectionsOf(mandate.holderId).find(c => c.id === connectionId);
     if (!connection) return false;
     const adapter = adapterFor(connection.kind);
     let changes;
@@ -85,6 +86,9 @@ export class MandateTriggers {
       store.setConnectionStatus(connectionId, "failed", adapter.describeError(error));
       return false;
     }
+    const current = store.kontor.getMandate(mandate.id);
+    if (!current || current.updatedAt !== mandate.updatedAt || current.status !== "active" ||
+        !store.connectionsOf(current.holderId).some(c => c.id === connectionId)) return false;
     const commit = () => store.kontor.setMandateCursor(mandate.id, connectionId, changes.cursor);
     // The first look only marks where the source stands: what was there before the mandate isn't new.
     if (changes.firstCheck || !changes.records.length) {

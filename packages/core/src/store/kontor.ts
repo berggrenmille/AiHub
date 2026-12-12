@@ -450,6 +450,7 @@ function toReceipt(row: Row): Receipt {
 }
 
 function toAsk(row: Row): Ask {
+  const call: HeldCall | null = row.call ? JSON.parse(String(row.call)) : null;
   return {
     id: String(row.id),
     at: String(row.at),
@@ -458,6 +459,7 @@ function toAsk(row: Row): Ask {
     runId: (row.run_id as string | null) ?? null,
     kind: row.kind as AskKind,
     question: String(row.question),
+    ...(call && (row.kind === "outside_mandate" || call.tool === "@chief") && { preview: JSON.stringify(call.input, null, 2) }),
     operation: (row.operation as string | null) ?? null,
     levelNeeded: (row.level_needed as AuthorityLevel | null) ?? null,
     urgent: Number(row.urgent) === 1,

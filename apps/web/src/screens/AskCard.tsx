@@ -150,8 +150,9 @@ function Answers({ ask, onAnswer, size = "m" }: { ask: Ask; onAnswer: AskProps["
 
   return (
     <>
+      {ask.preview && <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 240, overflowY: "auto", fontSize: 13 }}>{ask.preview}</pre>}
       <div className={cx(s.buttons, size === "s" && s.small)}>
-        {ask.options.map((option) => (
+        {ask.options.filter(o => o.effect !== "allow_always" && (ask.levelNeeded !== "spend" || o.effect === "decline")).map((option) => (
           <Button
             key={option.id}
             variant={option.id === primary ? "primary" : "secondary"}

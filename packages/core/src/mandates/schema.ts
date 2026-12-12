@@ -1,9 +1,9 @@
 import { z } from "zod";
-import { AUTHORITY_LEVELS, type AuthorityLevel } from "@aihub/shared";
+import { ACTIVE_LEVELS, type AuthorityLevel } from "@aihub/shared";
 
 // What a mandate may hold, checked the same way for the operator's API and the Chief of Staff's tools.
 
-const levels = AUTHORITY_LEVELS as unknown as [AuthorityLevel, ...AuthorityLevel[]];
+const levels = ACTIVE_LEVELS as unknown as [AuthorityLevel, ...AuthorityLevel[]];
 export const Level = z.enum(levels);
 const LocalTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'A local time such as "07:00".');
 const Operation = z

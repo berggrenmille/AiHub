@@ -68,7 +68,8 @@ async function withInes(context: ReturnType<typeof setUp>) {
 /** A mandate for Ines, and a run of hers under it. */
 function underMandate(context: ReturnType<typeof setUp>, mandate: Partial<Mandate> = {}) {
   const created = context.office.mandates.create(
-    { spaceId: HOME_SPACE_ID, holderId: "ines", purpose: "Keep the inbox answered.", instructions: "", level: "prepare", hours: null, ...mandate } as never,
+    { spaceId: HOME_SPACE_ID, holderId: "ines", purpose: "Keep the inbox answered.", instructions: "", level: "prepare", hours: null,
+      reach: context.store.listServiceGrants("ines").map(g => ({ kind: "service", label: "Work mail", serviceId: g.serviceId, operations: [g.operation] })), ...mandate } as never,
     "operator",
   );
   const run = context.store.createRun({ agentId: "ines", kind: "assignment", title: "Inbox", mandateId: created.id });
@@ -100,8 +101,9 @@ describe("The gateway under a mandate", () => {
     assert.equal(ask?.status, "waiting");
     assert.equal(ask?.operation, `service:${serviceId}:send_message`);
     assert.equal(ask?.levelNeeded, "act");
-    assert.match(ask!.question, /^Ines wants to call send_message on Work mail\. That needs act, and the mandate "Keep the inbox answered\." allows prepare\.$/);
-    assert.deepEqual(ask?.options.map((option) => option.effect), ["allow_once", "allow_always", "decline"]);
+    assert.match(ask!.question, /Approve only this request/);
+    assert.match(ask!.preview!, /anna@example.test/);
+    assert.deepEqual(ask?.options.map((option) => option.effect), ["allow_once", "decline"]);
     assert.deepEqual(kontor.listReceipts({ mandateId: mandate.id }).map((receipt) => [receipt.outcome, receipt.summary]), [["asked", "Asked to call send_message on Work mail"]]);
     assert.ok(events.some((event) => event.type === "ask" && event.ask.id === ask!.id));
     assert.match((await send()).text, /already asked the operator about it/);
@@ -114,16 +116,24 @@ describe("The gateway under a mandate", () => {
     const [sent] = kontor.listReceipts({ mandateId: mandate.id });
     assert.deepEqual([sent!.outcome, sent!.level, sent!.reversal, sent!.summary, sent!.undo], ["done", "act", "final", "Called send_message on Work mail", null]);
 
-    // Once is once: the next send asks again. Always widens the mandate with a may rule.
     assert.equal((await send("erik@example.test")).ok, false);
-    const again = kontor.openAsks()[0]!;
-    await context.office.mandates.answer(again.id, { optionId: "allow_always" });
-    assert.equal(mail.sent.length, 2);
-    const widened = kontor.getMandate(mandate.id)!;
-    assert.deepEqual(widened.rules.map((rule) => [rule.effect, rule.text, rule.operations, rule.upTo]), [["may", "May call send_message on Work mail", [`service:${serviceId}:send_message`], "act"]]);
-    assert.equal((await send("sara@example.test")).ok, true);
-    assert.equal(mail.sent.length, 3);
-    await assert.rejects(() => context.office.mandates.answer(again.id, { optionId: "decline" }), ConflictError);
+    const [again] = kontor.openAsks();
+    await assert.rejects(() => context.office.mandates.answer(again!.id, { optionId: "allow_always" }));
+    context.office.mandates.update(mandate.id, { reach: [] }, "operator");
+    await context.office.mandates.answer(again!.id, { optionId: "allow_once" });
+    assert.equal(mail.sent.length, 1, "narrowing reach also revokes a pending call");
+    assert.equal(kontor.listReceipts()[0]?.outcome, "refused");
+    await assert.rejects(() => context.office.mandates.answer(again!.id, { optionId: "allow_once" }), ConflictError);
+  });
+
+  it("enforces the intersection of mandate scope and grants, and rejects payments", async () => {
+    const context = setUp();
+    await withInes(context);
+    const { call, mandate } = underMandate(context, { reach: [] });
+    assert.equal((await call("aihub_use_service", { service: "Work mail", operation: "search_messages", arguments: {} })).ok, false);
+    assert.equal((await call("aihub_list_notes", {})).ok, false);
+    assert.throws(() => context.office.mandates.update(mandate.id, { level: "spend" }, "operator"), /unavailable/);
+    assert.match((await call("aihub_use_service", { service: "Work mail", operation: "payInvoice", arguments: {} })).text, /Payment/);
   });
 
   it("refuses what a never rule forbids, at any level", async () => {

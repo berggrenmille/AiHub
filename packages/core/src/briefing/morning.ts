@@ -24,8 +24,8 @@ export async function collectSections(office: Office, now = new Date()): Promise
     const responsibility = store.getResponsibility(routine.responsibilityId)!;
     if (!owner) continue;
 
-    const [connection] = store.connectionsOf(owner.id);
-    if (!connection && owner.web) {
+    const connection = store.connectionsOf(owner.id).find(c => !mandate || mandate.reach.some(r => r.kind === "connection" && r.connectionId === c.id));
+    if (!connection && owner.web && (!mandate || mandate.reach.some(r => r.kind === "web"))) {
       // Nothing to collect: the supervisor searches the web for what is new.
       sections.push({ agentId: owner.id, heading: responsibility.title, source: describeWeb(owner.web), changes: [], responsibilityId: responsibility.id, research: true });
       continue;

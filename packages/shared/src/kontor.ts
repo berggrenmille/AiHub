@@ -12,6 +12,9 @@ export type AuthorityLevel = "watch" | "prepare" | "act" | "spend";
 /** Lowest first. A mandate at a level may run every operation at that level or below. */
 export const AUTHORITY_LEVELS: readonly AuthorityLevel[] = ["watch", "prepare", "act", "spend"];
 
+/** Spend remains readable in historical records. No connector currently verifies payment terms. */
+export const ACTIVE_LEVELS: readonly AuthorityLevel[] = ["watch", "prepare", "act"];
+
 export function levelAtLeast(level: AuthorityLevel, needed: AuthorityLevel): boolean {
   return AUTHORITY_LEVELS.indexOf(level) >= AUTHORITY_LEVELS.indexOf(needed);
 }
@@ -186,6 +189,8 @@ export interface Ask {
   kind: AskKind;
   /** The question, as the operator reads it. */
   question: string;
+  /** Exact arguments for the pending action, visible only in the local office. */
+  preview?: string;
   /** For outside_mandate: what would run, and the level it needs. */
   operation: OperationKey | null;
   levelNeeded: AuthorityLevel | null;

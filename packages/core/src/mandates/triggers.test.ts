@@ -72,8 +72,10 @@ describe("Mandate triggers", () => {
     mkdirSync(folder);
     writeFileSync(join(folder, "old.txt"), "Already here.");
     const connection = store.createConnection({ kind: "folder", label: "Inbox folder", path: folder, pattern: "*.txt", reader: "text" });
+    store.grant("ines", connection.id, ["read"]);
     const watching = mandate([{ type: "source", connectionId: connection.id }]);
 
+    store.kontor.updateMandate(watching.id, { reach: [{ kind: "connection", connectionId: connection.id, label: connection.label }] });
     await tick("2026-12-11T09:00:00.000Z");
     assert.equal(runsOf(watching.id).length, 0, "the first look marks where the folder stands");
     await tick("2026-12-11T09:05:00.000Z");

@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import {
-  AUTHORITY_LEVELS,
+  ACTIVE_LEVELS,
   type Agent,
   type Ask,
   type AuthorityLevel,
@@ -315,14 +315,14 @@ function LevelChoice({ level, disabled, onChoose }: { level: AuthorityLevel; dis
     const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
     if (!step) return;
     event.preventDefault();
-    const next = AUTHORITY_LEVELS[(index + step + AUTHORITY_LEVELS.length) % AUTHORITY_LEVELS.length]!;
+    const next = ACTIVE_LEVELS[(index + step + ACTIVE_LEVELS.length) % ACTIVE_LEVELS.length]!;
     choose(next);
-    (event.currentTarget.parentElement?.children[AUTHORITY_LEVELS.indexOf(next)] as HTMLElement | undefined)?.focus();
+    (event.currentTarget.parentElement?.children[ACTIVE_LEVELS.indexOf(next)] as HTMLElement | undefined)?.focus();
   };
   return (
     <>
       <div className={s.levels} role="radiogroup" aria-label="Authority level">
-        {AUTHORITY_LEVELS.map((candidate, index) => (
+        {ACTIVE_LEVELS.map((candidate, index) => (
           <button
             key={candidate}
             type="button"
@@ -351,43 +351,27 @@ function LevelChoice({ level, disabled, onChoose }: { level: AuthorityLevel; dis
 function CapsRow({ mandate, space, onSave }: { mandate: Mandate; space: Space | null; onSave(patch: Partial<MandateInput>): Promise<void> }) {
   const [editing, setEditing] = useState(false);
   const [daily, setDaily] = useState("");
-  const [payment, setPayment] = useState("");
-  const [currency, setCurrency] = useState("SEK");
   const { busy, error, setError, save } = useSave(() => setEditing(false));
   const open = () => {
     setDaily(mandate.dailyCapUsd === null ? "" : mandate.dailyCapUsd.toFixed(2));
-    setPayment(mandate.spendCap ? String(mandate.spendCap.amount) : "");
-    setCurrency(mandate.spendCap?.currency ?? "SEK");
     setEditing(true);
   };
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const cap = parseCap(daily);
     if (!cap.ok) return setError(cap.error);
-    let spendCap: Mandate["spendCap"] = null;
-    if (payment.trim()) {
-      const amount = Number(payment.trim().replace(/\s/g, "").replace(",", "."));
-      if (!Number.isFinite(amount) || amount < 0) return setError("The most one payment may be, as a number, or empty for none.");
-      if (!/^[A-Za-z]{3}$/.test(currency.trim())) return setError("A currency code such as SEK, EUR or USD.");
-      spendCap = { amount, currency: currency.trim().toUpperCase() };
-    }
-    save(onSave({ dailyCapUsd: cap.value, spendCap }));
+    save(onSave({ dailyCapUsd: cap.value, spendCap: null }));
   };
   const parts: string[] = [];
-  if (mandate.spendCap) parts.push(`${mandate.spendCap.amount.toLocaleString("en-GB")} ${mandate.spendCap.currency} a payment.`);
   parts.push(mandate.dailyCapUsd === null ? "No daily cap of its own." : `${formatUsd(mandate.dailyCapUsd)} a day for the model.`);
   return (
-    <Section label="Caps" edit={{ editing, onEdit: open }}>
+    <Section label="Model budget" edit={{ editing, onEdit: open }}>
       {editing ? (
         <form className={s.form} onSubmit={submit}>
           <div className={s.pair}>
             <Field label="A day, for the model" hint="In dollars. Empty: only the space's cap applies.">
               {(field) => <TextInput {...field} inputMode="decimal" value={daily} onChange={(event) => setDaily(event.target.value)} autoFocus />}
             </Field>
-            <Field label="One payment at most" hint="For a spend mandate. Empty: none.">
-              {(field) => <TextInput {...field} inputMode="decimal" value={payment} onChange={(event) => setPayment(event.target.value)} />}
-            </Field>
-            <Field label="Currency">{(field) => <TextInput {...field} className={s.short} maxLength={3} value={currency} onChange={(event) => setCurrency(event.target.value)} />}</Field>
           </div>
           <FormButtons busy={busy} error={error} onCancel={() => setEditing(false)} />
         </form>
@@ -464,10 +448,10 @@ function RulesRow({ effect, mandate, services, onSave }: { effect: MandateRule["
           {rules.map((rule) => (
             <li key={rule.id}>
               <span className={s.itemText}>
-                {rule.text}
+                {rule.text}<br /><small>{rule.operations.join(", ")} · all matching requests</small>
                 {rule.upTo && <span className={s.muted}> · up to {LEVEL_NAMES[rule.upTo]}</span>}
               </span>
-              <Button variant="quiet" size="s" disabled={removing !== null} onClick={() => remove(rule)} aria-label={`Remove "${rule.text}"`}>
+              <Button variant="quiet" size="s" disabled={removing !== null} onClick={() => remove(rule)} aria-label={`Remove "${rule.text}<br /><small>{rule.operations.join(", ")} · all matching requests</small>"`}>
                 {removing === rule.id ? "Removing…" : "Remove"}
               </Button>
             </li>
@@ -476,8 +460,8 @@ function RulesRow({ effect, mandate, services, onSave }: { effect: MandateRule["
       )}
       {adding ? (
         <form className={s.form} onSubmit={submit}>
-          <Field label="Rule" hint="As the holder will read it.">
-            {(field) => <TextInput {...field} value={text} maxLength={300} placeholder={effect === "may" ? "Send replies to existing customers" : "Delete mail"} onChange={(event) => setText(event.target.value)} autoFocus />}
+          <Field label="Rule" hint="This is guidance. The rule applies to every recipient and every request for the operations below.">
+            {(field) => <TextInput {...field} value={text} maxLength={300} placeholder={effect === "may" ? "Send replies" : "Delete mail"} onChange={(event) => setText(event.target.value)} autoFocus />}
           </Field>
           <div className={s.pair}>
             <Field label="Operations it covers" hint="Separate several with commas.">
@@ -494,7 +478,7 @@ function RulesRow({ effect, mandate, services, onSave }: { effect: MandateRule["
             </Field>
             {effect === "may" && (
               <Field label="Up to">
-                {(field) => <Select {...field} value={upTo} onValueChange={(value) => setUpTo(value as AuthorityLevel)} options={AUTHORITY_LEVELS.map((level) => ({ value: level, label: LEVEL_NAMES[level] }))} />}
+                {(field) => <Select {...field} value={upTo} onValueChange={(value) => setUpTo(value as AuthorityLevel)} options={ACTIVE_LEVELS.map((level) => ({ value: level, label: LEVEL_NAMES[level] }))} />}
               </Field>
             )}
           </div>
@@ -587,6 +571,7 @@ function ReachRow(props: { mandate: Mandate; connections: SourceConnection[]; se
 
   return (
     <Section label="Reach">
+      <p className={s.muted}>This job can only use access the holder already has. Editing this list gives no new account permissions.</p>
       {mandate.reach.length === 0 && !adding && <p className={cx(s.text, s.muted)}>Nothing outside its own notes.</p>}
       {mandate.reach.length > 0 && (
         <ul className={s.list}>

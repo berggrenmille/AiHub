@@ -1104,7 +1104,18 @@ export class Office {
       // A worker has no responsibility of its own: it works under its supervisor's, the run's.
       const responsibility =
         this.store.activeResponsibilityOf(agent.id) ?? (task.responsibilityId ? this.store.getResponsibility(task.responsibilityId) : null);
-      const web = trusted || task.web === false ? null : this.store.webGrantOf(agent.id);
+      const mandate = task.mandateId ? this.mandates.get(task.mandateId) : null;
+      if (mandate && (mandate.holderId !== agent.id || mandate.status !== "active" || mandate.level === "spend")) throw new Error("Review the mandate before running it.");
+      let web = trusted || task.web === false ? null : this.store.webGrantOf(agent.id);
+      if (mandate && web) {
+        const scope = mandate.reach.find(r => r.kind === "web");
+        if (!scope) web = null;
+        else {
+          const sites = scope.sites.length && web.sites.length ? scope.sites.filter(site => web!.sites.includes(site)) : scope.sites.length ? scope.sites : web.sites;
+          web = !sites.length && (web.sites.length || scope.sites.length) ? null :
+            { sites, live: !!web.live && scope.mode === "live" && mandate.level === "act" };
+        }
+      }
       const model = await this.modelFor(agent);
       const policy = this.store.currentPolicy()?.body;
       const identity = workspace || trusted
@@ -1122,7 +1133,7 @@ ${task.instructions}`,
         ...(workspace && (trusted ? { cwd: workspace.cwd } : { cwd: workspace.cwd, projectAccess: workspace.access })),
       });
       // Notes can hold what staff learned from personal sources, so a project run doesn't read them.
-      const memory = task.memory === false || workspace || trusted ? null : this.notebook.memoryFor(agent.id);
+      const memory = task.memory === false || workspace || trusted || (mandate && !mandate.reach.some(r => r.kind === "notes")) ? null : this.notebook.memoryFor(agent.id);
       const result = await this.runtime.runTurn(contextId, {
         input: memory ? `${memory}\n\n${task.input}` : task.input,
         model,

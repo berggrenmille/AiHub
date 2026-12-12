@@ -103,6 +103,11 @@ export function classifyBuiltIn(tool: string): OperationClass & { summary?: Buil
  */
 export function classifyServiceOperation(serviceId: string, operation: string, tool: ServiceTool | null, hasInverse: boolean): OperationClass {
   const key = serviceKey(serviceId, operation);
+  // Explicit financial operations are unsupported even when the vendor labels them as ordinary writes.
+  const words = operation.replace(/([a-z])([A-Z])/g, "$1_$2");
+  if (/(^|[^a-z])(pay|payment|payments|charge|purchase|checkout|transfer|refund|withdraw|payout)([^a-z]|$)/i.test(words)) {
+    return { operation: key, level: "spend", reversal: "final" };
+  }
   const label = tool ? labelOf(tool) : "unlabeled";
   if (label === "reads") return { operation: key, level: "watch", reversal: "none" };
   if (label === "changes" && hasInverse) return { operation: key, level: "prepare", reversal: "undo" };

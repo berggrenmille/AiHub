@@ -9,7 +9,7 @@ export const LEVEL_MEANING: Record<AuthorityLevel, string> = {
   watch: "Reads and tells you",
   prepare: "Drafts, sorts and files, with an undo",
   act: "Sends and changes things that reach other people",
-  spend: "Pays, up to a cap",
+  spend: "Legacy level · payments unavailable",
 };
 
 /** A mandate's level: its name, and four steps with those up to it filled, so the rank reads at a glance. */

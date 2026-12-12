@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from "react";
-import { AUTHORITY_LEVELS, type Agent, type AuthorityLevel, type Mandate, type MandateInput, type Responsibility, type Space } from "@aihub/shared";
+import { ACTIVE_LEVELS, type Agent, type AuthorityLevel, type Mandate, type MandateInput, type Responsibility, type Space } from "@aihub/shared";
 import { errorText } from "../api.ts";
 import { lookFor } from "../lib/avatar.ts";
 import { LEVEL_NAMES, mandateName, mandatesBySpace, STATUS_LABELS } from "../lib/kontor.ts";
@@ -121,7 +121,7 @@ function NewMandate({ agents, spaces, nameOf, newFor, onCreate, onOpen, onCancel
         <Field label="Held by">{(field) => <Select {...field} value={holderId} onValueChange={setHolderId} options={agents.map((agent) => ({ value: agent.id, label: nameOf(agent.id) }))} />}</Field>
         {spaces.length > 1 && <Field label="Space">{(field) => <Select {...field} value={spaceId} onValueChange={setSpaceId} options={spaces.map((space) => ({ value: space.id, label: space.name }))} />}</Field>}
         <Field label="Level">
-          {(field) => <Select {...field} value={level} onValueChange={(value) => setLevel(value as AuthorityLevel)} options={AUTHORITY_LEVELS.map((candidate) => ({ value: candidate, label: LEVEL_NAMES[candidate] }))} />}
+          {(field) => <Select {...field} value={level} onValueChange={(value) => setLevel(value as AuthorityLevel)} options={ACTIVE_LEVELS.map((candidate) => ({ value: candidate, label: LEVEL_NAMES[candidate] }))} />}
         </Field>
       </div>
       <p className={s.muted}>

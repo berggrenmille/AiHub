@@ -81,7 +81,6 @@ type ChiefAction =
 /** What the operator can say to a call outside a mandate. */
 export const OUTSIDE_OPTIONS: AskOption[] = [
   { id: "allow_once", label: "Allow once", effect: "allow_once" },
-  { id: "allow_always", label: "Always allow", effect: "allow_always" },
   { id: "decline", label: "Decline", effect: "decline" },
 ];
 
@@ -89,7 +88,7 @@ const LEVEL_WORDS: Record<AuthorityLevel, string> = {
   watch: "Watch: read and tell the operator",
   prepare: "Prepare: draft, sort and file inside the operator's accounts, with an undo",
   act: "Act: send and change things that reach other people",
-  spend: "Spend: pay, up to the spend cap",
+  spend: "Legacy level. Payments are unavailable.",
 };
 
 const money = (usd: number) => `$${usd < 1 ? usd.toFixed(3).replace(/0$/, "") : usd.toFixed(2)}`;
@@ -141,6 +140,7 @@ export class Mandates implements GatewayAuthority<Ticket> {
 
   /** Creates a mandate. Throws InvalidRequestError with what to fix. */
   create(input: MandateInputBody, by: Mandate["createdBy"]): Mandate {
+    this.checkLimits(input);
     this.checkHolder(input.holderId);
     this.checkSpace(input.spaceId);
     const mandate = this.kontor.createMandate({
@@ -164,8 +164,15 @@ export class Mandates implements GatewayAuthority<Ticket> {
     return mandate;
   }
 
+  private checkLimits(input: MandatePatchBody) {
+    if (input.level === "spend" || input.spendCap || input.rules?.some(rule => rule.upTo === "spend")) {
+      throw new InvalidRequestError("Payments are unavailable. Choose Watch, Prepare or Act.");
+    }
+  }
+
   update(id: string, patch: MandatePatchBody, by: "operator" | "chief_of_staff"): Mandate {
     const current = this.get(id);
+    this.checkLimits(patch);
     if (patch.holderId !== undefined && patch.holderId !== current.holderId) this.checkHolder(patch.holderId);
     if (patch.spaceId !== undefined) this.checkSpace(patch.spaceId);
     const { rules, ...rest } = patch;
@@ -245,6 +252,20 @@ export class Mandates implements GatewayAuthority<Ticket> {
     };
   }
 
+  private inReach(mandate: Mandate, tool: string, input: Record<string, unknown>) {
+    const { reach, holderId } = mandate;
+    if (tool === "aihub_use_service" || tool === "aihub_look_into_service") {
+      const service = this.office.services.find(String(input.service));
+      return !!service && reach.some(r => r.kind === "service" && r.serviceId === service.id && r.operations.includes(String(input.operation)));
+    }
+    if (tool === "aihub_read_source") {
+      const source = this.store.connectionsOf(holderId).find(c => c.label.toLowerCase() === String(input.source).toLowerCase());
+      return reach.some(r => r.kind === "connection" && r.connectionId === source?.id);
+    }
+    if (["aihub_list_notes", "aihub_read_note", "aihub_write_note"].includes(tool)) return reach.some(r => r.kind === "notes");
+    return true;
+  }
+
   async before(caller: Caller, tool: GatewayTool, input: Record<string, unknown>, agent: AgentRecord, allowed: boolean) {
     const { operation, summary, action, read } = this.classify(tool.name, input);
     const run = this.store.getRun(caller.runId);
@@ -252,13 +273,21 @@ export class Mandates implements GatewayAuthority<Ticket> {
     if (run?.mandateId && mandate?.status !== "active") {
       return { go: false as const, text: `The mandate this run works under is ${mandate ? statusWord(mandate.status) : "gone"}, so nothing more runs under it.` };
     }
-    if (mandate && !allowed) {
+    // A one-time approval lifts the level only. Scope, current grants and Never rules still apply.
+    if (operation.level === "spend") return { go: false as const, text: "Payment operations are unavailable." };
+    if (mandate) {
+      if (mandate.holderId !== agent.id || mandate.level === "spend") return { go: false as const, text: "Review this mandate's holder and authority before continuing." };
+      if (!this.inReach(mandate, tool.name, input)) {
+        const text = "This operation is outside the mandate’s access. Review Reach and the holder’s grants.";
+        this.receipt({ agentId: agent.id, mandateId: mandate.id, runId: caller.runId, operation: operation.operation, level: operation.level, reversal: operation.reversal, summary: text, outcome: "refused" });
+        return { go: false as const, text };
+      }
       const decision = authorize(mandate, operation);
       if (!decision.allowed && decision.reason === "never") {
         this.receipt({ agentId: agent.id, mandateId: mandate.id, runId: caller.runId, operation: operation.operation, level: operation.level, reversal: operation.reversal, summary: `Didn't ${action}: "${decision.rule.text}"`, outcome: "refused" });
         return { go: false as const, text: `Your mandate forbids this: "${decision.rule.text}". It did not run, and the operator sees that in the ledger.` };
       }
-      if (!decision.allowed) return { go: false as const, text: this.askOutside(caller, agent, mandate, operation, action, tool.name, input) };
+      if (!allowed && !decision.allowed) return { go: false as const, text: this.askOutside(caller, agent, mandate, operation, action, tool.name, input) };
     }
     const inverse = this.undo.find(operation.operation);
     let state: unknown = null;
@@ -296,7 +325,7 @@ export class Mandates implements GatewayAuthority<Ticket> {
       mandateId: mandate.id,
       runId: caller.runId,
       kind: "outside_mandate",
-      question: `${agent.name} wants to ${what}. That needs ${operation.level}, and the mandate "${mandate.purpose}" allows ${mandate.level}.`,
+      question: `${agent.name} wants to ${what}. “${mandate.purpose}” allows ${mandate.level}. Approve only this request?`,
       operation: operation.operation,
       levelNeeded: operation.level,
       urgent: false,
@@ -377,15 +406,15 @@ export class Mandates implements GatewayAuthority<Ticket> {
     const option = ask.options.find((candidate) => candidate.id === request.optionId);
     if (!option) throw new InvalidRequestError(`Answer with one of: ${ask.options.map((candidate) => candidate.id).join(", ")}.`);
     const text = request.text?.trim() || null;
+    const call = this.kontor.callOf(id);
+    if (option.effect === "allow_always") throw new ConflictError("Review permanent rules in Mandates.");
+    if (option.effect === "allow_once" && (!call || ask.levelNeeded === "spend")) {
+      throw new ConflictError("This request is no longer actionable. Decline it and request a fresh preview.");
+    }
     const answered = this.kontor.answerAsk(id, { optionId: option.id, text });
     if (!answered) throw new ConflictError("This ask was already answered.");
     this.office.bus.publish({ type: "ask", ask: answered });
-    const call = this.kontor.callOf(id);
     switch (option.effect) {
-      case "allow_always":
-        this.allowAlways(ask);
-        await this.runHeld(ask, call);
-        break;
       case "allow_once":
         await this.runHeld(ask, call);
         break;
@@ -412,16 +441,6 @@ export class Mandates implements GatewayAuthority<Ticket> {
     return released;
   }
 
-  private allowAlways(ask: Ask) {
-    if (!ask.mandateId || !ask.operation || !ask.levelNeeded) return;
-    const mandate = this.kontor.getMandate(ask.mandateId);
-    if (!mandate) return;
-    const rule: MandateRule = { id: crypto.randomUUID(), effect: "may", text: `May ${this.operationWords(ask.operation)}`, operations: [ask.operation], upTo: ask.levelNeeded };
-    const updated = this.kontor.updateMandate(mandate.id, { rules: [...mandate.rules, rule] })!;
-    this.publishMandate(updated);
-    this.activity(mandate.holderId, `The operator let ${this.nameOf(mandate.holderId)} ${this.operationWords(ask.operation)} from now on, under "${mandate.purpose}"`);
-  }
-
   private async runHeld(ask: Ask, call: HeldCall | null) {
     if (!call || call.tool.startsWith("@")) return;
     const outcome = await this.office.gateway.call(call.caller, { name: call.tool, arguments: call.input }, { allowed: true });
@@ -430,18 +449,6 @@ export class Mandates implements GatewayAuthority<Ticket> {
       `The operator allowed what I asked: ${ask.question} ${outcome.ok ? "AiHub ran it." : `AiHub tried, and it failed: ${clip(outcome.text, 200)}`}`,
     );
   }
-
-  /** "call send_message on Work mail", for a rule the operator reads. */
-  private operationWords(operation: string): string {
-    const [kind, ...rest] = operation.split(":");
-    if (kind === "service") {
-      const [serviceId, name] = [rest[0] ?? "", rest.slice(1).join(":")];
-      return `call ${name} on ${this.store.getService(serviceId)?.name ?? serviceId}`;
-    }
-    return `use ${rest.join(":")}`;
-  }
-
-  // Money ---------------------------------------------------------------------------------------
 
   /** The tightest cap on a run under this mandate (or none, for the Home space), with what is left today. */
   capFor(mandate: Mandate | null): CapLimit | null {

@@ -110,7 +110,7 @@ export const createMandateTool = defineTool({
       holder: z.string().trim().min(1).max(40).describe("Who holds it, by name from the roster."),
       purpose: z.string().trim().min(1).max(300).describe('What it is for, in one sentence, such as "Keep the studio inbox answered and filed."'),
       instructions: z.string().trim().max(4_000).default("").describe("Longer standing instructions for the holder."),
-      level: Level.describe("watch: read and tell. prepare: draft, sort and file, with an undo. act: send and change things that reach others. spend: pay."),
+      level: Level.describe("watch: read and tell. prepare: draft, sort and file, with an undo. act: send and change things that reach others. Payments are unsupported."),
       rules: Rules.default([]),
       triggers: z.array(TriggerSchema).max(10).default([{ type: "on_request" }]).describe("When it runs: a schedule, an interval, when a source has something new, or on request."),
       hours: HoursSchema.nullable().default(null).describe("When the holder may ask the operator. Null for any time."),
