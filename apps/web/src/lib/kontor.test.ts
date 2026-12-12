@@ -12,6 +12,7 @@ import {
   mandateName,
   mandatesBySpace,
   mergeReceipts,
+  nextClockRun,
   nextScheduled,
   parseCap,
   receiptsSince,
@@ -188,7 +189,7 @@ describe("Mandates", () => {
   it("are named after their 1.0 responsibility, then the holder's title, then the purpose", () => {
     const responsibilities = [{ id: "resp-shop", title: "Shopping" }] as Responsibility[];
     assert.equal(mandateName(mandate({ legacy: { responsibilityId: "resp-shop", routineId: null } }), responsibilities, agents), "Shopping");
-    assert.equal(mandateName(mandate(), [], agents), "Shopper");
+    assert.equal(mandateName(mandate(), [], agents), "Keep the weekly groceries ordered.");
     assert.equal(mandateName(mandate({ holderId: "gone" }), [], agents), "Keep the weekly groceries ordered.");
   });
 
@@ -216,6 +217,9 @@ describe("Mandates", () => {
       mandate({ id: "soon", triggers: [{ type: "schedule", days: "weekdays", time: "09:00" }, { type: "interval", minutes: 30 }] }),
       mandate({ id: "paused", status: "paused", triggers: [{ type: "schedule", days: "daily", time: "10:00" }] }),
     ];
+    const weekly = mandate({ triggers: [{ type: "schedule", days: "mondays", time: "09:00" }] });
+    assert.equal(nextClockRun(weekly, Date.parse("2026-12-14T08:01:00Z")), "2026-12-21 · 09:00 Stockholm");
+    assert.equal(nextClockRun(weekly, Date.parse("2026-12-12T08:01:00Z")), "2026-12-14 · 09:00 Stockholm");
     assert.deepEqual(nextScheduled(list, NOW).map((entry) => [entry.mandate.id, entry.time]), [["soon", "09:00"], ["late", "18:00"]]);
     // On a Saturday the weekday trigger doesn't run.
     assert.deepEqual(nextScheduled(list, NOW + 86_400_000).map((entry) => entry.mandate.id), ["late"]);

@@ -97,6 +97,8 @@ function NewMandate({ agents, spaces, nameOf, newFor, onCreate, onOpen, onCancel
   const [holderId, setHolderId] = useState(newFor ?? agents.find((agent) => agent.role === "supervisor")?.id ?? agents[0]?.id ?? "");
   const [spaceId, setSpaceId] = useState(spaces[0]?.id ?? "");
   const [purpose, setPurpose] = useState("");
+  const [weekly, setWeekly] = useState(false);
+  const suggestWeekly = /\b(weekly|every week|each week|mondays?)\b/i.test(purpose);
   const [level, setLevel] = useState<AuthorityLevel>("prepare");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -106,7 +108,7 @@ function NewMandate({ agents, spaces, nameOf, newFor, onCreate, onOpen, onCancel
     if (!purpose.trim()) return setError("Say what it is for, in one sentence.");
     setBusy(true);
     setError(null);
-    onCreate({ holderId, spaceId, purpose: purpose.trim(), instructions: "", level }).then(onOpen, (failure: unknown) => {
+    onCreate({ holderId, spaceId, purpose: purpose.trim(), instructions: "", level, triggers: weekly ? [{ type: "schedule", days: "mondays", time: "09:00" }] : [] }).then(onOpen, (failure: unknown) => {
       setBusy(false);
       setError(errorText(failure));
     });
@@ -124,8 +126,12 @@ function NewMandate({ agents, spaces, nameOf, newFor, onCreate, onOpen, onCancel
           {(field) => <Select {...field} value={level} onValueChange={(value) => setLevel(value as AuthorityLevel)} options={ACTIVE_LEVELS.map((candidate) => ({ value: candidate, label: LEVEL_NAMES[candidate] }))} />}
         </Field>
       </div>
+      <label>
+        <input type="checkbox" checked={weekly} onChange={event => setWeekly(event.target.checked)} />
+        {suggestWeekly ? " Suggested weekly schedule" : " Run weekly"} · Mondays at 09:00 Stockholm time
+      </label>
       <p className={s.muted}>
-        {spaces.length === 1 && `In ${spaces[0]!.name}. `}It starts with no rules, no reach and no cap of its own, and runs only when asked. Set those on its page.
+        {spaces.length === 1 && `In ${spaces[0]!.name}. `}Starts with Notes access, no rules and no separate usage limit. {weekly ? "Runs while Kontor is available." : "Runs only when asked."}
       </p>
       <div className={s.buttons}>
         <Button type="submit" variant="primary" disabled={busy}>

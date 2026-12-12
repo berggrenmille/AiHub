@@ -67,7 +67,7 @@ export interface MandateRule {
 
 export type MandateTrigger =
   /** At a local time, on weekdays or every day. */
-  | { type: "schedule"; days: "weekdays" | "daily"; time: string }
+  | { type: "schedule"; days: "weekdays" | "daily" | "mondays"; time: string }
   /** Every so many minutes. */
   | { type: "interval"; minutes: number }
   /** When a collector finds something new on a connection. Finding nothing costs nothing. */

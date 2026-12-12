@@ -22,7 +22,7 @@ import {
 import { errorText, listReceipts } from "../api.ts";
 import { formatLongDate } from "../format.ts";
 import { lookFor } from "../lib/avatar.ts";
-import { hoursText, LEVEL_NAMES, mandateName, mergeReceipts, parseCap, reachText, ruleId, STATUS_LABELS, suggestionsFor, triggerText } from "../lib/kontor.ts";
+import { nextClockRun, hoursText, LEVEL_NAMES, mandateName, mergeReceipts, parseCap, reachText, ruleId, STATUS_LABELS, suggestionsFor, triggerText } from "../lib/kontor.ts";
 import { modelName } from "../lib/models.ts";
 import { formatUsd } from "../lib/money.ts";
 import { presenceOf } from "../lib/presence.ts";
@@ -658,7 +658,7 @@ function ReachRow(props: { mandate: Mandate; connections: SourceConnection[]; se
 function TriggersRow({ mandate, connections, onSave }: { mandate: Mandate; connections: SourceConnection[]; onSave(patch: Partial<MandateInput>): Promise<void> }) {
   const [adding, setAdding] = useState(false);
   const [type, setType] = useState<MandateTrigger["type"]>("schedule");
-  const [days, setDays] = useState<"weekdays" | "daily">("weekdays");
+  const [days, setDays] = useState<"weekdays" | "daily" | "mondays">("weekdays");
   const [time, setTime] = useState("07:00");
   const [minutes, setMinutes] = useState("60");
   const [connectionId, setConnectionId] = useState("");
@@ -705,6 +705,7 @@ function TriggersRow({ mandate, connections, onSave }: { mandate: Mandate; conne
 
   return (
     <Section label="Runs">
+      {nextClockRun(mandate, Date.now()) && <p className={s.text}>Next scheduled run · {nextClockRun(mandate, Date.now())}</p>}
       {mandate.triggers.length === 0 && !adding && <p className={cx(s.text, s.muted)}>Only when asked.</p>}
       {mandate.triggers.length > 0 && (
         <ul className={s.list}>
@@ -732,6 +733,7 @@ function TriggersRow({ mandate, connections, onSave }: { mandate: Mandate; conne
                       onValueChange={(value) => setDays(value as typeof days)}
                       options={[
                         { value: "weekdays", label: "Weekdays" },
+                        { value: "mondays", label: "Mondays" },
                         { value: "daily", label: "Every day" },
                       ]}
                     />

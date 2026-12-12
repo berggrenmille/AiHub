@@ -45,11 +45,12 @@ export class MandateTriggers {
       case "schedule": {
         const today = localDate(now, TIMEZONE);
         if (trigger.days === "weekdays" && !isWeekday(today)) return false;
+        if (trigger.days === "mondays" && new Date(today).getUTCDay() !== 1) return false;
         const due = zonedInstant(today, trigger.time, TIMEZONE);
         // A mandate made after today's time starts tomorrow.
         if (now < due || due < created) return false;
         if (!this.claim(`${mandate.id}:schedule:${today}:${trigger.time}`, mandate)) return false;
-        return this.start(mandate, `It is time for your scheduled run (${trigger.days === "weekdays" ? "weekdays" : "every day"} at ${trigger.time}).`);
+        return this.start(mandate, `It is time for your scheduled run (${trigger.days === "daily" ? "every day" : trigger.days} at ${trigger.time}).`);
       }
       case "interval": {
         const span = trigger.minutes * 60_000;

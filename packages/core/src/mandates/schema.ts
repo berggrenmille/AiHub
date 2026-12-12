@@ -33,7 +33,7 @@ export const ReachSchema = z.discriminatedUnion("kind", [
 ]);
 
 export const TriggerSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("schedule"), days: z.enum(["weekdays", "daily"]), time: LocalTime }).strict(),
+  z.object({ type: z.literal("schedule"), days: z.enum(["weekdays", "daily", "mondays"]), time: LocalTime }).strict(),
   z.object({ type: z.literal("interval"), minutes: z.number().int().min(5).max(7 * 24 * 60) }).strict(),
   z.object({ type: z.literal("source"), connectionId: z.string().min(1).max(80) }).strict(),
   z.object({ type: z.literal("on_request") }).strict(),

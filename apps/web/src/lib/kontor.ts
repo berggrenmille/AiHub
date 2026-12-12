@@ -125,8 +125,7 @@ export function spendByAgent(runs: Record<string, Run>, now: number): Array<{ ag
 export function mandateName(mandate: Mandate, responsibilities: readonly Responsibility[], agents: readonly Agent[]): string {
   const legacy = mandate.legacy?.responsibilityId ? responsibilities.find((r) => r.id === mandate.legacy!.responsibilityId) : undefined;
   if (legacy?.title) return legacy.title;
-  const holder = agents.find((agent) => agent.id === mandate.holderId);
-  return holder?.title?.trim() || mandate.purpose;
+  return mandate.purpose;
 }
 
 /** The mandates a person holds, active ones first. */
@@ -148,7 +147,7 @@ export function mandatesBySpace(mandates: readonly Mandate[], spaces: readonly S
 export function triggerText(trigger: MandateTrigger, connectionLabel?: (connectionId: string) => string | undefined): string {
   switch (trigger.type) {
     case "schedule":
-      return `${trigger.days === "weekdays" ? "Weekdays" : "Every day"} at ${trigger.time}`;
+      return `${trigger.days === "mondays" ? "Mondays" : trigger.days === "weekdays" ? "Weekdays" : "Every day"} at ${trigger.time}`;
     case "interval":
       return trigger.minutes % 60 === 0 ? `Every ${trigger.minutes === 60 ? "hour" : `${trigger.minutes / 60} hours`}` : `Every ${trigger.minutes} minutes`;
     case "source":
@@ -198,7 +197,7 @@ export function nextScheduled(mandates: readonly Mandate[], now: number): Array<
     if (mandate.status !== "active") continue;
     const times = mandate.triggers
       .filter((trigger): trigger is Extract<MandateTrigger, { type: "schedule" }> => trigger.type === "schedule")
-      .filter((trigger) => trigger.days === "daily" || (weekday >= 1 && weekday <= 5))
+      .filter((trigger) => runsOn(trigger.days, weekday))
       .map((trigger) => trigger.time)
       .filter((time) => toMinutes(time) > minutes)
       .sort();
@@ -228,4 +227,21 @@ export function parseCap(text: string): { ok: true; value: number | null } | { o
   if (!Number.isFinite(value) || value < 0) return { ok: false, error: "A sum in dollars, such as 1.50, or empty for no cap." };
   if (value > 10_000) return { ok: false, error: "At most $10,000 a day." };
   return { ok: true, value: Math.round(value * 100) / 100 };
+}
+
+function runsOn(days: Extract<MandateTrigger, {type: "schedule"}>["days"], weekday: number) {
+  return days === "daily" || (days === "mondays" ? weekday === 1 : weekday >= 1 && weekday <= 5);
+}
+
+export function nextClockRun(mandate: Mandate, now: number): string | null {
+  if (mandate.status !== "active") return null;
+  const local = stockholmTime(new Date(now));
+  const minutes = Math.floor(local.hour * 60);
+  for (let offset = 0; offset <= 7; offset++) {
+    const date = new Date(Date.UTC(local.year, local.month - 1, local.day + offset));
+    const time = mandate.triggers.flatMap(t => t.type === "schedule" && runsOn(t.days, date.getUTCDay()) &&
+      (offset > 0 || toMinutes(t.time) > minutes) ? [t.time] : []).sort()[0];
+    if (time) return `${date.toISOString().slice(0, 10)} · ${time} Stockholm`;
+  }
+  return null;
 }
