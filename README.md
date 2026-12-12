@@ -37,6 +37,10 @@ Each check runs two real chats against synthetic records in an in-memory office.
 
 Append `--scenes` to generate just the three sample screens without the Learn integration. The terminal prints the temporary folder with `verification.json` or `rehearsal.json`. Review generated content before sharing it.
 
+### Replay recorded screens offline
+
+Run `npm run demo -- --replay=apps/daemon/fixtures/2026-12-12/claude-rehearsal.json` to replay three recorded Claude screens, or use `codex-rehearsal.json` in the same folder. You can also pass your own reviewed `rehearsal.json`. The sample office checks each program against the synthetic scenario before starting. The decisions and undo work locally. The model turns are recordings, and the rest of the tour uses scripted responses.
+
 ## Run with your model
 
 ```sh

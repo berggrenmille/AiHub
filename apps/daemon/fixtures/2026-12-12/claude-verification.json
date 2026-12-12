@@ -1,0 +1,26 @@
+[
+  {
+    "model": "claude-sonnet-5-5",
+    "state": "done",
+    "usage": {
+      "inputTokens": 24962,
+      "cachedInputTokens": 19502,
+      "outputTokens": 814
+    },
+    "programs": [
+      "root = Stack([schedule, mail, reply])\nschedule = ScheduleChoice(\"Q4 planning\", \"10:00\", \"11:00\", \"Client review\", 45, [\"10:30\",\"11:00\",\"11:30\"])\nmail = SourceMessage(\"Mia\", \"I have to leave by noon. Could we finish the review before then?\", \"12:00\")\nreply = ReplyDraft(\"Mia\", \"Hi Mia, could we start our 45-minute client review at {time} today? Please let me know if that start time and length work for you given you need to leave at 12:00.\")"
+    ]
+  },
+  {
+    "model": "claude-sonnet-5-5",
+    "state": "done",
+    "usage": {
+      "inputTokens": 43395,
+      "cachedInputTokens": 28937,
+      "outputTokens": 476
+    },
+    "programs": [
+      "root = Stack([card])\ncard = Card(\"What is Azure Functions?\", [link])\nlink = Link(\"What is Azure Functions?\", \"https://learn.microsoft.com/azure/azure-functions/functions-overview\")"
+    ]
+  }
+]

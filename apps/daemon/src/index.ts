@@ -31,9 +31,12 @@ const log = config.shell ? new LogFile(config.logFile) : null;
 if (log) sendOutputTo(log);
 
 const localPreview = config.fakeRuntime && process.argv.find(arg => arg.startsWith("--rehearse="))?.split("=")[1];
-const scenes = localPreview === "ollama" || localPreview === "lmstudio"
-  ? await (await import("./rehearse.ts")).rehearse(localPreview, config.dataDir)
-  : samplePrograms;
+const replay = config.fakeRuntime && process.argv.find(arg => arg.startsWith("--replay="))?.slice("--replay=".length);
+const scenes = replay
+  ? (await import("./rehearse.ts")).replayRehearsal(replay)
+  : localPreview === "ollama" || localPreview === "lmstudio"
+    ? await (await import("./rehearse.ts")).rehearse(localPreview, config.dataDir)
+    : samplePrograms;
 const store = new Store(join(config.dataDir, "aihub.db"));
 const token = installToken(store);
 // Each staff member runs on the model picked on their profile card: through a provider's API with

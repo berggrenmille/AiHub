@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AgentRuntime } from "@aihub/runtimes/types";
 import { ApiRuntime } from "@aihub/runtimes/api/api-runtime";
@@ -25,6 +25,25 @@ export function verifyScene(program: string, index: number) {
     return "Copy the exact source names and message. Keep the meeting duration, times and constraint as supplied.";
   }
   return null;
+}
+
+/** Accept only recordings of these three synthetic prompts. Recheck even a recorded success. */
+export function replayRehearsal(file: string): string[] {
+  const stat = statSync(file);
+  if (!stat.isFile() || stat.size > 1_000_000) throw new Error("Choose a rehearsal JSON file under 1 MB.");
+  const trace: unknown = JSON.parse(readFileSync(file, "utf8"));
+  if (!Array.isArray(trace) || trace.length !== cases.length) throw new Error("Expected three recorded scenes.");
+  return trace.map((scene, index) => {
+    const attempts = scene?.attempts;
+    const final = Array.isArray(attempts) ? attempts.at(-1) : null;
+    if (scene?.records !== cases[index] || scene.question !== "What needs me?" || scene.status !== "completed"
+        || final?.issue !== null || typeof final.program !== "string") {
+      throw new Error(`Scene ${index + 1} is incomplete or from a different rehearsal.`);
+    }
+    const issue = verifyScene(final.program, index);
+    if (issue) throw new Error(`Scene ${index + 1}: ${issue}`);
+    return final.program;
+  });
 }
 
 // An opt-in local rehearsal gets only synthetic inputs and a single non-executing tool.

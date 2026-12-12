@@ -4,11 +4,11 @@ import { Office } from "@aihub/core/office";
 import { Store } from "@aihub/core/store/store";
 import { CHIEF_OF_STAFF_CONVERSATION_ID } from "@aihub/core/staff/chief-of-staff";
 import { demoRuntime } from "@aihub/runtimes/fake-runtime";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FakeProvider } from "@aihub/runtimes/api/fake-provider";
-import { rehearse, verifyScene } from "./rehearse.ts";
+import { rehearse, replayRehearsal, verifyScene } from "./rehearse.ts";
 import { samplePrograms, sampleReader, seedDemoOffice } from "./demo.ts";
 
 it("answers the same question with a clash, a follow-up and a quiet brief as work is resolved", async () => {
@@ -57,7 +57,26 @@ it("rehearses through the local provider protocol and keeps rejected attempts in
     assert.equal(trace.length, 3);
     assert.ok(trace[0].attempts[0].issue);
     assert.equal(trace[0].attempts[1].issue, null);
+    const file = join(dir, "rehearsal.json");
+    assert.deepEqual(replayRehearsal(file), programs);
+    trace[1].status = "failed";
+    writeFileSync(file, JSON.stringify(trace));
+    assert.throws(() => replayRehearsal(file), /Scene 2/);
+    trace[1].status = "completed";
+    trace[0].attempts[1].program = samplePrograms[0].replace("10:30", "10:31");
+    writeFileSync(file, JSON.stringify(trace));
+    assert.throws(() => replayRehearsal(file), /Scene 1/);
   } finally {
     await server.stop();
+  }
+});
+
+it("can still replay each recorded provider's three OpenUI screens offline", () => {
+  for (const provider of ["codex", "claude"]) {
+    const file = join(import.meta.dirname, "../fixtures/2026-12-12", `${provider}-rehearsal.json`);
+    const [clash, reply, brief] = replayRehearsal(file);
+    assert.match(clash!, /ScheduleChoice/);
+    assert.match(reply!, /ReplyDraft/);
+    assert.doesNotMatch(brief!, /ReplyDraft/);
   }
 });

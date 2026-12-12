@@ -5,7 +5,9 @@ import { once } from "node:events";
 import { chromium } from "playwright";
 
 const port = "17582";
-const daemon = spawn(process.execPath, ["--import", "tsx", "scripts/demo.mjs"], {
+const replay = process.argv.slice(2);
+if (replay.length && (replay.length !== 1 || !replay[0].startsWith("--replay="))) throw new Error("Expected --replay=path/to/rehearsal.json");
+const daemon = spawn(process.execPath, ["--import", "tsx", "scripts/demo.mjs", ...replay], {
   env: { ...process.env, KONTOR_DEMO_PORT: port }, stdio: ["ignore", "pipe", "inherit"],
 });
 const exited = once(daemon, "exit");

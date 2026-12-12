@@ -1,0 +1,56 @@
+[
+  {
+    "model": "claude-sonnet-5-5",
+    "actualModel": "claude-sonnet-5-5",
+    "records": "Q4 planning is fixed 10:00–11:00. Client review is 45 minutes. Compare 10:30, 11:00 and 11:30. Mia wrote “I have to leave by noon. Could we finish the review before then?” She leaves at 12:00. Prepare a reply to Mia.",
+    "question": "What needs me?",
+    "attempts": [
+      {
+        "program": "root = Stack([source, schedule, draft])\nsource = SourceMessage(\"Mia\", \"I have to leave by noon. Could we finish the review before then?\", \"12:00\")\nschedule = ScheduleChoice(\"Q4 planning\", \"10:00\", \"11:00\", \"Client review\", 45, [\"10:30\", \"11:00\", \"11:30\"])\ndraft = ReplyDraft(\"Mia\", \"Hi Mia, could we start the client review at {time}? It is planned for 45 minutes, and I understand you need to leave by 12:00. Could you confirm that timing works for you?\")",
+        "issue": null
+      }
+    ],
+    "status": "completed",
+    "usage": {
+      "inputTokens": 12489,
+      "cachedInputTokens": 5919,
+      "outputTokens": 795
+    }
+  },
+  {
+    "model": "claude-sonnet-5-5",
+    "actualModel": "claude-sonnet-5-5",
+    "records": "Only Erik needs an answer. He wrote “Can we cover the on-call rota in our 1:1 on Friday?” Draft a reply without a timeline.",
+    "question": "What needs me?",
+    "attempts": [
+      {
+        "program": "root = Stack([head, src, draft])\nhead = Heading(\"Needs your answer: Erik\", 2)\nsrc = SourceMessage(\"Erik\", \"Can we cover the on-call rota in our 1:1 on Friday?\")\ndraft = ReplyDraft(\"Erik\", \"Hi Erik,\\n\\nYes, let's cover the on-call rota in our 1:1 on Friday.\\n\\nBest regards\")\n",
+        "issue": null
+      }
+    ],
+    "status": "completed",
+    "usage": {
+      "inputTokens": 12193,
+      "cachedInputTokens": 5873,
+      "outputTokens": 493
+    }
+  },
+  {
+    "model": "claude-sonnet-5-5",
+    "actualModel": "claude-sonnet-5-5",
+    "records": "Nothing needs a decision. Q4 planning is at 10:00. Bring notes. Next check at 13:00. Give a brief with no controls.",
+    "question": "What needs me?",
+    "attempts": [
+      {
+        "program": "root = Stack([head, note, plan])\nhead = Heading(\"Nothing needs a decision\", 2)\nnote = Callout(\"No decisions or replies are waiting on you.\", \"good\")\nplan = Timeline([e1, e2])\ne1 = TimelineEvent(\"10:00\", \"Q4 planning\", \"Bring notes.\", \"neutral\")\ne2 = TimelineEvent(\"13:00\", \"Next check\", \"\", \"neutral\")",
+        "issue": null
+      }
+    ],
+    "status": "completed",
+    "usage": {
+      "inputTokens": 11953,
+      "cachedInputTokens": 5869,
+      "outputTokens": 239
+    }
+  }
+]
