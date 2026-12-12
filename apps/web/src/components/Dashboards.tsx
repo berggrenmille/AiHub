@@ -10,6 +10,7 @@ import { Icon } from "./Icon.tsx";
 // what they say, once the operator clicks them.
 
 interface DashboardsProps {
+  initialId?: string | null;
   dashboards: View[];
   items: Item[];
   now: number;
@@ -24,7 +25,7 @@ interface DashboardsProps {
 
 export function Dashboards(props: DashboardsProps) {
   const { dashboards } = props;
-  const [chosen, setChosen] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<string | null>(props.initialId ?? null);
   const open = dashboards.find((view) => view.id === chosen) ?? dashboards[0] ?? null;
 
   if (dashboards.length === 0) {

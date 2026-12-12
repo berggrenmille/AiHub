@@ -170,3 +170,10 @@ button.name:focus-visible {
     padding-inline: 0;
   }
 }
+
+.detail { overflow-wrap: anywhere; }
+.detail summary { cursor: pointer; }
+.detail summary:hover { text-decoration: underline; }
+.detail > div { padding: 8px 12px; margin: 8px 0; border-left: 2px solid var(--border-strong); background: var(--surface-2); }
+.detail p { margin: 3px 0 6px; white-space: pre-wrap; }
+.detail small { color: var(--muted); }

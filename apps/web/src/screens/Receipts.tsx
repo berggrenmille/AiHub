@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from "react";
-import type { Agent, Receipt } from "@aihub/shared";
+import { createContext, useContext, useState, type ReactNode } from "react";
+import type { Agent, Receipt, Run, View, LocalDraft, Mandate } from "@aihub/shared";
 import { errorText } from "../api.ts";
 import { formatClock, formatShortWhen } from "../format.ts";
 import { lookFor } from "../lib/avatar.ts";
@@ -13,6 +13,54 @@ import s from "./Receipts.module.css";
 
 // Receipts as a ledger shows them: when, who, what, the level it ran at, its cost, and an undo where
 // one exists. Today, the person panel, the mandate page and the Ledger all use this one list.
+
+export const LedgerLinks = createContext<{
+  dashboards: View[];
+  drafts: LocalDraft[];
+  runs: Record<string, Run>;
+  mandates: Mandate[];
+  openDashboard(id: string): void;
+  followUp(agent: string, text: string): void;
+} | null>(null);
+
+export function DashboardLink({ runId, receipt }: { runId: string | null; receipt?: Receipt }) {
+  const links = useContext(LedgerLinks);
+  if (!links || (receipt && (receipt.operation !== "aihub:aihub_save_dashboard" || receipt.outcome !== "done" || wasUndone(receipt)))) return null;
+  const matches = links.dashboards.filter(view => receipt
+    ? view.agentId === receipt.agentId && receipt.summary.includes(`"${view.title}"`)
+    : runId && view.runId === runId);
+  return <>{matches.map(view => <button key={view.id} className="link-button" onClick={() => links.openDashboard(view.id)}>
+    Open dashboard · {view.title}
+  </button>)}</>;
+}
+
+function RecordDetail({ receipt }: { receipt: Receipt }) {
+  const links = useContext(LedgerLinks);
+  const run = receipt.runId && links?.runs[receipt.runId] || null;
+  const draft = links?.drafts.find(d => d.receiptId === receipt.id);
+  const job = links?.mandates.find(m => m.id === receipt.mandateId);
+  const model = run?.model;
+  const price = receipt.costUsd != null ? `Estimated share ${formatUsd(receipt.costUsd)}` :
+    !model ? "No model cost recorded" : /^(ollama|lmstudio)\//.test(model) ? "Local model" :
+    model.includes("/") ? "Cost unknown" : "Plan usage";
+  return <div className={s.what}>
+    <details className={s.detail}>
+      <summary>{receipt.summary} <span className={s.outcome}>· {wasUndone(receipt) ? "Reversed" : OUTCOME_LABELS[receipt.outcome]}</span></summary>
+      <div>
+        {job && <p>{job.purpose}</p>}
+        {receipt.operation === "kontor:local_draft" && <p>Operator action · Local drafts only. Calendar and external mailbox unchanged.</p>}
+        {draft && <p>{draft.body}</p>}
+        {run && <p>{run.title} · {run.state}{run.error && ` · ${run.error}`}</p>}
+        <p>{model && `${model} · `}{price}</p>
+        <small>{receipt.operation} · {new Date(receipt.at).toLocaleString()}</small>
+        {links && !canUndo(receipt) && <p><button className="link-button" onClick={() =>
+          links.followUp(receipt.agentId, `Please suggest a follow-up to “${receipt.summary}”. Wait for my review before taking any action.`)
+        }>Create follow-up</button></p>}
+      </div>
+    </details>
+    <DashboardLink receipt={receipt} runId={receipt.runId} />
+  </div>;
+}
 
 interface ReceiptListProps {
   receipts: readonly Receipt[];
@@ -54,10 +102,7 @@ export function ReceiptList({ receipts, agents, nameOf, onUndo, onSelectAgent, n
                 )}
               </span>
             )}
-            <span className={s.what}>
-              {receipt.summary}
-              {(receipt.outcome === "failed" || receipt.outcome === "refused") && <span className={s.outcome}> · {OUTCOME_LABELS[receipt.outcome]}</span>}
-            </span>
+            <RecordDetail receipt={receipt} />
             <span className={s.level}>
               <LevelPill level={receipt.level} />
             </span>

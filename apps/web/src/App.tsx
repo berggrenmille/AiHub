@@ -21,6 +21,7 @@ import { Drafts, DraftShelf } from "./views/Drafts.tsx";
 import { ViewFrame } from "./views/LazyViewFrame.tsx";
 import reviewStyles from "./views/Decision.module.css";
 import { TodayItems } from "./components/Today.tsx";
+import { DashboardLink, LedgerLinks } from "./screens/Receipts.tsx";
 import { LedgerPage } from "./screens/LedgerPage.tsx";
 import { MandatePage, type MandateActions } from "./screens/MandatePage.tsx";
 import { MandatesPage } from "./screens/MandatesPage.tsx";
@@ -89,6 +90,7 @@ export function App() {
   const [mandateId, setMandateId] = useState<string | null>(null);
   const [newMandateFor, setNewMandateFor] = useState<string | null>(null);
   // What the Ledger opens filtered by, such as from a person's panel.
+  const [dashboardId, setDashboardId] = useState<string | null>(null);
   const [ledgerFilter, setLedgerFilter] = useState<ReceiptFilter>({});
   // The floor shows everyone already, so the staff list starts closed and the floor gets the room.
   const [rosterOpen, setRosterOpen] = useState(false);
@@ -543,7 +545,8 @@ export function App() {
   /** What a run did, under its last message in any chat: its receipts, each with its undo. */
   const runNotes = (runId: string) => {
     const done = state.receipts.filter((receipt) => receipt.runId === runId);
-    return done.length > 0 ? <RunNotes receipts={done} onUndo={commands.undoReceipt} /> : null;
+    if (!done.length && !dashboards.some(d => d.runId === runId)) return null;
+    return <><DashboardLink runId={runId} />{done.length > 0 && <RunNotes receipts={done} onUndo={commands.undoReceipt} />}</>;
   };
 
   /** The conversation in a person's panel: their chat, with what each run did written under it. */
@@ -617,6 +620,8 @@ export function App() {
     .map((agentId) => chatPartner(state.conversations.find((conversation) => conversation.agentId === agentId && conversation.kind === "general") ?? state.conversations.find((conversation) => conversation.agentId === agentId)!, state.agents, lastSeen).agent);
 
   return (
+    <LedgerLinks.Provider value={{ dashboards, drafts: state.drafts, runs: state.runs, mandates: state.mandates, followUp: askStaff,
+      openDashboard: id => { setDashboardId(id); setDrawer(null); goTo("dashboards"); } }}>
     <Drafts.Provider value={state.drafts}>
     <div className={`app${drawer ? " with-drawer" : ""}`}>
       <Rail
@@ -832,7 +837,7 @@ export function App() {
               </ChatsPage>
             )}
             {page === "dashboards" && (
-              <Dashboards
+              <Dashboards key={dashboardId} initialId={dashboardId}
                 dashboards={dashboards}
                 items={state.items}
                 now={now}
@@ -1004,6 +1009,7 @@ export function App() {
       )}
     </div>
     </Drafts.Provider>
+    </LedgerLinks.Provider>
   );
 }
 
