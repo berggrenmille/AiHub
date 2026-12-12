@@ -2,6 +2,7 @@ import { createParser, type ASTNode, type ParseResult } from "@openuidev/lang-co
 import { DASHBOARD_ROOT, viewLanguage, type ViewLanguage } from "./dashboard.ts";
 import { dashboardSpec } from "./dashboard-spec.ts";
 import { DATA_TOOLS, isDataTool, type DataToolName } from "./data.ts";
+import { decisionPlan } from "./decision.ts";
 import { viewLibrary, VIEW_ROOT } from "./library.ts";
 
 // The daemon checks every view a staff member hands in (DESIGN.md › Views), and answers with what
@@ -49,6 +50,13 @@ export function checkView(program: string, { fetches }: { fetches: boolean }): V
     return { problems: [`The program couldn't be read: ${error instanceof Error ? error.message : String(error)}`], notes };
   }
   const { meta } = result;
+  if (/\b(ReplyDraft|ScheduleChoice|SourceMessage)\s*\(/.test(program)) {
+    try {
+      if (fetches || !decisionPlan(result)) problems.push("Use decision components directly in a reply Stack, never in dashboards.");
+    } catch (error) {
+      problems.push(error instanceof Error ? error.message : "Invalid decision.");
+    }
+  }
   if (meta.incomplete) problems.push("The program is cut off: a string, bracket, or call isn't closed.");
   if (!result.root && !result.rootExpression) problems.push(`There is no root. Start with root = ${fetches ? DASHBOARD_ROOT : VIEW_ROOT}([...]).`);
   if (meta.unresolved.length) problems.push(`Used but never defined: ${meta.unresolved.join(", ")}.`);

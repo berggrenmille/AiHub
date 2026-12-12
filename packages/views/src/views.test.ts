@@ -1,9 +1,20 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { readFileSync } from "node:fs";
-import { checkView, DASHBOARD_EXAMPLE, formatTime, REPLY_EXAMPLE, viewGuide, viewLanguage, VIEW_PROGRAM_LIMIT } from "./index.ts";
+import { decisionPlan, parseView, conflict, CONFLICT_EXAMPLE, FOLLOW_UP_EXAMPLE, checkView, DASHBOARD_EXAMPLE, formatTime, REPLY_EXAMPLE, viewGuide, viewLanguage, VIEW_PROGRAM_LIMIT } from "./index.ts";
 
 describe("Checking a view", () => {
+  it("validates the proposed times and prevents decisions in read-only dashboards", () => {
+    for (const program of [CONFLICT_EXAMPLE, FOLLOW_UP_EXAMPLE]) {
+      assert.deepEqual(checkView(program, { fetches: false }).problems, []);
+      assert.ok(checkView(program, { fetches: true }).problems.length);
+    }
+    const plan = decisionPlan(parseView(CONFLICT_EXAMPLE))!;
+    assert.match(conflict(plan, "10:30")!, /30 min/);
+    assert.equal(conflict(plan, "11:00"), null);
+    assert.match(conflict(plan, "11:30")!, /15 min/);
+    assert.ok(checkView(CONFLICT_EXAMPLE.replace("11:00\",\"11:30", "10:45\",\"11:30"), { fetches: false }).problems.length);
+  });
   it("passes the guide's own examples", () => {
     assert.deepEqual(checkView(REPLY_EXAMPLE, { fetches: false }), { problems: [], notes: [] });
     assert.deepEqual(checkView(DASHBOARD_EXAMPLE, { fetches: true }), { problems: [], notes: [] });

@@ -1,3 +1,4 @@
+import { CONFLICT_EXAMPLE, FOLLOW_UP_EXAMPLE } from "./decision.ts";
 import { generateSystemPrompt } from "@openuidev/lang-core";
 import { DASHBOARD_ROOT } from "./dashboard.ts";
 import { dashboardSpec } from "./dashboard-spec.ts";
@@ -14,7 +15,9 @@ export type GuideKind = "reply" | "dashboard";
 const REPLY_INTRO = [
   "# Views",
   "A view shows the operator what reads better as interface than as text: a chart, a table, a few key numbers, a list, a timeline, or cards. You write it as a short program in OpenUI Lang, described below, and hand it in with aihub_show_view. AiHub checks it, tells you what to fix if anything is wrong, and draws it with its own components under your reply.",
-  "Your reply still says in words what matters. The view supports it, and if a view can't be drawn the operator reads your text.",
+  "For a decision, build the working interface first. Add one sentence of fallback text. Only use evidence and times in the request or sources. Never invent senders, messages, dates or availability. Saving is local only.",
+  "Choose the smallest useful screen. For an overlap compare candidate times with the fixed event and include {time} in the editable draft. First time is the original slot. Use 24-hour clock times. For a reply alone omit the schedule. For a quiet day use Text or Timeline. These examples illustrate structure only:",
+  CONFLICT_EXAMPLE, FOLLOW_UP_EXAMPLE,
   "Write the data into the program. A view in a reply or a briefing section can't fetch anything.",
 ].join("\n\n");
 
@@ -64,9 +67,9 @@ usage = Query("office_usage", {days: days[$period]}, {rows: []})
 runs = Query("office_runs", {days: days[$period], limit: 1000}, {rows: []})
 waiting = Query("office_items", {needsOperator: true}, {rows: []})
 filters = FilterBar([PeriodPicker($period, [{value: "7d", label: "7D"}, {value: "30d", label: "30D"}, {value: "90d", label: "90D"}])])
-lead = Section("", [Kpis([Kpi("Runs", @Sum(usage.rows.runs), "number"), Kpi("Failed runs", @Count(@Filter(runs.rows, "state", "==", "failed")), "number", null, "down"), Kpi("Waiting on you", @Count(waiting.rows), "number", null, "down")])])
+lead = Section("", [Kpis([Kpi("Runs", @Sum(usage.rows.runs), "number"), Kpi("Failed runs", @Count(@Filter(runs.rows, "state", "==", "failed")), "number", null, "down"), Kpi("Open inbox items", @Count(waiting.rows), "number", null, "down")])])
 work = Section("Work", [Row([Card("Runs per day", [TimeSeries(usage.rows.day, [Series("Runs", usage.rows.runs)], "bar", "number")], "full")])])
-inbox = Section("Inbox", [Row([Card("Waiting on you", [Table([Column("Item", waiting.rows.title, "primary"), Column("Staff", waiting.rows.staff, "person"), Column("Urgency", waiting.rows.urgency, "badge", null, {urgent: "bad", today: "warning"}), Column("First seen", @Each(waiting.rows, "row", @Time(row.firstSeenAt, "ago")))])], "full")])])`;
+inbox = Section("Inbox", [Row([Card("Open inbox items", [Table([Column("Item", waiting.rows.title, "primary"), Column("Staff", waiting.rows.staff, "person"), Column("Urgency", waiting.rows.urgency, "badge", null, {urgent: "bad", today: "warning"}), Column("First seen", @Each(waiting.rows, "row", @Time(row.firstSeenAt, "ago")))])], "full")])])`;
 
 /** Assumes the Jira mapping exposes issueKey, status, and category from each issue. */
 export const KANBAN_EXAMPLE = `root = Dashboard([board])

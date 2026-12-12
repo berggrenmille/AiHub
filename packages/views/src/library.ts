@@ -175,8 +175,28 @@ export const Toggle = defineComponent({
   component: null,
 });
 
+// Only the application can save a draft. These components describe the proposal and its evidence.
+export const ScheduleChoice = defineComponent({
+  name: "ScheduleChoice",
+  description: "Compare a fixed commitment with a proposed meeting. Local 24-hour times on the same day. Put directly in the root Stack before ReplyDraft.",
+  props: z.object({ fixed: z.string(), start: z.string(), end: z.string(), meeting: z.string(), minutes: z.number(), options: z.array(z.string()) }),
+  component: null,
+});
+export const SourceMessage = defineComponent({
+  name: "SourceMessage",
+  description: "A short source excerpt, with an optional latest meeting end time. Use once directly in the root Stack.",
+  props: z.object({ from: z.string(), excerpt: z.string(), finishBy: z.string().optional() }),
+  component: null,
+});
+export const ReplyDraft = defineComponent({
+  name: "ReplyDraft",
+  description: "Editable local draft. For ScheduleChoice use {time} in the body. Never sends a message. Use once directly in the root Stack.",
+  props: z.object({ to: z.string(), body: z.string() }),
+  component: null,
+});
+
 // Containers hold any component, themselves included, so their children are read lazily.
-const leaves = [Text, Heading, Badge, Callout, Stat, Table, BarChart, LineChart, List, Timeline, Link, Image, Button, Select, Toggle];
+const leaves = [ScheduleChoice, SourceMessage, ReplyDraft, Text, Heading, Badge, Callout, Stat, Table, BarChart, LineChart, List, Timeline, Link, Image, Button, Select, Toggle];
 
 function content(): z.ZodType {
   return z.union([...leaves.map((component) => component.ref), Stack.ref, Card.ref, Tabs.ref] as unknown as [z.ZodType, z.ZodType, ...z.ZodType[]]);
