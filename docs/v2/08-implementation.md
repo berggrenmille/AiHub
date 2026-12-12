@@ -14,7 +14,7 @@
 | 45–55 | Ask Vera “What needs me?” Show Erik’s reply. Save, ask again and show the quiet brief. | “Same question. With one message left I get an editor. When I’m clear, just my next appointment.” |
 | 55–60 | Undo Mia’s draft in the Ledger. Return to Office. | “The decision goes back on Elin’s desk.” |
 
-For a reproducible tour use `npm run demo`. Each launch creates a temporary office. For generated screens use the [local rehearsal command](../../README.md#rehearse-with-a-local-model). Inspect the trace and keep the sample label visible. Distinguish recorded model output from a live call. Do a live run with a compatible model before claiming live generation. A failed validation should leave the item open for correction. The standard sample uses scripted programs.
+For a reproducible tour use `npm run demo`. Each launch creates a temporary office. For generated screens use the [local rehearsal command](../../README.md#rehearse-with-a-local-model). Inspect the trace and keep the sample label visible. Distinguish recorded model output from a live call. See the [live verification results](09-live-verification.md) for the models and operations exercised. A failed validation should leave the item open for correction. The standard sample uses scripted programs.
 
 ## What changes in the office
 
@@ -36,4 +36,4 @@ A hosted pilot still needs separate tenant storage, account and device authentic
 
 ## Before publishing
 
-Run the [contributor checks](../../CONTRIBUTING.md) on the candidate archive. Rehearse on an actual local model, test a real provider and connector with throwaway accounts, and verify packaged installation, wake and recovery on the target OS. Review the license and third-party notices. Prepare the public source package from the reviewed archive, record the walkthrough, and confirm the competition requirements against the invitation. No submission or public post is automated.
+Run the [contributor checks](../../CONTRIBUTING.md) on the candidate archive. Rehearse on an actual local model, test private reads and writes with dedicated test accounts, and verify packaged installation, wake and recovery on the target OS. Review the license and third-party notices. Prepare the public source package from the reviewed archive, record the walkthrough, and confirm the competition requirements against the invitation. No submission or public post is automated.
