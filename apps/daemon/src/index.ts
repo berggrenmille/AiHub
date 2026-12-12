@@ -4,7 +4,7 @@ import { join } from "node:path";
 import pkg from "../package.json" with { type: "json" };
 import { loadConfig } from "./config.ts";
 import { Office } from "@aihub/core/office";
-import { sampleReader, seedDemoOffice, startDemoActivity } from "./demo.ts";
+import { sampleReader, samplePrograms, seedDemoOffice, startDemoActivity } from "./demo.ts";
 import { askHealth } from "./instance.ts";
 import { LogFile, sendOutputTo } from "./log-file.ts";
 import { NO_PLATFORM } from "@aihub/core/platform";
@@ -30,6 +30,10 @@ const config = loadConfig();
 const log = config.shell ? new LogFile(config.logFile) : null;
 if (log) sendOutputTo(log);
 
+const localPreview = config.fakeRuntime && process.argv.find(arg => arg.startsWith("--rehearse="))?.split("=")[1];
+const scenes = localPreview === "ollama" || localPreview === "lmstudio"
+  ? await (await import("./rehearse.ts")).rehearse(localPreview, config.dataDir)
+  : samplePrograms;
 const store = new Store(join(config.dataDir, "aihub.db"));
 const token = installToken(store);
 // Each staff member runs on the model picked on their profile card: through a provider's API with
@@ -46,7 +50,7 @@ const runtime = codex
       { name: CODEX, runtime: codex, home: true },
       { name: CLAUDE, runtime: new ClaudeRuntime({ claudeHome: config.claudeHome, cli: pinnedClaudeCommand(config.root) }), modelPrefix: "claude-" },
     )
-  : new MixedRuntime({ name: CODEX, runtime: demoRuntime(sampleReader(store)) }, { name: CLAUDE, runtime: demoClaudeRuntime(sampleReader(store)), modelPrefix: "claude-" });
+  : new MixedRuntime({ name: CODEX, runtime: demoRuntime(sampleReader(store, scenes)) }, { name: CLAUDE, runtime: demoClaudeRuntime(sampleReader(store, scenes)), modelPrefix: "claude-" });
 // Kontor reaches MCP servers itself, with sign-ins sealed by the system for the operator's account; ChatGPT
 // apps stay with Codex. The fake office keeps its fake services.
 const connectors = codex
@@ -115,7 +119,7 @@ try {
 office.start();
 // AIHUB_DEMO=off leaves the fake office empty, as a new operator finds it: Vera alone.
 if (config.fakeRuntime && process.env.AIHUB_DEMO !== "off") {
-  seedDemoOffice(office);
+  seedDemoOffice(office, scenes);
   startDemoActivity(office);
 }
 office.notebook.watch();

@@ -9,6 +9,9 @@ Object.assign(process.env, {
   AIHUB_HOMES_DIR: sample, AIHUB_DATA_DIR: sample, AIHUB_VAULT_DIR: join(sample, "notes"),
   AIHUB_DEMO: "on", AIHUB_NOTIFY: "off",
 });
+const option = process.argv.find(arg => arg.startsWith("--rehearse"));
+if (option && !["--rehearse=ollama", "--rehearse=lmstudio"].includes(option)) throw new Error("Choose --rehearse=ollama or --rehearse=lmstudio.");
+if (option) console.info(`Generating three screens locally. Trace folder: ${sample}`);
 process.argv.push("--fake-runtime");
 await import("../apps/daemon/src/index.ts");
 console.info(`Open http://127.0.0.1:${process.env.AIHUB_PORT} · Sample data in ${sample}`);

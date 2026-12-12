@@ -27,7 +27,7 @@ export const echo: Responder = async (input, options) => {
  * For working on the UI without Codex (`AIHUB_RUNTIME=fake`): streams slowly enough to watch,
  * and calls the first offered tool when the message asks for it, such as "who is on staff? use a tool".
  */
-type SampleDecision = { title: string; program: string; decisionItemId: number };
+type SampleDecision = { title: string; program: string; decisionItemId?: number };
 type ReadSample = () => SampleDecision | null;
 export const demo: Responder = (input, options) => sampleTurn(input, options);
 async function sampleTurn(input: string, options: RunTurnOptions, read?: ReadSample): Promise<TurnResult> {

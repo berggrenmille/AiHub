@@ -20,6 +20,10 @@ Open [the sample office](http://127.0.0.1:7421). Every launch makes a separate t
 
 The tour uses scripted responses and real local records. The same OpenUI parser, renderer, validation, draft storage and undo run in both modes. Model credentials and live model calls are disabled in the tour.
 
+### Rehearse with a local model
+
+With a tool-capable model already loaded, run `npm run demo -- --rehearse=ollama` or `npm run demo -- --rehearse=lmstudio`. The first model on the local server receives three sets of synthetic records and the same question. Kontor validates each generated program before launching the sample. The UI then replays those programs against writable local records. The terminal prints the folder containing `rehearsal.json`. Inspect the trace and the replies before recording. Label replay footage as replay. No production office or API key is used.
+
 ## Run with your model
 
 ```sh

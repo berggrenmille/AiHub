@@ -1,4 +1,7 @@
-import { fileURLToPath } from "node:url";
+import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { localDate, addDays } from "@aihub/shared/time";
 import { seedSampleStaff, SAMPLE_STAFF } from "@aihub/core/briefing/samples";
 import { CONFLICT_EXAMPLE, FOLLOW_UP_EXAMPLE, DASHBOARD_EXAMPLE } from "@aihub/views";
 import { verifyConnection } from "@aihub/core/sources/collect";
@@ -8,7 +11,38 @@ import { CHIEF_OF_STAFF_ID } from "@aihub/core/staff/chief-of-staff";
 // A furnished office for the fake runtime (`npm run dev:fake`), so the UI has staff, notes, items,
 // dashboards and draft decisions to show without Codex. Never used with the real runtime.
 
-const DEMO_CALENDAR = fileURLToPath(new URL("../test/fixtures/work.ics", import.meta.url));
+export const samplePrograms = [
+  CONFLICT_EXAMPLE, FOLLOW_UP_EXAMPLE,
+  'root = Stack([Heading("Nothing waiting"), Text("10:00 · Q4 planning. Bring your notes. Next check at 13:00.")])',
+] as const;
+
+export const mia = "I have to leave by noon. Could we finish the review before then?";
+export const erik = "Can we cover the on-call rota in our 1:1 on Friday?";
+
+function sampleSources() {
+  const root = mkdtempSync(join(tmpdir(), "kontor-records-"));
+  const calendar = join(root, "work.ics");
+  const inbox = join(root, "inbox");
+  mkdirSync(inbox);
+  const today = localDate(new Date());
+  const friday = addDays(today, (5 - new Date(today).getUTCDay() + 7) % 7);
+  const event = (id: string, title: string, day: string, start: string, end: string) => {
+    const date = day.replaceAll("-", "");
+    return ["BEGIN:VEVENT", `UID:${id}@sample.example`, `DTSTAMP:${date}T000000Z`,
+      `DTSTART;TZID=Europe/Stockholm:${date}T${start}00`, `DTEND;TZID=Europe/Stockholm:${date}T${end}00`,
+      `SUMMARY:${title}`, "END:VEVENT"];
+  };
+  writeFileSync(calendar, [
+    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Kontor//Sample//EN",
+    ...event("evt-4471", "Q4 planning", today, "1000", "1100"),
+    ...event("review", "Client review", today, "1030", "1115"),
+    ...event("evt-4519", "1:1 with Erik", friday, "0900", "0930"),
+    "END:VCALENDAR", "",
+  ].join("\r\n"));
+  writeFileSync(join(inbox, "mia.txt"), `From Mia\n${mia}`);
+  writeFileSync(join(inbox, "erik.txt"), `From Erik\n${erik}`);
+  return { calendar, inbox };
+}
 
 const RESPONSIBILITIES: Record<string, { title: string; scope: string }> = {
   "work-schedule": { title: "Work schedule", scope: "Changes, conflicts, and preparation in the work calendar." },
@@ -18,7 +52,7 @@ const RESPONSIBILITIES: Record<string, { title: string; scope: string }> = {
 };
 
 /** Seeds the sample office once, into an empty fake-runtime database. */
-export function seedDemoOffice(office: Office) {
+export function seedDemoOffice(office: Office, programs: readonly string[] = samplePrograms) {
   const { store, notebook } = office;
   if (store.countActive("supervisor") > 0) return;
   seedSampleStaff(store);
@@ -36,10 +70,13 @@ export function seedDemoOffice(office: Office) {
     });
   }
 
-  // The test fixture, so a briefing run from the office collects real records.
-  const calendar = store.createConnection({ kind: "ics_file", label: "Work calendar", path: DEMO_CALENDAR });
+  const files = sampleSources();
+  const calendar = store.createConnection({ kind: "ics_file", label: "Work calendar", path: files.calendar });
   store.grant("work-schedule", calendar.id, ["read"]);
   void verifyConnection(store, calendar.id, office.sourceContext());
+  const inbox = store.createConnection({ kind: "folder", label: "Client replies", path: files.inbox, reader: "text" });
+  store.grant("work-inbox", inbox.id, ["read"]);
+  void verifyConnection(store, inbox.id, office.sourceContext());
   const schedule = responsibilities.get("work-schedule")!;
   const item = (key: string, title: string, detail: string, urgency: "urgent" | "today" | "this_week" | "fyi", needsOperator = true) =>
     store.upsertItem({ responsibilityId: schedule, sourceKey: key, sourceVersion: "v1", title, detail, urgency, needsOperator, expiresAt: null }).item;
@@ -47,7 +84,7 @@ export function seedDemoOffice(office: Office) {
     item("evt-4471", "Planning overlaps your client review", "Anna moved Q4 planning to 10:00. Choose another time for Mia’s review.", "urgent"),
     item("evt-4519", "1:1 with Erik on Friday", "Erik wants to discuss the on-call rota.", "this_week"),
   ];
-  for (const [index, program] of [CONFLICT_EXAMPLE, FOLLOW_UP_EXAMPLE].entries()) {
+  for (const [index, program] of programs.slice(0, 2).entries()) {
     const source = reported[index]!;
     store.addView({ kind: "reply", title: source.title, program, decisionItemId: source.id, agentId: "work-schedule", runId: null, outside: "ask" });
   }
@@ -132,13 +169,13 @@ export function startDemoActivity(office: Office, everyMs = 20_000): () => void 
 }
 
 /** The sample responder uses only the known fixture records, in order of urgency. */
-export function sampleReader(store: Office["store"]) {
+export function sampleReader(store: Office["store"], programs: readonly string[] = samplePrograms) {
   return () => {
     const open = store.listItems().filter(item => item.needsOperator && (item.state === "open" || item.state === "new"));
-    for (const [sourceKey, program] of [["evt-4471", CONFLICT_EXAMPLE], ["evt-4519", FOLLOW_UP_EXAMPLE]] as const) {
+    for (const [sourceKey, program] of [["evt-4471", programs[0]!], ["evt-4519", programs[1]!]] as const) {
       const item = open.find(item => item.sourceKey === sourceKey);
       if (item) return { title: item.title, decisionItemId: item.id, program };
     }
-    return null;
+    return { title: "Quiet morning", program: programs[2]! };
   };
 }
