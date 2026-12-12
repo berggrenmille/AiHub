@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { Agent, Responsibility, StaffReader } from "@aihub/shared";
+import { itemsWaiting } from "../../lib/today.ts";
 import { clip, errandOf, type Errand } from "../../lib/assignments.ts";
 import { hashSeed, lookFor, type Look } from "../../lib/avatar.ts";
 import { daylightAt, stockholmTime } from "../../lib/daylight.ts";
@@ -43,7 +44,8 @@ const MAX_SCALE = 2.5;
 
 export function OfficeFloor({ state, now, decisions, selectedId, onSelectAgent, onOpenChat, onOpenToday, onOpenMeeting }: OfficeFloorProps) {
   const supervisorLimit = state.office?.supervisorLimit ?? 4;
-  const layout = useMemo(() => layoutOffice(state.agents, supervisorLimit), [state.agents, supervisorLimit]);
+  const hasMeeting = state.meetings.some(m => m.state === "running" || m.state === "waiting");
+  const layout = useMemo(() => layoutOffice(state.agents, hasMeeting), [state.agents, hasMeeting]);
   const looks = useLooks(state.agents);
   const daylight = daylightAt(new Date(now));
   const local = stockholmTime(new Date(now));
@@ -102,15 +104,52 @@ export function OfficeFloor({ state, now, decisions, selectedId, onSelectAgent, 
   const seated = useMemo(() => new Set(layout.seats.map((seat) => seat.agentId)), [layout.seats]);
   const { visits, answers } = useQuestionMoments(state.assignments, seated, state.loaded, still);
   const { arriving, leaving } = useComings(state.agents, layout.seats, looks, lanyards, state.loaded);
-  const { viewportRef, scale } = useFitScale(layout.width, layout.height);
+  const { viewportRef, scale, compact } = useFitScale(layout.width, layout.height);
 
   const chiefSeat = chief ? layout.seats.find((seat) => seat.agentId === chief.id) : undefined;
   const chiefTalking = chief ? speechOf(chief.id, state.streaming, state.runs) !== null && !inMeeting.has(chief.id) : false;
 
+  const waiting = itemsWaiting(state.items);
+  const needFor = (agent: Agent, presence: Presence) => {
+    const responsibility = responsibilityOf.get(agent.id);
+    const count = responsibility ? itemCounts.get(responsibility.id)?.count ?? 0 : 0;
+    const first = waiting.find(item => item.responsibilityId === responsibility?.id);
+    const view = first && Object.values(state.views).find(v => v.decisionItemId === first.id);
+    if (view && !asks.some(ask => ask.agentId === agent.id)) {
+      return { text: view.program.includes("ScheduleChoice") ? "Review clash" : "Review reply", full: first.title, count, opens: "today" as const };
+    }
+    return needOf(agent.id, presence, asks, count);
+  };
+  const hire = state.agents.filter(agent => agent.role === "supervisor").length < supervisorLimit;
+  if (compact) return (
+    <section className={s.compact} aria-label="Office floor" ref={viewportRef}>
+      {meeting && <button className="button" onClick={() => onOpenMeeting(meeting.id)}>Join {meeting.title}</button>}
+      {layout.seats.map(seat => {
+        const agent = state.agents.find(a => a.id === seat.agentId);
+        const look = looks.get(seat.agentId);
+        if (!agent || !look) return null;
+        const presence = presenceOf(agent, state.runs, now);
+        const role = responsibilityOf.get(agent.id);
+        const need = needFor(agent, presence);
+        return <article key={agent.id} className={s.person} data-chief={agent === chief}>
+          <button onClick={() => onSelectAgent(agent.id)}>
+            <Workstation look={look} presence={presence} talking={false} grand={agent === chief} away={inMeeting.has(agent.id)} />
+            <strong>{agent.name}</strong>
+            <span>{role?.title ?? agent.title}</span>
+            <small>{inMeeting.has(agent.id) ? "In a meeting" : STATE_LABELS[presence]}</small>
+          </button>
+          {agent === chief ? <button className="button" onClick={decisions ? () => onOpenToday() : onOpenChat}>{decisions ? chiefNeedLine(decisions) : `Chat with ${agent.name}`}</button>
+            : need && <button className={s.mobileNeed} onClick={() => need.opens === "today" ? onOpenToday(role?.id) : onSelectAgent(agent.id)}>{need.text}</button>}
+        </article>;
+      })}
+      {hire && <button className="button" onClick={onOpenChat}>Discuss a new hire</button>}
+    </section>
+  );
+
   return (
     <section className={s.viewport} aria-label="Office floor" ref={viewportRef}>
       <div className={s.canvas} style={{ width: layout.width * scale, height: layout.height * scale }}>
-        <div className={s.world} style={{ width: layout.width, height: layout.height, transform: `scale(${scale})` }}>
+        <div className={s.world} style={{ width: layout.width, height: layout.height, transform: `scale(${scale})`, "--zoom": scale } as CSSProperties}>
           <FloorPlan
             layout={layout}
             daylight={daylight}
@@ -119,6 +158,7 @@ export function OfficeFloor({ state, now, decisions, selectedId, onSelectAgent, 
             clock={{ hour: Math.floor(local.hour), minute: Math.floor((local.hour % 1) * 60) }}
           />
 
+          {hire && <button className={s.hire} style={{ left: layout.lounge.x + 54, top: layout.door.y - 56 }} onClick={onOpenChat}>+ Discuss a new hire</button>}
           {layout.pods.map((pod) => {
             if (!pod.supervisorId) return null;
             const responsibility = responsibilityOf.get(pod.supervisorId);
@@ -153,9 +193,8 @@ export function OfficeFloor({ state, now, decisions, selectedId, onSelectAgent, 
             const visit = meetingTitle ? null : (visits.find((candidate) => candidate.askerId === agent.id) ?? null);
             const answer = answers.find((candidate) => candidate.ownerId === agent.id) ?? null;
             const responsibility = responsibilityOf.get(agent.id);
-            const items = responsibility ? (itemCounts.get(responsibility.id)?.count ?? 0) : 0;
             // The Chief of Staff's own bubble counts what waits in her chat; others say what they need themselves.
-            const need = agent.role === "chief_of_staff" ? null : needOf(agent.id, presence, asks, items);
+            const need = agent.role === "chief_of_staff" ? null : needFor(agent, presence);
             return (
               <StationButton
                 key={agent.id}
@@ -179,7 +218,7 @@ export function OfficeFloor({ state, now, decisions, selectedId, onSelectAgent, 
             );
           })}
 
-          <MeetingRoom room={layout.meetingRoom} meeting={meeting} seats={tableSeats} looks={looks} nameOf={nameOf} speaker={speaker} arriving={gathering} onOpen={onOpenMeeting} />
+          {meeting && <MeetingRoom room={layout.meetingRoom} meeting={meeting} seats={tableSeats} looks={looks} nameOf={nameOf} speaker={speaker} arriving={gathering} onOpen={onOpenMeeting} />}
 
           {still && <QuestionThreads assignments={state.assignments} seats={layout.seats} width={layout.width} height={layout.height} />}
 
@@ -484,6 +523,7 @@ function useGathering(tableSeats: MeetingSeat[], desks: Seat[], loaded: boolean)
 /** Scales the floor to fit its viewport, within limits; past the minimum, the viewport scrolls. */
 function useFitScale(width: number, height: number) {
   const viewportRef = useRef<HTMLElement>(null);
+  const [compact, setCompact] = useState(false);
   const [scale, setScale] = useState(1);
   useLayoutEffect(() => {
     const viewport = viewportRef.current;
@@ -492,6 +532,7 @@ function useFitScale(width: number, height: number) {
       const style = getComputedStyle(viewport);
       const availableW = viewport.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
       const availableH = viewport.clientHeight - Number.parseFloat(style.paddingTop) - Number.parseFloat(style.paddingBottom);
+      setCompact(availableW < 760);
       const next = Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.min(availableW / width, availableH / height)));
       setScale((current) => (Math.abs(current - next) < 0.005 ? current : next));
     };
@@ -500,7 +541,7 @@ function useFitScale(width: number, height: number) {
     observer.observe(viewport);
     return () => observer.disconnect();
   }, [width, height]);
-  return { viewportRef, scale };
+  return { viewportRef, scale, compact };
 }
 
 export type { Presence };

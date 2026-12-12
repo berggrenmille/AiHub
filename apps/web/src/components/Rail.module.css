@@ -205,10 +205,18 @@
     border-top: 1px solid var(--k-line);
   }
 
-  .brand,
-  .more {
-    display: none;
+  .brand, .chevron, .group[hidden] { display: none; }
+  .more { flex: 1; margin: 0; padding: 0; border: 0; }
+  .more > button { position: relative; z-index: 81; }
+  .backdrop { position: fixed; inset: 0; z-index: 80; background: #10132055; border: 0; }
+  .more .group:not([hidden]) {
+    position: fixed; z-index: 82; bottom: 66px; left: 10px; right: 10px; padding: 12px;
+    background: var(--k-panel); border: 1px solid var(--k-line); border-radius: 20px;
+    display: grid; max-height: 70vh; overflow-y: auto;
   }
+  .more .group .item { flex-direction: row; gap: 12px; height: 46px; padding: 0 12px; }
+  .more .group .label { font-size: 16px; }
+
 
   .group {
     display: flex;

@@ -85,7 +85,7 @@ describe("office layout", () => {
       agent("w3", { role: "worker", managerId: "schedule" }),
       agent("stray", { role: "worker", managerId: "gone" }),
     ];
-    const layout = layoutOffice(agents, 8);
+    const layout = layoutOffice(agents);
     assert.deepEqual(layout.seats.map((s) => s.agentId).sort(), agents.map((a) => a.id).sort());
     const seat = (id: string) => layout.seats.find((s) => s.agentId === id)!;
     assert.equal(seat("chief").size, "large");
@@ -95,12 +95,9 @@ describe("office layout", () => {
     for (const id of ["w1", "w2", "w3"]) assert.equal(seat(id).podId, "pod-schedule");
     assert.equal(seat("stray").podId, null, "a worker without a supervisor gets a hot desk");
 
-    // Up to the supervisor limit, the rest are vacant pods, four to a row past six.
-    assert.equal(layout.pods.length, 8);
-    assert.equal(layout.pods.filter((p) => p.supervisorId === null).length, 6);
-    assert.equal(new Set(layout.pods.map((p) => p.y)).size, 2);
-    // Three workers take two rows of two desks, so one desk is spare.
-    assert.equal(layout.pods[0]!.spareDesks.length, 1);
+    assert.equal(layout.pods.length, 2);
+    assert.ok(layout.pods.every(pod => pod.supervisorId && !pod.spareDesks.length));
+    assert.equal(new Set(layout.pods.map(pod => pod.y)).size, 1);
 
     const rects = layout.seats.map((s) => ({ x: s.x, y: s.y, ...STATION[s.size] }));
     for (let a = 0; a < rects.length; a++) {
@@ -109,20 +106,20 @@ describe("office layout", () => {
     for (const r of rects) assert.ok(r.x >= 0 && r.x + r.w <= layout.width && r.y + r.h <= layout.height);
   });
 
-  it("seats a new worker at a spare desk in its supervisor's pod", () => {
-    const before = layoutOffice([chief, agent("schedule")], 8);
+  it("adds a desk for a new worker in its supervisor's pod", () => {
+    const before = layoutOffice([chief, agent("schedule")]);
     const pod = before.pods.find((p) => p.supervisorId === "schedule")!;
-    assert.equal(pod.spareDesks.length, 2);
-    const after = layoutOffice([chief, agent("schedule"), agent("w1", { role: "worker", managerId: "schedule" })], 8);
+    assert.equal(pod.spareDesks.length, 0);
+    const after = layoutOffice([chief, agent("schedule"), agent("w1", { role: "worker", managerId: "schedule" })]);
     const seat = after.seats.find((s) => s.agentId === "w1")!;
-    assert.deepEqual([seat.x, seat.y, seat.size, seat.podId], [pod.spareDesks[0]!.x, pod.spareDesks[0]!.y, "small", pod.id]);
-    assert.equal(after.pods.find((p) => p.supervisorId === "schedule")!.spareDesks.length, 1);
+    assert.deepEqual([seat.size, seat.podId], ["small", pod.id]);
+    assert.equal(after.pods.find((p) => p.supervisorId === "schedule")!.spareDesks.length, 0);
   });
 
   it("gives a worker who reports to the Chief of Staff, such as a toolsmith, a hot desk in the lounge", () => {
     const staff = [chief, agent("schedule"), agent("reading", { hiredAt: "2026-11-07T16:01:00.000Z" })];
     const ada = agent("ada", { role: "worker", managerId: "chief", hiredAt: "2026-11-07T17:00:00.000Z" });
-    const layout = layoutOffice([...staff, ada], 8);
+    const layout = layoutOffice([...staff, ada]);
     const seat = layout.seats.find((s) => s.agentId === "ada")!;
     assert.deepEqual([seat.size, seat.podId], ["small", null]);
 
@@ -134,7 +131,7 @@ describe("office layout", () => {
     for (const pod of layout.pods) assert.ok(!overlaps(desk, pod), pod.id);
 
     // Nobody else moves as the toolsmith comes and goes, so the walk in and out lines up.
-    const before = layoutOffice(staff, 8);
+    const before = layoutOffice(staff);
     for (const other of before.seats) assert.deepEqual(layout.seats.find((s) => s.agentId === other.agentId), other);
     assert.deepEqual(layout.lounge.y, before.lounge.y);
 
@@ -147,20 +144,20 @@ describe("office layout", () => {
 
   it("makes room for more supervisors than the limit", () => {
     const supervisors = Array.from({ length: 14 }, (_, index) => agent(`s${index}`));
-    const layout = layoutOffice([chief, ...supervisors], 8);
+    const layout = layoutOffice([chief, ...supervisors]);
     assert.equal(layout.pods.length, 14);
     assert.ok(layout.pods.every((p) => p.supervisorId !== null));
   });
 
-  it("adds pods a row at a time, up to four by four", () => {
-    const pods = (count: number) => layoutOffice([chief, ...Array.from({ length: count }, (_, index) => agent(`s${index}`))], 16).pods.length;
-    assert.deepEqual([pods(0), pods(5), pods(7), pods(8), pods(11), pods(12), pods(16)], [8, 8, 8, 12, 12, 16, 16]);
+  it("adds a pod per supervisor, up to four by four", () => {
+    const pods = (count: number) => layoutOffice([chief, ...Array.from({ length: count }, (_, index) => agent(`s${index}`))]).pods.length;
+    assert.deepEqual([pods(0), pods(5), pods(7), pods(8), pods(11), pods(12), pods(16)], [1, 5, 7, 8, 11, 12, 16]);
   });
 
   it("fits sixteen supervisors on four rows, a row only as tall as its workers need, with the meeting room under them", () => {
     const supervisors = Array.from({ length: 16 }, (_, index) => agent(`s${index}`, { hiredAt: `2026-11-07T16:${String(index).padStart(2, "0")}:00.000Z` }));
     const helper = agent("w1", { role: "worker", managerId: "s5" });
-    const layout = layoutOffice([chief, ...supervisors, helper], 16);
+    const layout = layoutOffice([chief, ...supervisors, helper]);
     assert.equal(layout.pods.length, 16);
     assert.ok(layout.pods.every((p) => p.supervisorId !== null));
     assert.equal(new Set(layout.pods.map((p) => p.x)).size, 4);
@@ -176,7 +173,7 @@ describe("office layout", () => {
     for (const pod of layout.pods) {
       for (const desk of pod.spareDesks) assert.ok(desk.y + STATION.small.h <= pod.y + pod.h, `a spare desk spills out of ${pod.id}`);
     }
-    assert.equal(layout.pods.find((p) => p.supervisorId === "s5")!.spareDesks.length, 1, "the worker's row has its desks");
+    assert.equal(layout.pods.find((p) => p.supervisorId === "s5")!.spareDesks.length, 0);
     assert.equal(layout.pods.find((p) => p.supervisorId === "s0")!.spareDesks.length, 0);
     const room = layout.meetingRoom;
     assert.ok(layout.pods.every((p) => p.y + p.h <= room.y), "the meeting room is under the hall");
@@ -185,7 +182,7 @@ describe("office layout", () => {
   });
 
   it("seats a meeting along the table, the chair in the middle, closing up so the whole office fits", () => {
-    const room = layoutOffice([chief], 16).meetingRoom;
+    const room = layoutOffice([chief]).meetingRoom;
     const table = meetingTable(room);
     const few = meetingSeats(room, "chief", ["a", "b"]);
     assert.deepEqual(few.map((seat) => seat.agentId), ["a", "chief", "b"]);
@@ -204,7 +201,7 @@ describe("office layout", () => {
 
 describe("walking", () => {
   const chief = agent("chief", { role: "chief_of_staff", managerId: null });
-  const layout = layoutOffice([chief, agent("schedule"), agent("w1", { role: "worker", managerId: "schedule" })], 8);
+  const layout = layoutOffice([chief, agent("schedule"), agent("w1", { role: "worker", managerId: "schedule" })]);
   const seat = (id: string) => layout.seats.find((s) => s.agentId === id)!;
 
   it("stands up where the seated figure was", () => {

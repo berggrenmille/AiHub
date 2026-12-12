@@ -69,7 +69,7 @@ const TABLE_TOP = 92;
 
 const byHire = (a: Agent, b: Agent) => a.hiredAt.localeCompare(b.hiredAt) || a.id.localeCompare(b.id);
 
-export function layoutOffice(agents: Agent[], supervisorLimit: number): OfficeLayout {
+export function layoutOffice(agents: Agent[], showMeeting = true): OfficeLayout {
   const chiefs = agents.filter((agent) => agent.role === "chief_of_staff").sort(byHire);
   const supervisors = agents.filter((agent) => agent.role === "supervisor").sort(byHire);
   const workers = agents.filter((agent) => agent.role === "worker").sort(byHire);
@@ -82,26 +82,23 @@ export function layoutOffice(agents: Agent[], supervisorLimit: number): OfficeLa
     else hotDesk.push(worker);
   }
 
-  // Pods for everyone and at least one to spare, in whole rows of four and at least two rows, up to
-  // the cap: a small office isn't a hall of empty pods, and a full one is four by four.
-  const limit = Math.max(supervisorLimit, 1);
-  const columns = limit > 6 ? 4 : 3;
-  const wanted = Math.max(Math.ceil((supervisors.length + 1) / columns), 2) * columns;
-  const slots = Math.max(supervisors.length, Math.min(limit, wanted));
+  // One pod per team. The lounge holds the single hiring action.
+  const slots = Math.max(1, supervisors.length);
+  const columns = slots <= 4 ? Math.min(2, slots) : slots <= 6 ? 3 : 4;
   const rows = Math.ceil(slots / columns);
-  const podTop = rows > 2 ? POD_TOP_CROWDED : POD_TOP;
-  const hall: Rect = { x: LEFT_WING + GAP, y: WALL + MARGIN, w: FLOOR_WIDTH - LEFT_WING - GAP - MARGIN, h: 0 };
+  const width = columns <= 2 ? 1080 : FLOOR_WIDTH;
+  const podTop = rows > 2 ? POD_TOP_CROWDED : POD_TOP + 16;
+  const hall: Rect = { x: LEFT_WING + GAP, y: WALL + MARGIN, w: width - LEFT_WING - GAP - MARGIN, h: 0 };
   const podW = Math.floor((hall.w - GAP * (columns - 1)) / columns);
-  // Each row is as tall as its pods' workers need. Up to two rows, every pod shows a row of spare
-  // desks; past that, a row without workers is just the supervisors' desks, so sixteen pods still fit.
   const rowWorkerRows = Array.from({ length: rows }, (_, row) => {
     const inRow = supervisors.slice(row * columns, (row + 1) * columns);
-    return Math.max(rows > 2 ? 0 : 1, ...inRow.map((supervisor) => Math.ceil((team.get(supervisor.id)?.length ?? 0) / WORKERS_PER_ROW)));
+    return Math.max(0, ...inRow.map((supervisor) => Math.ceil((team.get(supervisor.id)?.length ?? 0) / WORKERS_PER_ROW)));
   });
-  const rowHeights = rowWorkerRows.map((workerRows) => podTop + STATION.medium.h + (workerRows ? 8 + workerRows * WORKER_ROW : 14));
+  const rowHeights = rowWorkerRows.map(workerRows =>
+    Math.max(rows < 3 ? 304 : 0, podTop + STATION.medium.h + (workerRows ? 8 + workerRows * WORKER_ROW : 14)));
   const rowTops = rowHeights.map((_, row) => hall.y + rowHeights.slice(0, row).reduce((sum, h) => sum + h + GAP, 0));
   hall.h = rowHeights.reduce((sum, h) => sum + h, 0) + (rows - 1) * GAP;
-  const meetingRoom: Rect = { x: hall.x, y: hall.y + hall.h + GAP, w: hall.w, h: MEETING_H };
+  const meetingRoom: Rect = { x: hall.x, y: hall.y + hall.h + GAP, w: hall.w, h: showMeeting ? MEETING_H : 0 };
 
   const chiefRoom: Rect = { x: MARGIN, y: WALL + MARGIN, w: LEFT_WING - MARGIN, h: 330 };
   const loungeTop = chiefRoom.y + chiefRoom.h + GAP;
@@ -141,7 +138,7 @@ export function layoutOffice(agents: Agent[], supervisorLimit: number): OfficeLa
     if (!supervisor) continue;
     seats.push({ agentId: supervisor.id, x: pod.x + (pod.w - STATION.medium.w) / 2, y: pod.y + podTop, size: "medium", podId: pod.id });
     const members = team.get(supervisor.id) ?? [];
-    const desks = rowWorkerRows[row]! * WORKERS_PER_ROW;
+    const desks = members.length;
     const deskGap = Math.max(4, Math.min(24, pod.w - WORKERS_PER_ROW * STATION.small.w - 8));
     const rowW = WORKERS_PER_ROW * STATION.small.w + (WORKERS_PER_ROW - 1) * deskGap;
     for (let desk = 0; desk < desks; desk++) {
@@ -164,7 +161,7 @@ export function layoutOffice(agents: Agent[], supervisorLimit: number): OfficeLa
     });
   });
 
-  return { width: FLOOR_WIDTH, height, wall: WALL, chiefRoom, lounge, hall, meetingRoom, door, pods, seats };
+  return { width, height, wall: WALL, chiefRoom, lounge, hall, meetingRoom, door, pods, seats };
 }
 
 /** A place at the meeting table: the top-left of a 100 × 100 frame around the seated figure, and its scale. */

@@ -32,9 +32,23 @@ const MORE_KEY = "aihub.rail.more";
 export function Rail(props: RailProps) {
   const { page, onPage, today } = props;
   const moreId = useId();
+  const [phone, setPhone] = useState(() => matchMedia("(max-width: 640px)").matches);
+  const [sheet, setSheet] = useState(false);
+  useEffect(() => {
+    const query = matchMedia("(max-width: 640px)");
+    const change = () => { setPhone(query.matches); setSheet(false); };
+    query.addEventListener("change", change);
+    return () => query.removeEventListener("change", change);
+  }, []);
+  useEffect(() => {
+    if (!sheet) return;
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") setSheet(false); };
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, [sheet]);
   // The quiet group stays folded until the operator opens it, or goes to something inside it.
-  const inside = page === "chats" || page === "notes" || page === "dashboards" || props.assignmentsOpen;
-  const [more, setMore] = useState(() => {
+  const inside = page === "chats" || page === "notes" || (phone && page === "dashboards") || props.assignmentsOpen;
+  const [expanded, setMore] = useState(() => {
     try {
       return localStorage.getItem(MORE_KEY) === "1";
     } catch {
@@ -44,7 +58,9 @@ export function Rail(props: RailProps) {
   useEffect(() => {
     if (inside) setMore(true);
   }, [inside]);
+  const more = phone ? sheet : expanded;
   const toggleMore = () => {
+    if (phone) return setSheet(!sheet);
     const next = !more;
     setMore(next);
     try {
@@ -55,7 +71,7 @@ export function Rail(props: RailProps) {
   };
   const link = (target: Page, icon: IconName, label: string, badge?: Badge) => (
     <li>
-      <button type="button" className={s.item} aria-current={page === target ? "page" : undefined} onClick={() => onPage(target)} title={label}>
+      <button type="button" className={s.item} aria-current={page === target ? "page" : undefined} onClick={() => { setSheet(false); onPage(target); }} title={label}>
         <Icon name={icon} size={19} />
         <span className={s.label}>{label}</span>
         {badge && <CountBadge {...badge} />}
@@ -74,7 +90,9 @@ export function Rail(props: RailProps) {
         {link("today", "sun", "Today", { count: today.waiting, tone: "ask", label: `${today.waiting} need${today.waiting === 1 ? "s" : ""} you` })}
         {link("mandates", "policy", "Mandates")}
         {link("ledger", "journal", "Ledger")}
+        {!phone && link("dashboards", "dashboard", "Dashboards")}
       </ul>
+      {sheet && <button aria-label="Close more" className={s.backdrop} onClick={() => setSheet(false)} />}
       <div className={s.more}>
         <button
           type="button"
@@ -92,19 +110,20 @@ export function Rail(props: RailProps) {
         <ul id={moreId} className={s.group} hidden={!more}>
           {link("chats", "chats", "Chats", { count: props.unread, label: `${props.unread} unread` })}
           <li>
-            <button type="button" className={s.item} aria-pressed={props.assignmentsOpen} onClick={props.onToggleAssignments} title="Assignments: questions and tasks between staff">
+            <button type="button" className={s.item} aria-pressed={props.assignmentsOpen} onClick={() => { setSheet(false); props.onToggleAssignments(); }} title="Assignments: questions and tasks between staff">
               <Icon name="task" size={19} />
               <span className={s.label}>Assignments</span>
               <CountBadge count={props.assignments} label={`${props.assignments} open`} />
             </button>
           </li>
           {link("notes", "notes", "Notes")}
-          {link("dashboards", "dashboard", "Dashboards")}
+          {phone && link("dashboards", "dashboard", "Dashboards")}
+          {phone && link("settings", "settings", "Settings", props.settings)}
         </ul>
       </div>
-      <ul className={cx(s.group, s.bottom)}>
+      {!phone && <ul className={cx(s.group, s.bottom)}>
         {link("settings", "settings", "Settings", props.settings.count > 0 ? { count: props.settings.count, tone: "ask", label: props.settings.label } : undefined)}
-      </ul>
+      </ul>}
     </nav>
   );
 }

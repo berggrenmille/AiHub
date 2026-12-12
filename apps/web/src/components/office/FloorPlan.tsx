@@ -121,12 +121,13 @@ export const FloorPlan = memo(function FloorPlan({ layout, daylight, podColors, 
       )}
 
       {/* The meeting room; the table and those at it are MeetingRoom's */}
+      {meetingRoom.h > 0 && <g>
       <rect x={meetingRoom.x} y={meetingRoom.y} width={meetingRoom.w} height={meetingRoom.h} rx={14} fill="url(#k-carpet)" />
       <Plant x={meetingRoom.x + meetingRoom.w - 52} y={meetingRoom.y + meetingRoom.h - 58} size={1.05} />
       <MeetingWalls room={meetingRoom} />
       <text x={meetingRoom.x + 20} y={meetingRoom.y + meetingRoom.h - 14} className={s.roomLabel}>
         Meeting room
-      </text>
+      </text></g>}
 
       {/* Night falls over everything a little */}
       <rect width={width} height={height} rx={22} fill="#0a0d18" style={{ opacity: "calc(0.18 * var(--k-night))" }} pointerEvents="none" />

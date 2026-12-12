@@ -908,3 +908,31 @@ button.meetingRoom:focus-visible {
     transform: none;
   }
 }
+
+.hire, .mobileNeed {
+  font: inherit; font-size: 15px; border: 1px solid var(--border-strong); border-radius: 12px;
+  color: var(--text); background: var(--surface); padding: 10px 16px; cursor: pointer;
+}
+.hire { position: absolute; z-index: 4; width: 202px; }
+.hire:hover { border-color: var(--text); }
+.compact {
+  flex: 1; min-height: 0; min-width: 0; overflow-y: auto;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;
+  padding: 14px; align-content: start; background: var(--surface-2);
+}
+.compact > button, .person[data-chief=true] { grid-column: 1 / -1; }
+.person {
+  padding: 12px; background: var(--surface); border-radius: 16px; border: 1px solid var(--border);
+  display: flex; flex-direction: column; justify-content: space-between; gap: 8px; align-items: center;
+}
+.person > button:first-child { width: 100%; background: none; border: 0; color: var(--text); font: inherit; display: grid; justify-items: center; gap: 4px; cursor: pointer; }
+.person svg { width: 100%; max-width: 135px; height: auto; }
+.person strong { font-size: 17px; }
+.person span, .person small { font-size: 14px; overflow-wrap: anywhere; }
+.person small { color: var(--muted); }
+.mobileNeed { padding: 10px; background: #faad72; color: #382414; font-weight: 650; }
+.world .plateName, .world .floorBubble { font-size: clamp(14px, 14px / var(--zoom), 19px); }
+.world .plateLine { font-size: clamp(12px, 13px / var(--zoom), 17px); }
+.world .station:not([data-size=small]) .plate {
+  width: 120%; left: -10%; top: 87%; min-height: 45px; height: auto; padding: 5px 8px;
+}
