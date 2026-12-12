@@ -113,7 +113,7 @@ export function tokenFrom(setCookie: string | string[] | undefined): string | nu
   for (const line of [setCookie ?? []].flat()) {
     const [pair] = line.split(";");
     const [name, ...value] = (pair ?? "").trim().split("=");
-    if (name === TOKEN_COOKIE && value.length) return value.join("=") || null;
+    if ((name === TOKEN_COOKIE || /^aihub_token_\d+$/.test(name!)) && value.length) return value.join("=") || null;
   }
   return null;
 }

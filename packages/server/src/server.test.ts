@@ -130,6 +130,16 @@ describe("HTTP server", () => {
     assert.equal((await session("none")).statusCode, 200);
   });
 
+  it("keeps the session valid when a second loopback office shares its cookie jar", async () => {
+    ({ app } = await server(7421));
+    const host = "127.0.0.1:7421";
+    const session = await app.inject({ url: "/api/session", headers: { host, "sec-fetch-site": "same-origin" } });
+    const pair = String(session.headers["set-cookie"]).split(";")[0];
+    assert.equal(pair, `aihub_token_7421=${TOKEN}`);
+    const response = await app.inject({ url: "/api/state", headers: { host, cookie: `aihub_token=another; ${pair}` } });
+    assert.equal(response.statusCode, 200);
+  });
+
   it("forbids framing", async () => {
     ({ app } = await server());
 

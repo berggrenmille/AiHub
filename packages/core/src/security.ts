@@ -73,6 +73,8 @@ export function installToken(store: Store): string {
 
 export function registerLoopbackGuards(app: FastifyInstance, options: LoopbackGuardOptions) {
   const expected = Buffer.from(options.token);
+  // Cookies are shared across loopback ports. Native clients still send the original name.
+  const sessionName = () => options.port() === 7420 ? TOKEN_COOKIE : `${TOKEN_COOKIE}_${options.port()}`;
 
   app.addHook("onRequest", async (request, reply) => {
     reply.header("x-frame-options", "DENY");
@@ -95,9 +97,9 @@ export function registerLoopbackGuards(app: FastifyInstance, options: LoopbackGu
     // The matched route's pattern, not the raw URL, so no spelling of a path can skip the check.
     const route = request.routeOptions.url ?? "";
     if (route.startsWith("/api/") && !PUBLIC_PATHS.has(route)) {
-      const token = Buffer.from(cookie(request, TOKEN_COOKIE) ?? "");
+      const token = Buffer.from(cookie(request, sessionName()) ?? cookie(request, TOKEN_COOKIE) ?? "");
       if (token.length !== expected.length || !timingSafeEqual(token, expected)) {
-        return reply.code(401).send({ error: "Missing or invalid AiHub token. Reload the page." });
+        return reply.code(401).send({ error: "Missing or invalid Kontor token. Reload the page." });
       }
     }
   });
@@ -107,11 +109,11 @@ export function registerLoopbackGuards(app: FastifyInstance, options: LoopbackGu
   app.get("/api/session", async (request, reply) => {
     const site = request.headers["sec-fetch-site"];
     if (site !== "same-origin" && site !== "none") {
-      return reply.code(403).send({ error: "The AiHub token is only given to the AiHub page" });
+      return reply.code(403).send({ error: "The Kontor token is only given to the Kontor page" });
     }
     reply.header(
       "set-cookie",
-      `${TOKEN_COOKIE}=${options.token}; Path=/api; HttpOnly; SameSite=Strict; Max-Age=${10 * 365 * 24 * 3600}`,
+      `${sessionName()}=${options.token}; Path=/api; HttpOnly; SameSite=Strict; Max-Age=${10 * 365 * 24 * 3600}`,
     );
     return { ok: true };
   });
