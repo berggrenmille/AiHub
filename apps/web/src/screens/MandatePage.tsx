@@ -451,7 +451,7 @@ function RulesRow({ effect, mandate, services, onSave }: { effect: MandateRule["
                 {rule.text}<br /><small>{rule.operations.join(", ")} · all matching requests</small>
                 {rule.upTo && <span className={s.muted}> · up to {LEVEL_NAMES[rule.upTo]}</span>}
               </span>
-              <Button variant="quiet" size="s" disabled={removing !== null} onClick={() => remove(rule)} aria-label={`Remove "${rule.text}<br /><small>{rule.operations.join(", ")} · all matching requests</small>"`}>
+              <Button variant="quiet" size="s" disabled={removing !== null} onClick={() => remove(rule)} aria-label={`Remove "${rule.text}"`}>
                 {removing === rule.id ? "Removing…" : "Remove"}
               </Button>
             </li>
@@ -482,6 +482,10 @@ function RulesRow({ effect, mandate, services, onSave }: { effect: MandateRule["
               </Field>
             )}
           </div>
+          {operations.trim() && <p className={s.muted}>
+            {effect === "may" ? "May allow" : "Blocks"} every matching call to {operations}, including requests with a different recipient.
+            Unlisted operations keep their current rules. Reach and service grants still apply.
+          </p>}
           <FormButtons busy={busy} error={error} onCancel={() => setAdding(false)} save="Add" />
         </form>
       ) : (

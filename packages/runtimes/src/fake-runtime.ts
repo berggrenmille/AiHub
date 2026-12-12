@@ -27,7 +27,10 @@ export const echo: Responder = async (input, options) => {
  * For working on the UI without Codex (`AIHUB_RUNTIME=fake`): streams slowly enough to watch,
  * and calls the first offered tool when the message asks for it, such as "who is on staff? use a tool".
  */
-export const demo: Responder = async (input, options) => {
+type SampleDecision = { title: string; program: string; decisionItemId: number };
+type ReadSample = () => SampleDecision | null;
+export const demo: Responder = (input, options) => sampleTurn(input, options);
+async function sampleTurn(input: string, options: RunTurnOptions, read?: ReadSample): Promise<TurnResult> {
   if (/^Today is \S+\. The numbers cover the \d+ days/.test(input)) return review(input, options);
   // Staff notes come first in the input, so the meeting setting is found on its own line.
   if (/^A meeting .* called: /m.test(input)) return meetingTurn(input, options);
@@ -72,13 +75,14 @@ export const demo: Responder = async (input, options) => {
   if (called?.ok) {
     text = "I've called a meeting with everyone. Its conclusion comes to you as a card.";
   } else if (delegated === null && /\b(clash|conflict|follow.up|quiet morning|what needs me)\b/i.test(lastLine)) {
-    const quiet = /quiet morning/i.test(lastLine);
+    const requested = /what needs me/i.test(lastLine) && read ? read() : undefined;
+    const quiet = requested === null || /quiet morning/i.test(lastLine);
     const follow = /follow.up/i.test(lastLine);
     const title = quiet ? "Quiet morning" : follow ? "Friday’s agenda" : "Client review";
     const program = quiet ? 'root = Stack([Heading("Nothing waiting"), Text("10:00 · Q4 planning. Bring your notes. Next check at 13:00.")])'
       : follow ? FOLLOW_UP_EXAMPLE : CONFLICT_EXAMPLE;
-    const result = await options.onToolCall({ name: "aihub_show_view", arguments: { title, program } });
-    text = result.ok ? `Sample · ${title}` : "I couldn’t prepare that preview.";
+    const result = await options.onToolCall({ name: "aihub_show_view", arguments: requested ?? { title, program } });
+    text = result.ok ? `Sample · ${requested?.title ?? title}` : "I couldn’t prepare that preview.";
   } else if (delegated === null && /\bdashboard\b/i.test(lastLine)) {
     // Views, without Codex: "make me a dashboard", or "show me a chart".
     const outcome = await options.onToolCall({ name: "aihub_save_dashboard", arguments: { title: "The office at a glance", program: DASHBOARD_EXAMPLE } });
@@ -591,22 +595,22 @@ function projectDemo(context: ContextOptions): TurnResult {
 }
 
 /** Demo replies, or project work for a turn in a project copy. */
-function demoIn(runtime: FakeRuntime): FakeRuntime["respond"] {
-  return (input, options) => (runtime.turnContext?.profile === "workspace" ? Promise.resolve(projectDemo(runtime.turnContext)) : demo(input, options));
+function demoIn(runtime: FakeRuntime, read?: ReadSample): FakeRuntime["respond"] {
+  return (input, options) => (runtime.turnContext?.profile === "workspace" ? Promise.resolve(projectDemo(runtime.turnContext)) : sampleTurn(input, options, read));
 }
 
 /** The fake office for working on the UI: demo replies, and a sign-in that takes a moment, as in a browser. */
-export function demoRuntime(): FakeRuntime {
+export function demoRuntime(read?: ReadSample): FakeRuntime {
   const runtime = new FakeRuntime();
-  runtime.respond = demoIn(runtime);
+  runtime.respond = demoIn(runtime, read);
   runtime.connectors.signInDelayMs = 3_000;
   runtime.signInDelayMs = 3_000;
   return runtime;
 }
 
 /** Claude in the fake office: its own models and sign-in, and the same demo replies. */
-export function demoClaudeRuntime(): FakeRuntime {
+export function demoClaudeRuntime(read?: ReadSample): FakeRuntime {
   const runtime = Object.assign(new FakeRuntime("session"), { catalog: FAKE_CLAUDE_MODELS, signInHint: "Sign in to Claude from Models in Settings.", signInTakesCode: true });
-  runtime.respond = demoIn(runtime);
+  runtime.respond = demoIn(runtime, read);
   return runtime;
 }

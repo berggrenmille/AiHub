@@ -4,7 +4,7 @@ import { join } from "node:path";
 import pkg from "../package.json" with { type: "json" };
 import { loadConfig } from "./config.ts";
 import { Office } from "@aihub/core/office";
-import { seedDemoOffice, startDemoActivity } from "./demo.ts";
+import { sampleReader, seedDemoOffice, startDemoActivity } from "./demo.ts";
 import { askHealth } from "./instance.ts";
 import { LogFile, sendOutputTo } from "./log-file.ts";
 import { NO_PLATFORM } from "@aihub/core/platform";
@@ -46,7 +46,7 @@ const runtime = codex
       { name: CODEX, runtime: codex, home: true },
       { name: CLAUDE, runtime: new ClaudeRuntime({ claudeHome: config.claudeHome, cli: pinnedClaudeCommand(config.root) }), modelPrefix: "claude-" },
     )
-  : new MixedRuntime({ name: CODEX, runtime: demoRuntime() }, { name: CLAUDE, runtime: demoClaudeRuntime(), modelPrefix: "claude-" });
+  : new MixedRuntime({ name: CODEX, runtime: demoRuntime(sampleReader(store)) }, { name: CLAUDE, runtime: demoClaudeRuntime(sampleReader(store)), modelPrefix: "claude-" });
 // Kontor reaches MCP servers itself, with sign-ins sealed by the system for the operator's account; ChatGPT
 // apps stay with Codex. The fake office keeps its fake services.
 const connectors = codex
@@ -153,7 +153,7 @@ process.on("SIGHUP", () => void stop());
 async function startSample() {
   const root = mkdtempSync(join(tmpdir(), "kontor-tour-"));
   const store = new Store(join(root, "sample.db"));
-  const runtime = demoRuntime();
+  const runtime = demoRuntime(sampleReader(store));
   const office = new Office({ store, runtime, vaultDir: join(root, "notes"), platform: NO_PLATFORM, workDir: join(root, "work") });
   const app = await buildServer({ office, version: pkg.version, token: installToken(store), webRoot, sampleOffice: true, logger: false });
   const close = async () => {

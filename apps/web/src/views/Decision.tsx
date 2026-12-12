@@ -87,7 +87,7 @@ export function DraftView() {
   }
   return <div className={s.review}>
     <label>Reply to {plan.draft.to}
-      <textarea rows={3} value={body} maxLength={4000} disabled={busy}
+      <textarea rows={2} value={body} maxLength={4000} disabled={busy}
         onChange={event => setEdits({ ...edits, [time]: event.target.value })} />
     </label>
     {error && <p role="alert">{error}</p>}

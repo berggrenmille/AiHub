@@ -42,3 +42,8 @@
   .review button.primary { width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { .track i { transition: none; } }
+
+.tour { border-top: 2px solid var(--border-strong); padding: 18px 0; font-size: 15px; line-height: 1.5; }
+.tour p { margin: 8px 0 14px; color: var(--muted); }
+.panel :global(.view-frame) { border: none; padding: 0; margin: 12px 0; font-size: 15px; }
+.panel .review textarea { field-sizing: content; min-height: 70px; }

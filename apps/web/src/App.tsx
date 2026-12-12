@@ -691,7 +691,14 @@ export function App() {
               />
             )}
             {page === "today" && (
-              <TodayPage itemCount={waiting.length} reviewCount={reviews.length}
+              <TodayPage
+                tour={state.sampleOffice && chief && <section className={reviewStyles.tour}>
+                  <strong>Try the sample office</strong>
+                  <p>Review Mia’s message. Choose a time, edit the reply and save it locally. Undo is in the Ledger.</p>
+                  <p>Ask {chief.name} the same question after each decision to see how the answer changes.</p>
+                  <button className="button" onClick={() => askStaff(chief.id, "What needs me?")}>What needs me?</button>
+                </section>}
+                itemCount={waiting.length} reviewCount={reviews.length}
                 asks={state.asks}
                 receipts={state.receipts}
                 mandates={state.mandates}
@@ -714,6 +721,7 @@ export function App() {
                 {reviews.map(({ item, view }, index) => {
                   const content = <>
                     <p>{item.detail}</p>
+                    {item.link && <a target="_blank" rel="noopener noreferrer" href={item.link}>Open source record</a>}
                     <ViewFrame view={view} items={state.items} actions={{ resolve: commands.resolve, dismiss: commands.dismiss, ask: text => askStaff(view.agentId, text) }} />
                     <div className={reviewStyles.row}>
                       <button className="link-button" onClick={() => askStaff(view.agentId, `About "${item.title}": `)}>Ask {agentName(view.agentId)}</button>

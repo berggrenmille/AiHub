@@ -1764,10 +1764,11 @@ export class Store {
   // The caller commits the receipt, draft and queue transition in the same transaction.
   saveDraft(view: View, draft: LocalDraft) {
     const item = view.decisionItemId ? this.getItem(view.decisionItemId) : null;
+    if (view.decisionItemId && !item) return false;
     if (item) {
       const current = this.findItem(item.responsibilityId, item.sourceKey);
       const pinned = this.db.prepare("SELECT decision_version FROM views WHERE id = ?").get(view.id);
-      if (!current || current.sourceVersion !== pinned?.decision_version || !this.closeItem(item.id, "resolved", `Local draft ${draft.receiptId}`)) return false;
+      if (!current || !current.needsOperator || current.sourceVersion !== pinned?.decision_version || !this.closeItem(item.id, "resolved", `Local draft ${draft.receiptId}`)) return false;
     }
     this.db.prepare("INSERT INTO local_drafts (view_id, receipt_id, draft, previous_state) VALUES (?, ?, ?, ?)")
       .run(view.id, draft.receiptId, JSON.stringify(draft), item?.state ?? null);

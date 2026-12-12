@@ -130,3 +130,15 @@ export function startDemoActivity(office: Office, everyMs = 20_000): () => void 
   timer.unref();
   return () => clearInterval(timer);
 }
+
+/** The sample responder uses only the known fixture records, in order of urgency. */
+export function sampleReader(store: Office["store"]) {
+  return () => {
+    const open = store.listItems().filter(item => item.needsOperator && (item.state === "open" || item.state === "new"));
+    for (const [sourceKey, program] of [["evt-4471", CONFLICT_EXAMPLE], ["evt-4519", FOLLOW_UP_EXAMPLE]] as const) {
+      const item = open.find(item => item.sourceKey === sourceKey);
+      if (item) return { title: item.title, decisionItemId: item.id, program };
+    }
+    return null;
+  };
+}

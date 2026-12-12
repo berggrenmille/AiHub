@@ -71,7 +71,7 @@ button.name:focus-visible {
   color: var(--k-muted);
 }
 
-.undone .what {
+.undone .what summary {
   color: var(--k-muted);
   text-decoration: line-through;
 }

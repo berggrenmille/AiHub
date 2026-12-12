@@ -25,6 +25,7 @@ const SHOWN = 8;
 const NAMED = 4;
 
 interface TodayPageProps {
+  tour?: ReactNode;
   itemCount: number;
   reviewCount: number;
   asks: Ask[];
@@ -152,8 +153,9 @@ export function TodayPage(props: TodayPageProps) {
 
       </div>
 
-      {(next.length > 0 || line || spent.length > 0) && (
+      {(props.tour || next.length > 0 || line || spent.length > 0) && (
         <aside className={s.side} aria-label="Next and spent today">
+          {props.tour}
           {next.length > 0 && (
             <section aria-labelledby="next-title">
               <h2 id="next-title" className={s.heading}>
