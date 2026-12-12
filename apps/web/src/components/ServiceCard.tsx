@@ -8,7 +8,7 @@ import { UnsafeGrants } from "./UnsafeGrants.tsx";
 
 // A proposed service, in the Chief of Staff's chat (DESIGN.md › Connectors and capabilities): what it
 // reaches and how. The operator approves it here, then connects the app at ChatGPT or signs in to the
-// MCP server, and AiHub checks it. Signing in happens at the service: AiHub never sees a password.
+// MCP server, and Kontor checks it. Signing in happens at the service: Kontor never sees a password.
 
 interface ServiceCardProps {
   service: Service | undefined;
@@ -117,7 +117,7 @@ export function ServiceCard({ service, intro, onApprove, onDecline, onSignIn, on
             </p>
           )}
           {service.kind === "remote_mcp" && (
-            <p className="tiny muted">Once approved, you sign in to it from this card if it asks. AiHub keeps the sign-in, sealed for your Windows account, and never sees your password.</p>
+            <p className="tiny muted">Once approved, you sign in to it from this card if it asks. Kontor keeps the sign-in, sealed for your Windows account, and never sees your password.</p>
           )}
           <div className="button-row">
             <button type="submit" className="button primary" disabled={busy !== null || missing.length > 0} title={missing.length ? `Tick “${missing[0]!.what}” first` : undefined}>
@@ -235,7 +235,7 @@ export function ServiceActions({ service, onSignIn, onRefresh }: { service: Serv
           <a href={signInUrl} target="_blank" rel="noreferrer">
             Open it again
           </a>{" "}
-          if no tab opened. AiHub checks the service once you're done.
+          if no tab opened. Kontor checks the service once you're done.
         </p>
       )}
       {error && (

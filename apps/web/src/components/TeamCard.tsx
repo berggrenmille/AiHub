@@ -140,7 +140,7 @@ export function TeamCard({ team, intro, proposals, readers, services, models, on
                     <p>
                       <Icon name="code" size={15} /> <strong>{project.name}</strong>{" "}
                       <span className="muted small">
-                        {project.projectId ? "already in AiHub" : project.path ? project.path : pending ? "" : "a new project"}
+                        {project.projectId ? "already in Kontor" : project.path ? project.path : pending ? "" : "a new project"}
                       </span>
                     </p>
                     {pending && !project.projectId && !project.path && (

@@ -16,6 +16,7 @@ import s from "./TopBar.module.css";
 // the daemon reports spending; the Chief of Staff's chat; whether something is wrong; and the time.
 
 interface TopBarProps {
+  sample?: boolean;
   /** On the Office page: the staff list's toggle, and who is here. */
   floor: { rosterOpen: boolean; onToggleRoster(): void; supervisors: number; helpers: number; working: number } | null;
   /** Things waiting for the operator: asks, decisions, and items. Opens Today. */
@@ -44,6 +45,7 @@ export function TopBar(props: TopBarProps) {
   const { floor, waiting, chief } = props;
   return (
     <header className={s.bar}>
+      {props.sample && <strong className={s.sample}>Sample data</strong>}
       {floor && (
         <>
           <IconButton label={floor.rosterOpen ? "Hide the staff list" : "Show the staff list"} aria-pressed={floor.rosterOpen} onClick={floor.onToggleRoster} size="s">

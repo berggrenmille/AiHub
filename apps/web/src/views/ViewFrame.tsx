@@ -1,5 +1,6 @@
 import "./no-devtools.ts";
 import { Component, lazy, Suspense, useCallback, useMemo, useState, type ReactNode } from "react";
+import { ReviewProvider } from "./Decision.tsx";
 import { Renderer, type ActionEvent, type OpenUIError } from "@openuidev/react-lang";
 import { DATA_TOOL_NAMES, viewLanguage } from "@aihub/views";
 import type { Item, View } from "@aihub/shared";
@@ -95,7 +96,7 @@ export function ViewFrame({ view, items, actions, askTarget = "the chat box" }: 
           return;
         }
         default:
-          setStatus({ text: "That button does nothing AiHub knows.", tone: "error" });
+          setStatus({ text: "That button does nothing Kontor knows.", tone: "error" });
       }
     },
     [actions, items, askTarget],
@@ -115,7 +116,9 @@ export function ViewFrame({ view, items, actions, askTarget = "the chat box" }: 
               <DashboardRenderer response={view.program} onAction={onAction} toolProvider={toolProvider} onError={onError} />
             </Suspense>
           ) : (
-            <Renderer response={view.program} library={viewRenderLibrary} onAction={onAction} toolProvider={toolProvider} onError={onError} />
+            <ReviewProvider key={view.id + view.updatedAt} view={view}>
+              <Renderer response={view.program} library={viewRenderLibrary} onAction={onAction} toolProvider={toolProvider} onError={onError} />
+            </ReviewProvider>
           )}
         </ViewBoundary>
         {problems.length > 0 && (

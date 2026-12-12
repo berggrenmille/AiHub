@@ -59,6 +59,7 @@ export interface ServerOptions {
    */
   onQuit?: () => void;
   /** The API runtime's providers, set up under /api/providers. Left out where the daemon runs fakes. */
+  sampleOffice?: boolean;
   apiProviders?: ProviderRoutesOptions;
 }
 
@@ -200,7 +201,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     });
   }
 
-  app.get("/api/state", async (): Promise<StateSnapshot> => office.snapshot());
+  app.get("/api/state", async (): Promise<StateSnapshot> => ({ ...await office.snapshot(), sampleOffice: !!options.sampleOffice }));
 
   app.post("/api/chat", async (request, reply) => {
     const body = ChatBody.safeParse(request.body);

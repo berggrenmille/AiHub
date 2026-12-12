@@ -72,7 +72,7 @@ export function Welcome({ chief, accounts, signIn, onSend, onSkip }: WelcomeProp
       <header className="welcome-top">
         <span className="rail-brand">
           <Logo />
-          <span>AiHub</span>
+          <span>Kontor</span>
         </span>
       </header>
       <main className={`welcome${blocked ? " signing-in" : ""}`} aria-labelledby="welcome-title">
@@ -88,7 +88,7 @@ export function Welcome({ chief, accounts, signIn, onSend, onSkip }: WelcomeProp
         {blocked && (
           <section className="welcome-signin" aria-labelledby="welcome-signin-title">
             <h2 id="welcome-signin-title">First, sign in to a model plan</h2>
-            <p className="muted small">Your staff think with it. Its own page takes your password, in a new tab; AiHub never sees it.</p>
+            <p className="muted small">Your staff think with it. Its own page takes your password, in a new tab; Kontor never sees it.</p>
             <ul className="plain-list">
               {signedOut.map((account) => (
                 <SignInRow key={account.provider} account={account} actions={signIn} />

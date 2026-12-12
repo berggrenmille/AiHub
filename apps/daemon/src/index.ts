@@ -34,8 +34,7 @@ const token = installToken(store);
 // Kontor's own loop, or on Codex or Claude, which also do project work. The API providers come first,
 // so one with a key gives the office its default. The fake office has Codex and Claude, as fakes.
 const codex = config.fakeRuntime ? null : new CodexRuntime({ command: pinnedCodexCommand(config.root), codexHome: config.codexHome });
-// The fake office keeps its vault's key in the clear, so the API key settings can be tried there
-// with nothing sealed by the operator's account. Its staff still run on the fakes.
+// No provider routes or live connectors are exposed by the sample office.
 const vault = new CredentialVault(store, codex ? platformProtector() : unprotectedKey());
 const apiSettings = new VaultProviderSettings(vault, store);
 const apiRuntimes = PROVIDERS.map((info) => new ApiRuntime({ provider: info.id, settings: apiSettings, contextsDir: join(config.dataDir, "api-contexts") }));
@@ -74,7 +73,8 @@ const app = await buildServer({
   webRoot,
   logger: log ? { level: "info", stream: log } : true,
   onQuit: config.shell ? () => void quit() : undefined,
-  apiProviders: { runtimes: apiRuntimes, settings: apiSettings, onChange: () => void office.refreshRuntimeStatus().catch(() => {}) },
+  sampleOffice: config.fakeRuntime,
+  apiProviders: config.fakeRuntime ? undefined : { runtimes: apiRuntimes, settings: apiSettings, onChange: () => void office.refreshRuntimeStatus().catch(() => {}) },
 });
 
 // Claim the port before the office starts, since starting closes out runs a daemon left unfinished:

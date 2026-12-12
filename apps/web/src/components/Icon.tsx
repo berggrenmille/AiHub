@@ -1,4 +1,4 @@
-// Line icons, drawn for AiHub on a 24 × 24 grid. Decorative: pair each with visible or hidden text.
+// Line icons, drawn for Kontor on a 24 × 24 grid. Decorative: pair each with visible or hidden text.
 
 export type IconName =
   | "office"

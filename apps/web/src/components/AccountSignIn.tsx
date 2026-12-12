@@ -3,7 +3,7 @@ import type { AccountSignInResponse, AccountStatus } from "@aihub/shared";
 import { errorText } from "../api.ts";
 
 // Signing in to a model provider, for the model accounts panel and the first encounter: the
-// provider's own page takes the password in a new tab, and AiHub waits for it to finish.
+// provider's own page takes the password in a new tab, and Kontor waits for it to finish.
 
 export interface AccountSignInActions {
   onSignIn(provider: string): Promise<AccountSignInResponse>;

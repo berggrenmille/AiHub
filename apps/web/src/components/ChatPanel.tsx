@@ -541,7 +541,7 @@ function MessageView(props: MessageViewProps) {
   if (message.kind === "notice") {
     return (
       <li className="message message-notice">
-        <span className="visually-hidden">AiHub notice: </span>
+        <span className="visually-hidden">Kontor notice: </span>
         <p>
           <Icon name="warning" size={14} /> {message.body} <span className="muted">· {time}</span>
         </p>

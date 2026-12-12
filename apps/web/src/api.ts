@@ -538,3 +538,7 @@ export function removeProvider(provider: string): Promise<ApiProviderStatus> {
 export function testProvider(provider: string): Promise<ProviderTestResult> {
   return request<ProviderTestResult>(`/api/providers/${encodeURIComponent(provider)}/test`, json("POST", {}));
 }
+
+export function saveDraft(id: string, input: import("@aihub/shared").DraftInput) {
+  return request<import("@aihub/shared").LocalDraft>(`/api/views/${encodeURIComponent(id)}/draft`, json("POST", input));
+}

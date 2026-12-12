@@ -209,3 +209,6 @@
     padding: 0 5px;
   }
 }
+
+.sample { font-size: 13px; white-space: nowrap; padding: 5px 8px; border-radius: 6px; background: var(--surface-3); }
+@media (max-width: 500px) { .sample { padding: 0; font-size: 12px; background: none; } }

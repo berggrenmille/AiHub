@@ -25,6 +25,8 @@ const SHOWN = 8;
 const NAMED = 4;
 
 interface TodayPageProps {
+  itemCount: number;
+  reviewCount: number;
   asks: Ask[];
   receipts: Receipt[];
   mandates: Mandate[];
@@ -57,7 +59,9 @@ export function TodayPage(props: TodayPageProps) {
   const next = useMemo(() => nextScheduled(mandates, now), [mandates, now]);
   const spent = useMemo(() => spendByAgent(props.runs, now), [props.runs, now]);
   const line = spendingLine(props.spending);
-  const count = waiting.length + props.decisions.length;
+  const actionable = waiting.length + props.decisions.length + props.reviewCount;
+  const items = props.itemCount - props.reviewCount;
+  const count = actionable + items;
 
   const agentOf = (agentId: string) => agents.find((agent) => agent.id === agentId);
   const mandateById = (mandateId: string | null) => (mandateId ? mandates.find((mandate) => mandate.id === mandateId) : undefined);
@@ -74,6 +78,7 @@ export function TodayPage(props: TodayPageProps) {
         <section aria-labelledby="waiting-title">
           <h2 id="waiting-title" className={s.heading}>
             Waiting for you <Badge count={count} tone="ask" label={`${count} waiting`} />
+            {count > 0 && <span className={s.count}>{actionable} decision{actionable === 1 ? "" : "s"} · {items} item{items === 1 ? "" : "s"}</span>}
           </h2>
           {count === 0 && <EmptyState title="Nobody is waiting for you." />}
           {waiting.map((ask) => (
@@ -99,6 +104,7 @@ export function TodayPage(props: TodayPageProps) {
           )}
         </section>
 
+        {props.children}
         {held.length > 0 && (
           <section aria-labelledby="held-title">
             <h2 id="held-title" className={s.heading}>
@@ -114,13 +120,13 @@ export function TodayPage(props: TodayPageProps) {
 
         <section aria-labelledby="done-title">
           <h2 id="done-title" className={s.heading}>
-            Done since 18:00 yesterday {done.length > 0 && <span className={s.count}>{done.length}</span>}
+            Recent activity {done.length > 0 && <span className={s.count}>{done.length}</span>}
           </h2>
           {done.length === 0 ? (
             <p className={s.none}>Nothing yet.</p>
           ) : (
             <ReceiptList
-              label="Done since 18:00 yesterday"
+              label="Recent activity"
               receipts={done.slice(0, SHOWN)}
               agents={agents}
               nameOf={nameOf}
@@ -144,7 +150,6 @@ export function TodayPage(props: TodayPageProps) {
           )}
         </section>
 
-        {props.children}
       </div>
 
       {(next.length > 0 || line || spent.length > 0) && (
@@ -170,7 +175,7 @@ export function TodayPage(props: TodayPageProps) {
           {(line || spent.length > 0) && (
             <section aria-labelledby="spent-title">
               <h2 id="spent-title" className={s.heading}>
-                Spent today
+                Estimated today
               </h2>
               <ul className={`${s.table} ${s.spent}`}>
                 {spent.slice(0, NAMED).map(({ agentId, usd }) => {

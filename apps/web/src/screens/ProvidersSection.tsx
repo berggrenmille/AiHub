@@ -7,7 +7,7 @@ import { TextInput } from "../ui/Field.tsx";
 import { cx } from "../ui/cx.ts";
 import s from "./ProvidersSection.module.css";
 
-// Settings › API keys: the model providers AiHub calls itself (GET /api/providers). A cloud provider
+// Settings › API keys: the model providers Kontor calls itself (GET /api/providers). A cloud provider
 // takes a key, which goes to the daemon and is never sent back; a local server takes its address.
 // Each can be tested with one small call.
 

@@ -1834,7 +1834,7 @@ export class Store {
       ? (this.db.prepare(`SELECT * FROM views WHERE message_id IN (${marks}) ORDER BY created_at, rowid`).all(...messageIds) as Row[]).map(toView)
       : [];
     const decisions = this.db.prepare(`SELECT views.* FROM views JOIN items ON items.id = views.decision_item_id
-      WHERE items.state IN ('new','open') AND items.source_version = views.decision_version ORDER BY views.rowid DESC`).all() as Row[];
+      WHERE (items.state IN ('new','open') OR EXISTS (SELECT 1 FROM local_drafts d WHERE d.view_id = views.id)) AND items.source_version = views.decision_version ORDER BY views.rowid DESC`).all() as Row[];
     return [...this.dashboards(), ...shown.filter(view => !view.decisionItemId), ...decisions.map(toView)];
   }
 

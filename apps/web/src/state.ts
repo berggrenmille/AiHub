@@ -95,6 +95,8 @@ export interface OfficeState {
   /** Null until the first snapshot arrives. */
   office: OfficeStats | null;
   /** Dashboards, and the views shown under messages, by ID. */
+  drafts: import("@aihub/shared").LocalDraft[];
+  sampleOffice: boolean;
   views: Record<string, View>;
   /** Services AiHub reaches outside accounts through, newest first. */
   services: Service[];
@@ -158,6 +160,7 @@ export const initialOfficeState: OfficeState = {
   departed: [],
   notes: [],
   office: null,
+  drafts: [], sampleOffice: false,
   views: {},
   services: [],
   serviceGrants: [],
@@ -246,6 +249,7 @@ function applySnapshot(state: OfficeState, snapshot: StateSnapshot): OfficeState
     departed: [],
     notes: snapshot.notes ?? [],
     office: snapshot.office ?? null,
+    drafts: snapshot.drafts ?? [], sampleOffice: !!snapshot.sampleOffice,
     views: Object.fromEntries((snapshot.views ?? []).map((view) => [view.id, view])),
     services: [...(snapshot.services ?? [])].sort(newestFirst),
     serviceGrants: snapshot.serviceGrants ?? [],
@@ -357,6 +361,10 @@ function applyEvent(state: OfficeState, event: DaemonEvent): OfficeState {
     }
     case "office":
       return { ...state, office: event.office };
+    case "draft": {
+      const remaining = state.drafts.filter(draft => draft.viewId !== event.viewId);
+      return { ...state, drafts: event.draft ? [event.draft, ...remaining] : remaining };
+    }
     case "view": {
       const existing = state.views[event.view.id];
       if (existing && existing.updatedAt > event.view.updatedAt) return state;

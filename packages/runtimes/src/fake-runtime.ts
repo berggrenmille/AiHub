@@ -1,6 +1,6 @@
 import { appendFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { DASHBOARD_EXAMPLE, REPLY_EXAMPLE } from "@aihub/views";
+import { CONFLICT_EXAMPLE, FOLLOW_UP_EXAMPLE, DASHBOARD_EXAMPLE, REPLY_EXAMPLE } from "@aihub/views";
 import { FAKE_MAIL_URL, FakeConnectors } from "./fake-connectors.ts";
 import {
   ContextUnavailableError,
@@ -71,13 +71,21 @@ export const demo: Responder = async (input, options) => {
       : null;
   if (called?.ok) {
     text = "I've called a meeting with everyone. Its conclusion comes to you as a card.";
+  } else if (delegated === null && /\b(clash|conflict|follow.up|quiet morning|what needs me)\b/i.test(lastLine)) {
+    const quiet = /quiet morning/i.test(lastLine);
+    const follow = /follow.up/i.test(lastLine);
+    const title = quiet ? "Quiet morning" : follow ? "Friday’s agenda" : "Client review";
+    const program = quiet ? 'root = Stack([Heading("Nothing waiting"), Text("10:00 · Q4 planning. Bring your notes. Next check at 13:00.")])'
+      : follow ? FOLLOW_UP_EXAMPLE : CONFLICT_EXAMPLE;
+    const result = await options.onToolCall({ name: "aihub_show_view", arguments: { title, program } });
+    text = result.ok ? `Sample · ${title}` : "I couldn’t prepare that preview.";
   } else if (delegated === null && /\bdashboard\b/i.test(lastLine)) {
     // Views, without Codex: "make me a dashboard", or "show me a chart".
     const outcome = await options.onToolCall({ name: "aihub_save_dashboard", arguments: { title: "The office at a glance", program: DASHBOARD_EXAMPLE } });
-    text = `Here is a dashboard of the office: its runs, and what waits on you. ${outcome.text}`;
+    text = outcome.ok ? "The office at a glance shows runs and open inbox items." : "I couldn’t save the dashboard.";
   } else if (delegated === null && /\b(chart|view)\b/i.test(lastLine)) {
     const outcome = await options.onToolCall({ name: "aihub_show_view", arguments: { title: "Electricity today", program: REPLY_EXAMPLE } });
-    text = `Electricity is cheapest early in the morning. ${outcome.text}`;
+    text = outcome.ok ? "Electricity is cheapest early in the morning." : "I couldn’t draw the chart.";
   } else if (delegated === null && /\bweb search\b/i.test(lastLine)) {
     // "Give Elin and Nils web search": an office change, made at once or left on a card for the operator.
     const roster = await options.onToolCall({ name: "aihub_get_roster", arguments: {} });

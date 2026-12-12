@@ -300,7 +300,7 @@ export function AccessPanel(props: AccessPanelProps) {
           <h3 id={`${id}-tools`}>
             <Icon name="list" size={16} /> Staff tools
           </h3>
-          <p className="tiny muted">The AiHub tools each kind of run gets, as the gateway gives them. The gateway checks every call again.</p>
+          <p className="tiny muted">The Kontor tools each kind of run gets, as the gateway gives them. The gateway checks every call again.</p>
           {toolsError && <p className="form-error small">{toolsError}</p>}
           {tools === null && !toolsError && <p className="muted small">Reading…</p>}
           {tools && (

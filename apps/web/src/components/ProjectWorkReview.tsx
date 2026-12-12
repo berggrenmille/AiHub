@@ -116,7 +116,7 @@ export function ProjectWorkReview({ assignment }: { assignment: Assignment }) {
               {"\n"}
             </span>
           ))}
-          {diff.truncated && <span className="muted">… The rest is longer than AiHub shows. Open the branch in your editor to see it all.</span>}
+          {diff.truncated && <span className="muted">… The rest is longer than Kontor shows. Open the branch in your editor to see it all.</span>}
         </pre>
       )}
     </section>

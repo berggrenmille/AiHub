@@ -1,4 +1,5 @@
 import { createContext, useContext, useId, useState, type ReactNode } from "react";
+import { ScheduleView, EvidenceView, DraftView } from "./Decision.tsx";
 import { createLibrary, useStateField, useTriggerAction, type ComponentRenderer } from "@openuidev/react-lang";
 import {
   VIEW_ACTIONS,
@@ -29,7 +30,7 @@ import type { View } from "@aihub/shared";
 import { buttonEffect, imageSource, siteOf, webUrl } from "../lib/views.ts";
 import { asArray, Chart } from "./charts.tsx";
 
-// How AiHub draws each view component (DESIGN.md › Views). The schemas come from @aihub/views, the
+// How Kontor draws each view component (DESIGN.md › Views). The schemas come from @aihub/views, the
 // same ones the daemon checks programs against; only the drawing is here. Programs are checked, but
 // values a dashboard's queries fill in are only known at runtime, so every renderer takes what it
 // gets and draws what it can.
@@ -302,6 +303,7 @@ const Part: ComponentRenderer = () => null;
 
 // Each renderer takes its own component's props.
 const RENDERERS: Record<string, ComponentRenderer<any>> = {
+  ScheduleChoice: ScheduleView, SourceMessage: EvidenceView, ReplyDraft: DraftView,
   Text: TextView,
   Heading: HeadingView,
   Badge: BadgeView,
@@ -322,7 +324,7 @@ const RENDERERS: Record<string, ComponentRenderer<any>> = {
   Tabs: TabsView,
 };
 
-/** The view library with AiHub's renderers: the same components, actions and functions the daemon checks against. */
+/** The view library with Kontor's renderers: the same components, actions and functions the daemon checks against. */
 export const viewRenderLibrary = createLibrary({
   components: VIEW_COMPONENTS.map((component) => ({ ...component, component: RENDERERS[component.name] ?? Part })),
   actions: VIEW_ACTIONS,

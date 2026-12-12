@@ -270,7 +270,7 @@ function MeetingMessage({ message, personOf, outcome, waiting, onApprove, onEnd,
   if (message.kind === "notice") {
     return (
       <li className="message message-notice">
-        <span className="visually-hidden">AiHub notice: </span>
+        <span className="visually-hidden">Kontor notice: </span>
         <p>
           <Icon name="warning" size={14} /> {message.body} <span className="muted">· {time}</span>
         </p>
@@ -284,7 +284,7 @@ function MeetingMessage({ message, personOf, outcome, waiting, onApprove, onEnd,
         <p>
           <Portrait look={lookFor(person?.avatar ?? "someone")} size={16} animated={false} />
           <span>
-            {/* A pass AiHub made, such as at the standup for someone with nothing new, took no turn. */}
+            {/* A pass Kontor made, such as at the standup for someone with nothing new, took no turn. */}
             {person?.name ?? "Someone"} passed{message.runId === null ? " without a turn" : ""}: {message.body}
           </span>
           <span className="muted"> · {time}</span>

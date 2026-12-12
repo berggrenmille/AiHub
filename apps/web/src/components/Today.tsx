@@ -70,7 +70,7 @@ export function TodayItems(props: TodayProps) {
 
   return (
     <div className="today-view" ref={pageRef}>
-      <section className="today-block" aria-labelledby="needs-title">
+      {total > 0 && <section className="today-block" aria-labelledby="needs-title">
         <h2 id="needs-title" className="today-heading">
           Items for you {total > 0 && <span className="count-badge tone-open">{total}</span>}
         </h2>
@@ -95,7 +95,7 @@ export function TodayItems(props: TodayProps) {
                         now={now}
                         focused={focus === item.responsibilityId}
                         from={responsibility ? `${responsibility.title}${ownerId ? ` · ${props.nameOf(ownerId)}` : ""}` : null}
-                        onDiscuss={ownerId ? () => props.onDiscuss(ownerId, `About "${item.title}": `) : null}
+                        onDiscuss={ownerId ? () => props.onDiscuss(ownerId, `Help me with "${item.title}". If a reply is useful, use aihub_show_view with decisionItemId ${item.id} to prepare a draft in Today. Use only confirmed details. ${item.detail}`) : null}
                         onDismiss={props.onDismiss}
                         onResolve={props.onResolve}
                       />
@@ -112,7 +112,7 @@ export function TodayItems(props: TodayProps) {
             )}
           </>
         )}
-      </section>
+      </section>}
 
       <section className="today-block" aria-labelledby="briefing-title">
         <h2 id="briefing-title" className="today-heading">

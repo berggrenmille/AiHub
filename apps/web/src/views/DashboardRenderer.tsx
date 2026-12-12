@@ -3,11 +3,11 @@ import { ThemeProvider, type ThemeProviderProps } from "@openuidev/dashboard-lib
 import { Renderer, type RendererProps } from "@openuidev/react-lang";
 import { dashboardLibrary } from "@aihub/views/dashboard-library";
 
-// A dashboard written with OpenUI's dashboard library (DESIGN.md › Views), drawn in AiHub's colours.
+// A dashboard written with OpenUI's dashboard library (DESIGN.md › Views), drawn in Kontor's colours.
 // The library and its charts load the first time a dashboard shows, apart from views under messages.
-// Everything it draws comes from this install: it fetches nothing but AiHub's own data tools.
+// Everything it draws comes from this install: it fetches nothing but Kontor's own data tools.
 
-/** The library's colours, as AiHub's: its theme variables, which follow the light or dark theme. */
+/** The library's colours, as Kontor's: its theme variables, which follow the light or dark theme. */
 const AIHUB_TOKENS: ThemeProviderProps["lightTheme"] = {
   page: "transparent",
   surface: "var(--surface)",

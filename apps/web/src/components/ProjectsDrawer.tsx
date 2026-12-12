@@ -114,9 +114,9 @@ function ProjectRow({
             </button>
           </span>
         ) : (
-          <button type="button" className="icon-button" title={`Remove ${project.name} from AiHub`} onClick={() => setConfirming(true)}>
+          <button type="button" className="icon-button" title={`Remove ${project.name} from Kontor`} onClick={() => setConfirming(true)}>
             <Icon name="trash" size={16} />
-            <span className="visually-hidden">Remove {project.name} from AiHub</span>
+            <span className="visually-hidden">Remove {project.name} from Kontor</span>
           </button>
         )}
       </div>

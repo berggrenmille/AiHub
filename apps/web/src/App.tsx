@@ -17,6 +17,9 @@ import { ProfileCard } from "./components/ProfileCard.tsx";
 import { Rail, type Badge, type Page, type Theme } from "./components/Rail.tsx";
 import { SettingsPage, type SettingsSection } from "./components/SettingsPage.tsx";
 import { Roster } from "./components/Roster.tsx";
+import { Drafts, DraftShelf } from "./views/Drafts.tsx";
+import { ViewFrame } from "./views/LazyViewFrame.tsx";
+import reviewStyles from "./views/Decision.module.css";
 import { TodayItems } from "./components/Today.tsx";
 import { LedgerPage } from "./screens/LedgerPage.tsx";
 import { MandatePage, type MandateActions } from "./screens/MandatePage.tsx";
@@ -70,7 +73,7 @@ export function App() {
   useEffect(() => {
     if (loaded) commands.loadModels().catch(() => undefined);
   }, [commands, loaded]);
-  const [page, setPage] = useState<Page>("office");
+  const [page, setPage] = useState<Page>(() => window.matchMedia("(max-width: 680px)").matches ? "today" : "office");
   const [drawer, setDrawer] = useState<Drawer>(null);
   // The chat the drawer or the Chats page shows. Null shows the Chief of Staff's general chat.
   const [chatId, setChatId] = useState<string | null>(null);
@@ -142,6 +145,13 @@ export function App() {
   const asks = useMemo(() => asksWaiting(state.asks), [state.asks]);
   // Everything that waits for the operator: asks, decisions in the Chief of Staff's chat, and items.
   const needsYou = asks.length + decisions.length + waiting.length;
+  const reviews = useMemo(() => {
+    const linked = Object.values(state.views).filter(v => v.decisionItemId).sort((a,b) => b.updatedAt.localeCompare(a.updatedAt));
+    return waiting.flatMap(item => {
+      const view = linked.find(v => v.decisionItemId === item.id);
+      return view ? [{ item, view }] : [];
+    }).sort((a, b) => Number(b.item.responsibilityId === todayFocus) - Number(a.item.responsibilityId === todayFocus));
+  }, [waiting, state.views, todayFocus]);
   const floorCounts = useMemo(() => {
     let supervisors = 0;
     let helpers = 0;
@@ -202,7 +212,7 @@ export function App() {
 
   // Workers who have left still have names: their assignments keep them.
   const agentName = useCallback(
-    (agentId: string | null) => (agentId ? (nameOf(agentId, state.agents, state.assignments) ?? agentId) : "AiHub"),
+    (agentId: string | null) => (agentId ? (nameOf(agentId, state.agents, state.assignments) ?? agentId) : "Kontor"),
     [state.agents, state.assignments],
   );
 
@@ -607,6 +617,7 @@ export function App() {
     .map((agentId) => chatPartner(state.conversations.find((conversation) => conversation.agentId === agentId && conversation.kind === "general") ?? state.conversations.find((conversation) => conversation.agentId === agentId)!, state.agents, lastSeen).agent);
 
   return (
+    <Drafts.Provider value={state.drafts}>
     <div className={`app${drawer ? " with-drawer" : ""}`}>
       <Rail
         page={page}
@@ -619,7 +630,7 @@ export function App() {
         settings={settingsWaiting}
       />
       <div className="app-column">
-        <TopBar
+        <TopBar sample={state.sampleOffice}
           floor={page === "office" ? { rosterOpen, onToggleRoster: () => setRosterOpen((open) => !open), ...floorCounts } : null}
           waiting={{ count: needsYou, onOpen: () => goTo("today") }}
           spending={state.spending}
@@ -675,7 +686,7 @@ export function App() {
               />
             )}
             {page === "today" && (
-              <TodayPage
+              <TodayPage itemCount={waiting.length} reviewCount={reviews.length}
                 asks={state.asks}
                 receipts={state.receipts}
                 mandates={state.mandates}
@@ -694,9 +705,26 @@ export function App() {
                 onOpenLedger={() => openLedger()}
                 onOpenMandate={openMandate}
               >
+                <DraftShelf />
+                {reviews.map(({ item, view }, index) => {
+                  const content = <>
+                    <p>{item.detail}</p>
+                    <ViewFrame view={view} items={state.items} actions={{ resolve: commands.resolve, dismiss: commands.dismiss, ask: text => askStaff(view.agentId, text) }} />
+                    <div className={reviewStyles.row}>
+                      <button className="link-button" onClick={() => askStaff(view.agentId, `About "${item.title}": `)}>Ask {agentName(view.agentId)}</button>
+                      <button className="link-button" onClick={() => void commands.dismiss(item.id)}>Dismiss item</button>
+                    </div>
+                  </>;
+                  return index === 0 ? <article key={view.id} className={reviewStyles.panel}>
+                    <small>{agentName(view.agentId)} · {item.urgency === "urgent" ? "Urgent" : "For review"}</small>
+                    <h3>{item.title}</h3>{content}
+                  </article> : <details key={view.id} className={reviewStyles.panel}>
+                    <summary>{item.title} · {agentName(view.agentId)}</summary>{content}
+                  </details>;
+                })}
                 <TodayItems
                   items={state.items}
-                  waiting={waiting}
+                  waiting={waiting.filter(item => !reviews.some(review => review.item.id === item.id))}
                   responsibilities={state.responsibilities}
                   agents={state.agents}
                   chief={chief}
@@ -975,6 +1003,7 @@ export function App() {
         />
       )}
     </div>
+    </Drafts.Provider>
   );
 }
 

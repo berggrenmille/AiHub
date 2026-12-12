@@ -18,6 +18,7 @@
     "@aihub/runtimes": "*",
     "@aihub/server": "*",
     "@aihub/shared": "*",
+    "@aihub/views": "*",
     "tsx": "^4.23.15"
   }
 }

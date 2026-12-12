@@ -174,7 +174,7 @@ export function ProposalCard({ proposal, intro, readers, services, models, onPre
             <dt>Account</dt>
             <dd>
               {sourceService ? `${sourceService.name}, ${sourceService.where}` : "A service no longer on file"}
-              <span className="block muted">AiHub calls it in code at each briefing, with arguments fixed here, and hands the supervisor what it reads as data.</span>
+              <span className="block muted">Kontor calls it in code at each briefing, with arguments fixed here, and hands the supervisor what it reads as data.</span>
             </dd>
           </div>
         )}
@@ -253,7 +253,7 @@ export function ProposalCard({ proposal, intro, readers, services, models, onPre
                   {preview.status === "loading" ? "Reading…" : "Preview"}
                 </button>
               </div>
-              {source.kind === "ics_file" && trimmed && !looksLikeIcs && <p className="hint warn">That doesn't end in .ics. AiHub reads calendar files.</p>}
+              {source.kind === "ics_file" && trimmed && !looksLikeIcs && <p className="hint warn">That doesn't end in .ics. Kontor reads calendar files.</p>}
             </div>
           )}
           {source && <PreviewPanel state={preview} />}
@@ -309,7 +309,7 @@ function BuiltInReaderFact({ source, readers }: { source: ProposedSource; reader
             <span className="muted">{info.records}</span>
           </>
         ) : info ? (
-          <>AiHub has no reader called “{info.name}”.</>
+          <>Kontor has no reader called “{info.name}”.</>
         ) : (
           <>None named.</>
         )}

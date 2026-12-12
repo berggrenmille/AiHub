@@ -7,7 +7,7 @@ import { Icon } from "./Icon.tsx";
 
 // Model accounts (DESIGN.md › Architecture): the operator signs in to each provider staff can run on,
 // such as Codex and Claude, and picks the office default. No provider is required: the office runs on
-// whichever is signed in. The provider's own page takes the password; AiHub never sees it.
+// whichever is signed in. The provider's own page takes the password; Kontor never sees it.
 
 interface AccountsDrawerProps {
   runtime: RuntimeStatus | null;
@@ -81,7 +81,7 @@ export function AccountsDrawer(props: AccountsDrawerProps) {
         )}
         <OfficeDefaultPicker accounts={accounts} models={models} officeDefault={officeDefault} office={office} onSetDefault={props.onSetDefault} />
         <WorkerModelPicker accounts={accounts} models={models} workerModel={props.workerModel} onSet={props.onSetWorkerModel} />
-        <p className="muted tiny">Each provider's own page takes your password, in your browser. AiHub keeps the sign-in in its own folder, apart from your personal Codex or Claude Code.</p>
+        <p className="muted tiny">Each provider's own page takes your password, in your browser. Kontor keeps the sign-in in its own folder, apart from your personal Codex or Claude Code.</p>
       </div>
     </aside>
   );
