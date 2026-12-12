@@ -18,6 +18,7 @@
     "build": "npm run build --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present && tsc -p spikes/codex-app-server && tsc -p spikes/connectors",
     "test": "npm run check:packages && npm run test --workspaces --if-present",
+    "test:browser": "node scripts/browser-smoke.mjs",
     "check:packages": "node scripts/check-packages.mjs",
     "codex": "node scripts/codex.mjs",
     "claude": "node scripts/claude.mjs",
@@ -33,6 +34,7 @@
     "@openai/codex": "0.167.0",
     "@types/node": "^26.6.6",
     "concurrently": "^10.0.7",
+    "playwright": "^1.66.0",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"
   },

@@ -20,3 +20,8 @@ data/
 
 # The desktop shell's packaged apps (apps/desktop, electron-builder).
 release/
+
+# Older copies of local office records, including the vault
+data-backup-*/
+playwright-report/
+test-results/

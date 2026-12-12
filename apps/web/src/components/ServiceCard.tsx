@@ -117,7 +117,7 @@ export function ServiceCard({ service, intro, onApprove, onDecline, onSignIn, on
             </p>
           )}
           {service.kind === "remote_mcp" && (
-            <p className="tiny muted">Once approved, you sign in to it from this card if it asks. Kontor keeps the sign-in, sealed for your Windows account, and never sees your password.</p>
+            <p className="tiny muted">Once approved, you sign in to it from this card if it asks. Kontor keeps the sign-in, in the local credential vault, and never sees your password.</p>
           )}
           <div className="button-row">
             <button type="submit" className="button primary" disabled={busy !== null || missing.length > 0} title={missing.length ? `Tick “${missing[0]!.what}” first` : undefined}>

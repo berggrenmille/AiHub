@@ -73,7 +73,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   try {
     response = await fetch(path, { ...init, credentials: "same-origin" });
   } catch {
-    throw new ApiError("Can't reach the AiHub daemon. Is it running?", 0);
+    throw new ApiError("Can't reach the Kontor daemon. Is it running?", 0);
   }
   if (!response.ok) {
     const failure = await failureOf(response);
@@ -115,7 +115,7 @@ export async function startSession(): Promise<void> {
     await request<{ ok: true }>("/api/session");
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
-    throw new ApiError(`Couldn't start a session with the AiHub daemon: ${detail}`, error instanceof ApiError ? error.status : 0);
+    throw new ApiError(`Couldn't start a session with the Kontor daemon: ${detail}`, error instanceof ApiError ? error.status : 0);
   }
 }
 
@@ -433,7 +433,7 @@ export function connectOffice(handlers: OfficeConnectionHandlers): () => void {
       // after an HTTP error, so start over from the session.
       if (events.readyState === EventSource.CLOSED) {
         closeStream();
-        retryLater(new Error("Lost the connection to the AiHub daemon."));
+        retryLater(new Error("Lost the connection to the Kontor daemon."));
       } else {
         handlers.onStatus("reconnecting", null);
       }

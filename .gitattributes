@@ -4,3 +4,10 @@
 
 # Generated from the pinned Codex version; collapse in diffs and code stats.
 packages/codex-protocol/src/** linguist-generated=true
+
+# Keep internal planning and production materials out of source archives.
+/.claude export-ignore
+/docs/v2 export-ignore
+/docs/NEXT-STEPS.md export-ignore
+/demo-video export-ignore
+/DESIGN.md export-ignore
