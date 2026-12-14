@@ -15,7 +15,7 @@ const cases = [
 export function verifyScene(program: string, index: number) {
   const result = checkView(program, { fetches: false });
   if (result.problems.length) return result.problems.join(" ");
-  if (/\b(Button|Link|Image|Toggle|Select|Tabs)\s*\(/.test(program)) return "Remove external links and extra controls.";
+  if (/\b(IntegrationPicker|Button|Link|Image|Toggle|Select|Tabs)\s*\(/.test(program)) return "Remove external links and extra controls.";
   const plan = decisionPlan(parseView(program));
   const reference = decisionPlan(parseView(samplePrograms[index]!));
   if (!reference) return !plan && program.includes("13:00") && program.includes("10:00") ? null : "Give only the next appointment and check time.";

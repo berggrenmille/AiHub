@@ -196,7 +196,14 @@ export const ReplyDraft = defineComponent({
 });
 
 // Containers hold any component, themselves included, so their children are read lazily.
-const leaves = [ScheduleChoice, SourceMessage, ReplyDraft, Text, Heading, Badge, Callout, Stat, Table, BarChart, LineChart, List, Timeline, Link, Image, Button, Select, Toggle];
+export const IntegrationPicker = defineComponent({
+  name: "IntegrationPicker",
+  description: "Open the operator's connection choices for calendar, mail or another service. Never collect credentials or server configuration in a view.",
+  props: z.object({ capability: z.enum(["calendar", "mail", "other"]) }),
+  component: null,
+});
+
+const leaves = [IntegrationPicker, ScheduleChoice, SourceMessage, ReplyDraft, Text, Heading, Badge, Callout, Stat, Table, BarChart, LineChart, List, Timeline, Link, Image, Button, Select, Toggle];
 
 function content(): z.ZodType {
   return z.union([...leaves.map((component) => component.ref), Stack.ref, Card.ref, Tabs.ref] as unknown as [z.ZodType, z.ZodType, ...z.ZodType[]]);

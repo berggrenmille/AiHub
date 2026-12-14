@@ -1,4 +1,5 @@
 import { createContext, useContext, useId, useState, type ReactNode } from "react";
+import { ConnectionChoices } from "../components/ConnectionChoices.tsx";
 import { ScheduleView, EvidenceView, DraftView } from "./Decision.tsx";
 import { createLibrary, useStateField, useTriggerAction, type ComponentRenderer } from "@openuidev/react-lang";
 import {
@@ -303,6 +304,7 @@ const Part: ComponentRenderer = () => null;
 
 // Each renderer takes its own component's props.
 const RENDERERS: Record<string, ComponentRenderer<any>> = {
+  IntegrationPicker: ({ props }) => <ConnectionChoices capability={props.capability} />,
   ScheduleChoice: ScheduleView, SourceMessage: EvidenceView, ReplyDraft: DraftView,
   Text: TextView,
   Heading: HeadingView,

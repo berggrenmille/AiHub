@@ -1,0 +1,26 @@
+.integrations, .integration-form, .connection-choices { display: grid; min-width: 0; gap: 14px; overflow-wrap: anywhere; }
+.integrations { max-width: 820px; padding-bottom: 36px; }
+.integrations h2 { font-size: 22px; margin-bottom: 6px; }
+.integrations h3 { font-size: 16px; }
+.integrations > h3 { margin-top: 12px; }
+.integrations .button-row { flex-wrap: wrap; }
+.integrations [aria-pressed=true] { border-color: var(--k-orange, #fa945c); }
+.integration-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 240px), 1fr)); gap: 10px; }
+.integration-tile { display: flex; align-items: center; gap: 12px; padding: 18px 14px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); text-align: left; color: var(--text); }
+.integration-tile:hover, .integration-tile:focus-visible { background: var(--surface-2); border-color: var(--border-strong); }
+.integration-tile > svg:first-child { color: var(--k-orange, #eb8345); flex-shrink: 0; }
+.integration-tile span { flex: 1; }
+.integration-tile small, .integration-form small { display: block; color: var(--muted); line-height: 1.5; }
+.integration-form { padding: clamp(14px, 3vw, 24px); }
+.integration-form label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
+.integration-form :is(textarea,input:not([type=checkbox]),select), .integration-form > code { min-width: 0; width: 100%; padding: 10px 12px; background: var(--bg); color: var(--text); border: 1px solid var(--border-strong); border-radius: 10px; font-size: 14px; }
+.integration-form label.integration-confirm { display: flex; gap: 10px; align-items: center; }
+.integration-form textarea { resize: vertical; }
+.integration-form summary { cursor: pointer; }
+.connection-choices { padding: 14px; border-radius: 12px; background: var(--surface-2); gap: 8px; }
+.connection-choices .button-row { flex-wrap: wrap; }
+
+.welcome-model { display: grid; gap: 5px; font-size: 13px; font-weight: 600; min-width: 0; }
+.welcome-model select { width: 100%; padding: 10px; min-width: 0; }
+.welcome-signin .button-row { flex-wrap: wrap; }
+.welcome-signin { min-width: 0; }

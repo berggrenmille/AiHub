@@ -12,6 +12,8 @@ import reviewStyles from "./views/Decision.module.css";
 import { DashboardLink, LedgerLinks } from "./screens/Receipts.tsx";
 import type { MandateActions } from "./screens/MandatePage.tsx";
 import type { PersonTab } from "./screens/PersonPanel.tsx";
+import { IntegrationSetup, type SetupRoute } from "./components/ConnectionChoices.tsx";
+import { Integrations } from "./screens/Integrations.tsx";
 import { ProvidersSection } from "./screens/ProvidersSection.tsx";
 import { RunNotes } from "./screens/RunNotes.tsx";
 import type { ReceiptFilter } from "./lib/kontor.ts";
@@ -114,6 +116,7 @@ export function App() {
   // The staff member the Access panel shows alone, from a profile card's link.
   const [accessFocus, setAccessFocus] = useState<string | null>(null);
   // The section Settings shows. Null picks one: where something waits for the operator, or the first.
+  const [setupRoute, setSetupRoute] = useState<SetupRoute>();
   const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null);
   // A message a dashboard's button puts in a chat box, for the operator to edit or send.
   const [prefill, setPrefill] = useState<{ conversationId: string; text: string; key: number } | null>(null);
@@ -458,6 +461,7 @@ export function App() {
         <Welcome
           chief={chief}
           accounts={accountsOf(state.runtime)}
+          models={models} onDefault={commands.setOfficeDefault} onReload={commands.loadModels}
           signIn={signInActions}
           onSend={sendFirst}
           onSkip={() => {
@@ -635,11 +639,17 @@ export function App() {
   return (
     <LedgerLinks.Provider value={{ dashboards, drafts: state.drafts, runs: state.runs, mandates: state.mandates, followUp: askStaff,
       openDashboard: id => { setDashboardId(id); setDrawer(null); goTo("dashboards"); } }}>
+    <IntegrationSetup.Provider value={state.sampleOffice ? null : route => {
+      setDrawer(null);
+      setSetupRoute(route);
+      openSettings("integrations");
+    }}>
     <DraftWorkspace drafts={state.drafts}>
     <div className={`app${drawer ? " with-drawer" : ""}`}>
       <Rail
         page={page}
         onPage={goTo}
+        onIntegrations={state.sampleOffice ? undefined : () => { setSetupRoute(undefined); setDrawer(null); openSettings("integrations"); }}
         today={{ waiting: needsYou }}
         unread={totalUnread - chiefUnread}
         assignments={openAssignments}
@@ -886,7 +896,7 @@ export function App() {
             {page === "settings" && (
               <SettingsPage
                 section={shownSection}
-                onSection={setSettingsSection}
+                onSection={section => { setSetupRoute(undefined); setSettingsSection(section); }}
                 badges={settingsBadges}
                 theme={theme}
                 onTheme={setTheme}
@@ -894,6 +904,11 @@ export function App() {
                 {shownSection === "policy" && (
                   <PolicyDrawer policies={state.policies} agentName={agentName} onSave={commands.savePolicy} onOpenProposal={openChiefChat} onClose={closeSettings} />
                 )}
+                {shownSection === "integrations" && (state.sampleOffice
+                  ? <p>Connect accounts and MCP servers in your live office. This sample stays offline.</p>
+                  : <Integrations initial={setupRoute} services={state.services} actions={serviceActions}
+                      grants={state.serviceGrants} nameOf={agentName} onRemove={commands.removeService}
+                      onAccess={() => openAccess(null)} />)}
                 {shownSection === "access" && (
                   <AccessPanel
                     services={state.services}
@@ -1030,6 +1045,7 @@ export function App() {
       )}
     </div>
     </DraftWorkspace>
+    </IntegrationSetup.Provider>
     </LedgerLinks.Provider>
   );
 }

@@ -266,6 +266,14 @@ export function declineProposal(proposalId: string): Promise<Proposal> {
   return request<Proposal>(`/api/proposals/${encodeURIComponent(proposalId)}/decline`, json("POST", {}));
 }
 
+export function connectService(connection: import("@aihub/shared").IntegrationInput | { kind: "app"; app: string; account?: string }, confirmLocal = false) {
+  return request<Service>("/api/services", json("POST", { connection, confirmLocal }));
+}
+
+export function browseApps() {
+  return request<import("@aihub/shared").AppsResponse>("/api/services/apps");
+}
+
 export function approveService(serviceId: string, body: ApproveServiceRequest): Promise<Service> {
   return request<Service>(`/api/services/${encodeURIComponent(serviceId)}/approve`, json("POST", body));
 }

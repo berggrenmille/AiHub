@@ -15,6 +15,7 @@ export type Theme = ThemeChoice;
 interface RailProps {
   page: Page;
   onPage(page: Page): void;
+  onIntegrations?(): void;
   /** What waits for the operator on the Today page. */
   today: { waiting: number };
   /** Staff messages the operator hasn't seen in everyone else's chats, and in meetings. */
@@ -79,6 +80,9 @@ export function Rail(props: RailProps) {
     </li>
   );
 
+  const integrations = props.onIntegrations && <li><button type="button" className={s.item} title="Integrations" onClick={() => { setSheet(false); props.onIntegrations?.(); }}>
+    <Icon name="plug" size={19} /><span className={s.label}>Integrations</span>
+  </button></li>;
   return (
     <nav className={s.rail} aria-label="Kontor">
       <div className={s.brand}>
@@ -90,6 +94,7 @@ export function Rail(props: RailProps) {
         {link("today", "sun", "Today", { count: today.waiting, tone: "ask", label: `${today.waiting} need${today.waiting === 1 ? "s" : ""} you` })}
         {link("mandates", "policy", "Mandates")}
         {link("ledger", "journal", "Ledger")}
+        {!phone && integrations}
         {!phone && link("dashboards", "dashboard", "Dashboards")}
       </ul>
       {sheet && <button aria-label="Close more" className={s.backdrop} onClick={() => setSheet(false)} />}
@@ -118,6 +123,7 @@ export function Rail(props: RailProps) {
           </li>
           {link("notes", "notes", "Notes")}
           {phone && link("dashboards", "dashboard", "Dashboards")}
+          {phone && integrations}
           {phone && link("settings", "settings", "Settings", props.settings)}
         </ul>
       </div>

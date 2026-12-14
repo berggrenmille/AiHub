@@ -4,6 +4,7 @@ import { errorText } from "../api.ts";
 import { formatDateTime } from "../format.ts";
 import { describeOperation, inUse, missingTicks, SERVICE_KIND_LABELS, SERVICE_STATUS_LABELS, sortedOperations } from "../lib/access.ts";
 import { Icon } from "./Icon.tsx";
+import { ConnectionChoices } from "./ConnectionChoices.tsx";
 import { UnsafeGrants } from "./UnsafeGrants.tsx";
 
 // A proposed service, in the Chief of Staff's chat (DESIGN.md › Connectors and capabilities): what it
@@ -60,11 +61,12 @@ export function ServiceCard({ service, intro, onApprove, onDecline, onSignIn, on
         <div>
           <p className="eyebrow">Add a service</p>
           <h3>{service.name}</h3>
-          <p className="muted">{SERVICE_KIND_LABELS[service.kind]}</p>
+          <p className="muted">{service.native ? "Direct account" : SERVICE_KIND_LABELS[service.kind]}</p>
         </div>
         <span className={`pill service-status status-${service.status}`}>{SERVICE_STATUS_LABELS[service.status]}</span>
       </header>
 
+      {service.status === "proposed" && service.kind === "app" && <ConnectionChoices capability={service.name} />}
       <dl className="facts">
         <div>
           <dt>{service.kind === "local_mcp" ? "Runs" : service.kind === "app" ? "App" : "Address"}</dt>
@@ -211,7 +213,7 @@ export function ServiceActions({ service, onSignIn, onRefresh }: { service: Serv
     }
   };
 
-  const canSignIn = service.kind !== "app" && service.status !== "connected";
+  const canSignIn = service.kind === "remote_mcp" && (!service.auth || service.auth === "auto") && service.status !== "connected";
   return (
     <div className="service-actions">
       <div className="button-row">

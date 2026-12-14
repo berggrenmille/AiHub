@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import type { AccountStatus, Agent } from "@aihub/shared";
+import type { AccountStatus, Agent, ModelOption, OfficeDefault } from "@aihub/shared";
 import { ProvidersSection } from "../screens/ProvidersSection.tsx";
 import { openSample, errorText } from "../api.ts";
 import { ROLE_LABELS } from "../format.ts";
@@ -22,20 +22,37 @@ interface WelcomeProps {
   chief: Agent;
   /** Every model provider, or none before the daemon has said who is signed in. */
   accounts: AccountStatus[];
+  models?: ModelOption[] | null;
+  onDefault?(choice: OfficeDefault): Promise<void>;
+  onReload?(): Promise<ModelOption[]>;
   signIn: AccountSignInActions;
   /** Sends the first message. The office opens once it is sent. */
   onSend(text: string): Promise<void>;
   onSkip(): void;
 }
 
-export function Welcome({ chief, accounts, signIn, onSend, onSkip }: WelcomeProps) {
+export function Welcome({ chief, accounts, models, onDefault, onReload, signIn, onSend, onSkip }: WelcomeProps) {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [setup, setSetup] = useState<"local" | "cloud">();
   const signedOut = signInNeeded(accounts);
-  const blocked = signedOut.length > 0;
+  const [saving, setSaving] = useState(false);
+  const [plans, setPlans] = useState(false);
+  const connected = accounts.filter(a => a.signedIn);
+  const available = (models ?? []).filter(m => connected.some(a => a.provider === m.provider));
+  const selected = available.find(m => m.isDefault);
+  const blocked = !accounts.length || signedOut.length > 0 || saving;
+  const choose = async (id: string) => {
+    const model = available.find(m => m.id === id);
+    if (!model?.provider || !onDefault || saving) return;
+    setSaving(true);
+    setError(null);
+    try { await onDefault({ provider: model.provider, model: id }); }
+    catch (e) { setError(errorText(e)); }
+    finally { setSaving(false); }
+  };
 
   useEffect(() => inputRef.current?.focus(), []);
 
@@ -87,23 +104,35 @@ export function Welcome({ chief, accounts, signIn, onSend, onSkip }: WelcomeProp
           <p className="welcome-lede">I run your office. Tell me what you want handled and I'll propose the staff for it. Nobody starts until you approve.</p>
         </div>
 
-        {(blocked || setup) && (
-          <section className="welcome-signin" aria-labelledby="welcome-signin-title">
-            <h2 id="welcome-signin-title">Choose how to run your office</h2>
-            <div className="button-row">
-              <button className="button primary" onClick={() => void openSample().catch(e => setError(errorText(e)))}>Try sample office</button>
-              <button className="button" aria-pressed={setup === "local"} onClick={() => setSetup("local")}>Use local model</button>
-              <button className="button" aria-pressed={setup === "cloud"} onClick={() => setSetup("cloud")}>Connect provider</button>
-            </div>
-            {setup && <ProvidersSection kind={setup} />}
-            <p className="muted small">{blocked ? "Or use a Codex or Claude plan." : "Connected. Your request is ready below."}</p>
-            <ul className="plain-list">
-              {signedOut.filter(account => account.provider === "Codex" || account.provider === "Claude").map((account) => (
-                <SignInRow key={account.provider} account={account} actions={signIn} />
-              ))}
-            </ul>
-          </section>
-        )}
+        <section className="welcome-signin" aria-labelledby="welcome-signin-title">
+          <h2 id="welcome-signin-title">Choose how to run your office</h2>
+          {connected.length > 0 && <>
+            <p className="small muted" role="status">Connected · {connected.map(a => a.provider).join(" · ")}</p>
+            <label className="welcome-model">Office default
+              <select aria-label="Office default" value={selected?.id ?? ""} disabled={saving || !available.length}
+                onChange={event => void choose(event.target.value)}>
+                {!selected && <option value="" disabled>{available.length ? "Choose a model" : "Loading models…"}</option>}
+                {connected.map(account => <optgroup key={account.provider} label={account.provider}>
+                  {available.filter(m => m.provider === account.provider).map(m => <option key={m.id} value={m.id}>{account.provider} · {m.name}</option>)}
+                </optgroup>)}
+              </select>
+            </label>
+            {!available.length && <button className="link-button" type="button" onClick={() => void onReload?.().catch(e => setError(errorText(e)))}>Refresh models</button>}
+          </>}
+          <div className="button-row">
+            <button type="button" className="button small" aria-pressed={setup === "local"} onClick={() => setSetup(setup === "local" ? undefined : "local")}>Use local model</button>
+            <button type="button" className="button small" aria-pressed={setup === "cloud"} onClick={() => setSetup(setup === "cloud" ? undefined : "cloud")}>Connect provider</button>
+            {connected.length > 0 && accounts.some(a => !a.signedIn && ["Codex","Claude"].includes(a.provider)) &&
+              <button type="button" className="button small" onClick={() => setPlans(!plans)}>Connect plan</button>}
+            <button type="button" className="button small ghost" onClick={() => void openSample().catch(e => setError(errorText(e)))}>Try sample office</button>
+          </div>
+          {setup && <ProvidersSection kind={setup} />}
+          {(!connected.length || plans) && <ul className="plain-list">
+            {accounts.filter(a => !a.signedIn && ["Codex","Claude"].includes(a.provider)).map(account =>
+              <SignInRow key={account.provider} account={account} actions={signIn} />)}
+          </ul>}
+          <p className="muted small">Model providers receive your messages and attachments. Change your default anytime in Settings.</p>
+        </section>
 
         <form className="welcome-form" onSubmit={onSubmit}>
           <label htmlFor="welcome-input" className="welcome-label">
