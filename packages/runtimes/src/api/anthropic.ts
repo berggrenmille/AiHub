@@ -160,7 +160,12 @@ function messagesOf(items: ConversationItem[]): Anthropic.MessageParam[] {
     switch (item.role) {
       case "summary":
       case "user":
-        add("user", item.text ? [{ type: "text", text: item.text }] : []);
+        add("user", [
+          ...(item.text ? [{ type: "text" as const, text: item.text }] : []),
+          ...(item.role === "user" ? item.media ?? [] : []).map(file => file.mime === "application/pdf"
+            ? { type: "document" as const, source: { type: "base64" as const, media_type: file.mime, data: file.data } }
+            : { type: "image" as const, source: { type: "base64" as const, media_type: file.mime, data: file.data } }),
+        ]);
         break;
       case "assistant":
         add(

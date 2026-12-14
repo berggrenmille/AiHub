@@ -65,7 +65,7 @@ import { initialOfficeState, officeReducer } from "./state.ts";
 
 /** Commands the operator gives. Each applies the daemon's answer at once; the stream confirms it. */
 export interface OfficeCommands {
-  send(conversationId: string, text: string): Promise<void>;
+  send(conversationId: string, text: string, upload?: import("@aihub/shared").ChatUpload): Promise<void>;
   /** Opens the operator's general chat with a staff member and returns it. */
   openChat(agentId: string): Promise<Conversation>;
   /** Starts a chat on a topic with a staff member and returns it. */
@@ -167,8 +167,8 @@ export function useOffice() {
   );
 
   // One request at a time, so messages sent in quick succession reach the daemon in order.
-  const send = useCallback((conversationId: string, text: string): Promise<void> => {
-    const sending = sendQueue.current.then(() => sendChat({ conversationId, text }));
+  const send = useCallback((conversationId: string, text: string, upload?: import("@aihub/shared").ChatUpload): Promise<void> => {
+    const sending = sendQueue.current.then(() => sendChat({ conversationId, text, ...(upload && { upload }) }));
     sendQueue.current = sending.catch(() => undefined);
     return sending.then((response) => dispatch({ type: "sent", response }));
   }, []);

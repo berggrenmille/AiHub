@@ -175,7 +175,15 @@ export class ClaudeRuntime implements AgentRuntime {
     const turn: TurnState = { result: null, error: null, unanswered: false, model: null, answered: false };
     let failure: unknown = null;
     try {
-      for await (const message of this.query({ prompt: turnOptions.input, options })) this.observe(message, turn, turnOptions);
+      async function* multimodal(): AsyncGenerator<SDKUserMessage> {
+        yield { type: "user", parent_tool_use_id: null, message: { role: "user", content: [
+          { type: "text", text: turnOptions.input },
+          ...turnOptions.media!.map(file => file.mime === "application/pdf"
+            ? { type: "document" as const, source: { type: "base64" as const, media_type: file.mime, data: file.data } }
+            : { type: "image" as const, source: { type: "base64" as const, media_type: file.mime, data: file.data } }),
+        ] } };
+      }
+      for await (const message of this.query({ prompt: turnOptions.media?.length ? multimodal() : turnOptions.input, options })) this.observe(message, turn, turnOptions);
     } catch (error) {
       // After an error result the SDK throws it again; the result already says what happened.
       if (!turn.result) failure = error;
@@ -561,6 +569,7 @@ function modelOption(info: ModelInfo): ModelOption {
     defaultEffort: efforts.includes(preferred) ? preferred : (efforts[0] ?? ""),
     isDefault: false,
     provider: CLAUDE,
+    images: true, pdf: true,
   };
 }
 

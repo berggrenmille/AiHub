@@ -214,7 +214,8 @@ export class AppServerProcess {
       // The model and level apply from this turn on, so a thread follows a staff member's new choice.
       const { turn } = (await this.connection.request("turn/start", {
         threadId,
-        input: [{ type: "text", text: options.input, text_elements: [] }],
+        input: [{ type: "text", text: options.input, text_elements: [] },
+          ...(options.media ?? []).map(file => ({ type: "image" as const, url: `data:${file.mime};base64,${file.data}` }))],
         ...(options.model ? { model: options.model.model, effort: options.model.effort } : {}),
       })) as TurnStartResponse;
       active.turnId = turn.id;
@@ -478,6 +479,7 @@ function modelOption(model: Model): ModelOption {
     defaultEffort: model.defaultReasoningEffort,
     isDefault: model.isDefault,
     provider: "Codex",
+    ...(model.inputModalities?.includes("image") && { images: true }),
   };
 }
 

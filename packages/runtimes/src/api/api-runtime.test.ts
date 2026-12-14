@@ -348,3 +348,27 @@ describe("priceOf", () => {
     assert.equal(priceOf("anthropic/claude-unknown"), null);
   });
 });
+
+for (const provider of ["anthropic", "google", "openai"] as const) {
+  it(`${provider} sends binary content in the selected turn only`, async () => {
+    const { server, runtime } = await setUp(provider, provider);
+    const id = await runtime.startContext(conversation);
+    server.reply({ text: "Read" }, { text: "OK" });
+    const media: NonNullable<RunTurnOptions["media"]> = [{ name: "picture.png", mime: "image/png", data: "iVBORw0KGgo=" }];
+    if (provider !== "openai") media.push({ name: "notes.pdf", mime: "application/pdf", data: "JVBERi0=" });
+    const result = await runtime.runTurn(id, turn("Describe it", { media }));
+    assert.equal(result.status, "completed", result.error ?? "");
+    const body = server.calls[0]!.body;
+    const blocks = provider === "google" ? body.contents.at(-1).parts : body.messages.at(-1).content;
+    assert.equal(blocks[0].text, "Describe it");
+    if (provider === "google") {
+      assert.equal(blocks[1].inlineData.mimeType, "image/png");
+      assert.equal(blocks[2].inlineData.data, "JVBERi0=");
+    } else if (provider === "anthropic") {
+      assert.equal(blocks[1].source.media_type, "image/png");
+      assert.equal(blocks[2].type, "document");
+    } else assert.equal(blocks[1].image_url.url, "data:image/png;base64,iVBORw0KGgo=");
+    await runtime.runTurn(id, turn("Thanks"));
+    assert.doesNotMatch(JSON.stringify(server.calls[1]!.body), /iVBORw0KGgo|JVBERi0/);
+  });
+}

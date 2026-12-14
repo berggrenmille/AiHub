@@ -24,7 +24,7 @@ export interface ToolResultItem {
 }
 
 export type ConversationItem =
-  | { role: "user"; text: string }
+  | { role: "user"; text: string; media?: import("@aihub/shared").MediaFile[] }
   | {
       role: "assistant";
       text: string;

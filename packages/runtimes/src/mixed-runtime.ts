@@ -83,6 +83,9 @@ export class MixedRuntime implements AgentRuntime {
   async runTurn(contextId: string, options: RunTurnOptions): Promise<TurnResult> {
     const { provider, id } = this.locate(contextId);
     const model = this.moved.has(contextId) ? this.moved.get(contextId) : options.model;
+    if (options.attachmentModel && model?.model !== options.attachmentModel) {
+      throw new Error("Cannot send attachments to a fallback model. Check the selected model.");
+    }
     const wanted = model ? this.providerFor(model) : provider;
     if (wanted !== provider) throw new ContextUnavailableError(contextId, `it runs on ${provider.name}, and this turn runs on ${wanted.name}`);
     const result = await provider.runtime.runTurn(id, { ...options, model });

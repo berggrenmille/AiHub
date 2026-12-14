@@ -1,0 +1,81 @@
+// Real HTTP, event stream, OpenUI renderer and built web UI. No external accounts or user data.
+import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { chromium } from "playwright";
+import { Office } from "@aihub/core/office";
+import { installToken } from "@aihub/core/security";
+import { Store } from "@aihub/core/store/store";
+import { FakeRuntime } from "@aihub/runtimes/fake-runtime";
+import { FAKE_MAIL_URL } from "@aihub/runtimes/fake-connectors";
+import { MixedRuntime } from "@aihub/runtimes/mixed-runtime";
+import { buildServer } from "@aihub/server/server";
+
+const dir = mkdtempSync(join(tmpdir(), "kontor-setup-"));
+const store = new Store(":memory:");
+const fake = new FakeRuntime();
+fake.catalog = fake.catalog.map(m => ({ ...m, images: true }));
+const runtime = new MixedRuntime({ name: "Codex", runtime: fake, home: true });
+const office = new Office({ store, runtime, connectors: fake.connectors, vaultDir: join(dir, "notes"), workDir: join(dir, "work") });
+const app = await buildServer({ office, version: "0.0.0", token: installToken(store), webRoot: join(process.cwd(), "apps/web/dist"), logger: false });
+let browser;
+let received;
+fake.respond = async (input, options) => {
+  received = { input, media: options.media };
+  const result = await options.onToolCall({ name: "aihub_show_view", arguments: { title: "Connect calendar", program: 'root = Stack([IntegrationPicker("calendar")])' } });
+  return { status: "completed", text: result.ok ? "Choose a connection." : result.text, usage: null };
+};
+try {
+  office.start();
+  await office.refreshRuntimeStatus();
+  const url = await app.listen({ host: "127.0.0.1", port: 0 });
+  browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  page.setDefaultTimeout(5000);
+  const errors = [];
+  page.on("pageerror", e => errors.push(e.message));
+  const click = name => page.getByRole("button", { name, exact: true }).first().click();
+  await page.goto(url);
+  await page.getByText("Choose how to run your office").waitFor();
+  await page.getByRole("combobox", { name: "Office default" }).selectOption("fake-light");
+  await page.locator('input[type="file"]').first().setInputFiles([
+    { name: "sample.txt", mimeType: "text/plain", buffer: Buffer.from("synthetic event") },
+    { name: "sample.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIW2P4//8/AwAI/AL+KDvX6gAAAABJRU5ErkJggg==", "base64") },
+  ]);
+  await page.getByRole("button", { name: "Remove sample.png" }).waitFor();
+  await page.locator("#welcome-input").fill("Help me with calendar setup.");
+  await click("Send to Vera");
+  await page.getByText("Choose a connection", { exact: true }).first().waitFor();
+  assert.match(received.input, /synthetic event/);
+  assert.equal(received.media[0].mime, "image/png");
+  assert.doesNotMatch(JSON.stringify(office.snapshot().messages), /synthetic event|iVBOR/);
+  await click("Remote MCP");
+  await page.getByLabel("Connection name").fill("Example mail");
+  await page.getByLabel("Server URL").fill(FAKE_MAIL_URL);
+  await click("Review connection");
+  assert.equal(store.listServices().length, 0);
+  await click("Add connection");
+  await page.getByText("Example mail", { exact: true }).first().waitFor();
+  assert.equal(store.listServices().length, 1);
+  assert.equal(store.listServiceGrants().length, 0);
+  await click("Add integration");
+  await page.getByText("Import JSON", { exact: true }).click();
+  await page.getByLabel("Server configuration").fill(JSON.stringify({ mcpServers: { local: { command: "node", args: ["example.js"] } } }));
+  await click("Review connection");
+  assert.ok(await page.getByRole("button", { name: "Run and connect" }).isDisabled());
+  await click("Cancel");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByText("Outlook Calendar", { exact: true }).click();
+  await page.getByText("Application client ID").waitFor();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  assert.equal(store.listServices().length, 1);
+  assert.deepEqual(errors, []);
+  console.log("Welcome, attachments, OpenUI choices, MCP review, consent and mobile direct setup passed.");
+} finally {
+  await browser?.close();
+  await app.close();
+  office.notebook.close();
+  await runtime.close();
+  store.close();
+}

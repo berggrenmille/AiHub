@@ -65,6 +65,11 @@ export interface ServerOptions {
 }
 
 const ChatBody = z.object({
+  upload: z.object({ model: z.string().min(1).max(300), files: z.array(z.object({
+    name: z.string().min(1).max(160).regex(/^[^\x00-\x1f/\\]+$/),
+    mime: z.enum(["text/plain", "image/png", "image/jpeg", "image/webp", "application/pdf"]),
+    data: z.string().min(1),
+  }).strict()).min(1).max(4) }).strict().optional(),
   conversationId: z.string().min(1),
   text: z.string().trim().min(1).max(20_000),
 });
@@ -224,11 +229,15 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   if (options.openSample) app.post("/api/sample", async () => ({ url: await options.openSample!() }));
   app.get("/api/state", async (): Promise<StateSnapshot> => ({ ...await office.snapshot(), sampleOffice: !!options.sampleOffice }));
 
-  app.post("/api/chat", async (request, reply) => {
+  app.post("/api/chat", { bodyLimit: 6 * 1024 * 1024 }, async (request, reply) => {
     const body = ChatBody.safeParse(request.body);
     if (!body.success) return reply.code(400).send({ error: z.prettifyError(body.error) });
     try {
-      const response: ChatResponse = office.chat(body.data.conversationId, body.data.text);
+      if (body.data.upload) {
+        if (options.sampleOffice) return reply.code(403).send({ error: "Use a live office for attachments." });
+        await office.models();
+      }
+      const response: ChatResponse = office.chat(body.data.conversationId, body.data.text, body.data.upload);
       return reply.code(202).send(response);
     } catch (error) {
       return sendError(reply, error);

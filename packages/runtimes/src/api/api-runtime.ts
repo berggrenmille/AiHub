@@ -177,7 +177,9 @@ export class ApiRuntime implements AgentRuntime {
 
     this.trim(context, catalog?.contextWindow ?? this.info.fallbackContextWindow, turn.input);
     const started = context.items.length;
-    context.items.push({ role: "user", text: turn.input });
+    // Only the active turn carries binary data. Never copy it into the saved conversation.
+    const message = { role: "user" as const, text: turn.input, ...(turn.media?.length && { media: turn.media }) };
+    context.items.push(message);
     let usage: TurnUsage = ZERO;
     let live: TurnUsage = ZERO;
     let streamed = 0;
@@ -249,6 +251,7 @@ export class ApiRuntime implements AgentRuntime {
       if (timer) clearTimeout(timer);
       turn.signal?.removeEventListener("abort", onSignal);
       this.running.delete(contextId);
+      delete message.media;
       this.settle(context, started);
       if (!context.ephemeral) await this.files?.save(this.saved(context)).catch((error: unknown) => console.warn(`Couldn't save context ${contextId}: ${causeOf(error)}`));
     }
@@ -531,6 +534,8 @@ export class ApiRuntime implements AgentRuntime {
   private option(model: CatalogModel): ModelOption {
     return {
       id: qualify(this.info.id, model.id),
+      ...(this.info.kind === "cloud" && { images: true }),
+      ...(["google", "anthropic"].includes(this.info.id) && { pdf: true }),
       name: model.name,
       description: model.description,
       efforts: model.efforts.map((effort) => ({ effort, description: effortDescription(effort) })),

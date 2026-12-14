@@ -1,3 +1,4 @@
+import { prepareAttachments } from "./attachments.ts";
 import { createHash } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -107,6 +108,7 @@ export interface Workspace {
 
 /** What a chat turn answers: the operator's message, or news AiHub brings to the conversation. */
 interface ChatPrompt {
+  attachments?: ReturnType<typeof prepareAttachments>;
   text: string;
   /** Introduces `text` when a rebuilt context replays the earlier messages first. */
   label: string;
@@ -821,27 +823,31 @@ export class Office {
   }
 
   /** Records the operator's message and queues the reply. Returns before the reply starts. */
-  chat(conversationId: string, text: string): ChatResponse {
+  chat(conversationId: string, text: string, upload?: import("@aihub/shared").ChatUpload): ChatResponse {
     const conversation = this.store.getConversation(conversationId);
     if (!conversation) throw new NotFoundError(`No conversation ${conversationId}`);
     if (conversation.kind === "meeting") throw new InvalidRequestError("Speak in a meeting through the meeting, so the room hears it.");
     const member = this.store.getAgentRecord(conversation.agentId);
     if (member?.status !== "active") throw new ConflictError(`${member?.name ?? "This staff member"} has left the office, so the chat is closed.`);
+    const catalog = this.knownModels();
+    const selected = resolveModel(member, catalog);
+    const attachments = upload && prepareAttachments(upload, catalog.find(m => m.id === selected?.model));
     // A topic started without a name takes it from what the operator says first.
     if (conversation.kind === "topic" && conversation.title === NEW_TOPIC && this.store.countMessages(conversationId) === 0) {
       const named = this.store.renameConversation(conversationId, topicTitle(text) ?? NEW_TOPIC)!;
       this.bus.publish({ type: "conversation", conversation: named });
     }
     const run = this.store.createRun({ agentId: conversation.agentId, kind: "chat", title: "Reply in chat" });
-    const message = this.store.addMessage({ conversationId, author: "operator", agentId: null, body: text, runId: run.id });
+    const message = this.store.addMessage({ conversationId, author: "operator", agentId: null, body: text + (attachments?.label ?? ""), runId: run.id });
     this.bus.publish({ type: "message", message });
     this.publishRun(run);
     const prompt: ChatPrompt = {
+      attachments,
       text,
       label: "The operator's new message:",
       messageId: message.id,
       journal: `Talked with the operator about "${clip(text.replace(/\s+/g, " "), 80)}".`,
-      sourceData: false,
+      sourceData: !!attachments,
       trustedDeveloper: member.role === "supervisor" && member.trustedDeveloper,
     };
     this.queue.enqueue("interactive", () => this.reply(run.id, conversation.id, prompt).then(() => {}));
@@ -897,7 +903,9 @@ export class Office {
 
     const turn = (contextId: string, input: string): Promise<TurnResult> =>
       this.runtime.runTurn(contextId, {
-        input,
+        input: input + (prompt.attachments?.context ?? ""),
+        media: prompt.attachments?.media,
+        attachmentModel: prompt.attachments?.model,
         model,
         timeoutMs: this.turnTimeoutMs,
         onToolCall: (call) => this.gateway.call(caller, call),
@@ -923,6 +931,7 @@ export class Office {
       return context;
     };
     try {
+      if (prompt.attachments && prompt.attachments.model !== model?.model) throw new Error("The selected model changed. Reattach your files.");
       let context = taken(await this.openContext(conversation, options, prompt, runId));
       let result: TurnResult;
       try {

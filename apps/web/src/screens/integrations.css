@@ -24,3 +24,9 @@
 .welcome-model select { width: 100%; padding: 10px; min-width: 0; }
 .welcome-signin .button-row { flex-wrap: wrap; }
 .welcome-signin { min-width: 0; }
+
+.attachments { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 7px; min-width: 0; }
+.attachments button { display: inline-flex; gap: 4px; align-items: center; max-width: 100%; }
+.attachments button span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.attachments img { object-fit: cover; border-radius: 6px; }
+.welcome-box .attachments { padding: 6px 16px; }

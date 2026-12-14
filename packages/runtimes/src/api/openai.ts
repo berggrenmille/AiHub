@@ -125,7 +125,10 @@ function messageOf(item: ConversationItem): unknown[] {
     case "summary":
       return [{ role: "user", content: item.text }];
     case "user":
-      return [{ role: "user", content: item.text }];
+      return [{ role: "user", content: item.media?.length ? [
+        { type: "text", text: item.text },
+        ...item.media.map(file => ({ type: "image_url", image_url: { url: `data:${file.mime};base64,${file.data}` } })),
+      ] : item.text }];
     case "assistant":
       return [
         {

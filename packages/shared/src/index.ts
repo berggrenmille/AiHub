@@ -66,6 +66,9 @@ export interface Agent extends StaffProfile {
 
 /** A model staff can run on, from the runtime's catalog (DESIGN.md › Staff and work model). */
 export interface ModelOption {
+  /** Binary inputs accepted by this runtime and model. All chat models can read UTF-8 documents. */
+  images?: boolean;
+  pdf?: boolean;
   id: string;
   name: string;
   description: string;
@@ -1146,7 +1149,18 @@ export type DaemonEvent =
   | { type: "resync" };
 
 /** `POST /api/chat`. */
+export type MediaType = "image/png" | "image/jpeg" | "image/webp" | "application/pdf";
+export interface MediaFile { name: string; mime: MediaType; data: string }
+export interface ChatUpload {
+  model: string;
+  files: (MediaFile | { name: string; mime: "text/plain"; data: string })[];
+}
+export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
+export const MAX_DOCUMENT_BYTES = 65536;
+export const MAX_ATTACHMENTS = 4;
+
 export interface ChatRequest {
+  upload?: ChatUpload;
   conversationId: string;
   text: string;
 }

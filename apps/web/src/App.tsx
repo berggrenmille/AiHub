@@ -396,10 +396,10 @@ export function App() {
   const signInActions = useMemo(() => ({ onSignIn: commands.signInAccount, onSubmitCode: commands.submitAccountCode, onCancel: commands.cancelAccountSignIn }), [commands]);
   /** Sends the first message, and lands in the office with the Chief of Staff's chat open beside it. */
   const sendFirst = useCallback(
-    async (text: string) => {
+    async (text: string, upload?: import("@aihub/shared").ChatUpload) => {
       if (!chief) return;
       const conversation = chiefChat ?? (await commands.openChat(chief.id));
-      await commands.send(conversation.id, text);
+      await commands.send(conversation.id, text, upload);
       setPage("office");
       setChatId(null);
       setDrawer("chat");
@@ -532,7 +532,8 @@ export function App() {
         onSelectChat={showChat}
         onNewTopic={() => startTopic(partner.agent.id)}
         onRename={(title) => commands.renameTopic(chat.id, title)}
-        onSend={(text) => commands.send(chat.id, text)}
+        attachmentsEnabled={!state.sampleOffice}
+        onSend={(text, upload) => commands.send(chat.id, text, upload)}
         onPreview={commands.preview}
         onApprove={commands.approve}
         onDecline={commands.decline}
@@ -603,7 +604,8 @@ export function App() {
         onSelectChat={setPersonChatId}
         onNewTopic={async () => setPersonChatId((await commands.startTopic(agent.id)).id)}
         onRename={(title) => commands.renameTopic(personChat.id, title)}
-        onSend={(text) => commands.send(personChat.id, text)}
+        attachmentsEnabled={!state.sampleOffice}
+        onSend={(text, upload) => commands.send(personChat.id, text, upload)}
         onPreview={commands.preview}
         onApprove={commands.approve}
         onDecline={commands.decline}

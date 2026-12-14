@@ -123,7 +123,8 @@ function contentsOf(items: ConversationItem[]): Array<{ role: "user" | "model"; 
     switch (item.role) {
       case "summary":
       case "user":
-        add("user", [{ text: item.text }]);
+        add("user", [{ text: item.text }, ...(item.role === "user" ? item.media ?? [] : []).map(file =>
+          ({ inlineData: { mimeType: file.mime, data: file.data } }))]);
         break;
       case "assistant":
         add(

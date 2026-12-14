@@ -1,3 +1,4 @@
+import { useAttachments } from "./Attachments.tsx";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import type { Agent, ApproveTeamRequest, Briefing, ChatMessage, Conversation, Item, Meeting, ModelOption, PolicyVersion, Proposal, Run, Service, SourcePreview, StaffChange, StaffReader, TeamProposal, View } from "@aihub/shared";
 import { errorText } from "../api.ts";
@@ -86,7 +87,8 @@ interface ChatPanelProps {
   onSelectChat(conversationId: string): void;
   onNewTopic(): Promise<void>;
   onRename(title: string): Promise<void>;
-  onSend(text: string): Promise<void>;
+  attachmentsEnabled?: boolean;
+  onSend(text: string, upload?: import("@aihub/shared").ChatUpload): Promise<void>;
   onPreview(proposalId: string, sourcePath: string): Promise<SourcePreview>;
   onApprove(proposalId: string, sourcePath: string | undefined, unsafe: string[]): Promise<void>;
   onDecline(proposalId: string): Promise<void>;
@@ -114,6 +116,8 @@ interface ChatPanelProps {
 
 export function ChatPanel(props: ChatPanelProps) {
   const { variant, agent, present, conversation, messages, runs, streaming, onSend, back } = props;
+  const model = props.models?.find(m => m.id === agent.model) ?? props.models?.find(m => m.isDefault);
+  const attachments = useAttachments(props.attachmentsEnabled ? model : undefined, conversation.id);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -182,11 +186,11 @@ export function ChatPanel(props: ChatPanelProps) {
 
   const submit = () => {
     const text = draft.trim();
-    if (!text) return;
+    if (!text || attachments.busy) return;
     setError(null);
     setDraft("");
     following.current = true;
-    onSend(text).catch((failure: unknown) => {
+    attachments.send(text, onSend).catch((failure: unknown) => {
       setError(`Couldn't send the message: ${errorText(failure)}`);
       // Give the text back unless the operator has started typing something else.
       setDraft((current) => (current === "" ? text : current));
@@ -376,7 +380,8 @@ export function ChatPanel(props: ChatPanelProps) {
       </div>
 
       {present ? (
-        <form className="composer" onSubmit={onSubmit}>
+        <form className="composer" onSubmit={onSubmit} {...attachments.handlers}>
+          {attachments.control}
           <label className="visually-hidden" htmlFor={inputId}>
             Message {agent.name}
           </label>
@@ -391,7 +396,7 @@ export function ChatPanel(props: ChatPanelProps) {
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={onKeyDown}
           />
-          <button type="submit" className="send" disabled={draft.trim() === ""} title="Send">
+          <button type="submit" className="send" disabled={draft.trim() === "" || attachments.busy} title="Send">
             <Icon name="send" />
             <span className="visually-hidden">Send</span>
           </button>

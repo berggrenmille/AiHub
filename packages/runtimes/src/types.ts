@@ -99,6 +99,8 @@ export interface TurnResult {
 }
 
 export interface RunTurnOptions {
+  attachmentModel?: string;
+  media?: import("@aihub/shared").MediaFile[];
   input: string;
   onToolCall: (call: ToolCall) => Promise<ToolOutcome>;
   onEvent?: (event: TurnEvent) => void;

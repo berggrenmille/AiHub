@@ -19,6 +19,7 @@
     "typecheck": "npm run typecheck --workspaces --if-present && tsc -p spikes/codex-app-server && tsc -p spikes/connectors",
     "test": "npm run check:packages && npm run test --workspaces --if-present",
     "verify:live": "node --import tsx apps/daemon/scripts/verify-live.ts",
+    "test:integrations": "node --import tsx scripts/integrations-smoke.mjs",
     "test:browser": "node scripts/browser-smoke.mjs",
     "check:packages": "node scripts/check-packages.mjs",
     "codex": "node scripts/codex.mjs",

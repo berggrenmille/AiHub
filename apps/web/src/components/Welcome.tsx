@@ -1,3 +1,4 @@
+import { useAttachments } from "./Attachments.tsx";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import type { AccountStatus, Agent, ModelOption, OfficeDefault } from "@aihub/shared";
 import { ProvidersSection } from "../screens/ProvidersSection.tsx";
@@ -27,7 +28,7 @@ interface WelcomeProps {
   onReload?(): Promise<ModelOption[]>;
   signIn: AccountSignInActions;
   /** Sends the first message. The office opens once it is sent. */
-  onSend(text: string): Promise<void>;
+  onSend(text: string, upload?: import("@aihub/shared").ChatUpload): Promise<void>;
   onSkip(): void;
 }
 
@@ -43,6 +44,7 @@ export function Welcome({ chief, accounts, models, onDefault, onReload, signIn, 
   const connected = accounts.filter(a => a.signedIn);
   const available = (models ?? []).filter(m => connected.some(a => a.provider === m.provider));
   const selected = available.find(m => m.isDefault);
+  const attachments = useAttachments(selected, chief.id);
   const blocked = !accounts.length || signedOut.length > 0 || saving;
   const choose = async (id: string) => {
     const model = available.find(m => m.id === id);
@@ -61,7 +63,7 @@ export function Welcome({ chief, accounts, models, onDefault, onReload, signIn, 
     if (!text || sending || blocked) return;
     setSending(true);
     setError(null);
-    onSend(text).catch((failure: unknown) => {
+    attachments.send(text, onSend).catch((failure: unknown) => {
       setError(`Couldn't send it: ${errorText(failure)}`);
       setSending(false);
     });
@@ -134,7 +136,7 @@ export function Welcome({ chief, accounts, models, onDefault, onReload, signIn, 
           <p className="muted small">Model providers receive your messages and attachments. Change your default anytime in Settings.</p>
         </section>
 
-        <form className="welcome-form" onSubmit={onSubmit}>
+        <form className="welcome-form" onSubmit={onSubmit} {...attachments.handlers}>
           <label htmlFor="welcome-input" className="welcome-label">
             What do you want handled?
           </label>
@@ -150,6 +152,7 @@ export function Welcome({ chief, accounts, models, onDefault, onReload, signIn, 
               onChange={(event) => setDraft(event.target.value)}
               onKeyDown={onKeyDown}
             />
+            {attachments.control}
             <div className="welcome-box-foot">
               <p id="welcome-hint" className="muted small">
                 {blocked ? `Connect a model above, and ${chief.name} can answer.` : "Enter sends. Shift+Enter starts a new line."}
