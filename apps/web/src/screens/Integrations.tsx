@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { importServers, nativeServices, type AppListing, type IntegrationInput, type NativeId, type Service, type ServiceGrant } from "@aihub/shared";
-import { browseApps, connectService, errorText } from "../api.ts";
+import { importServers, nativeServices, type Agent, type AppListing, type IntegrationInput, type NativeId, type Service, type ServiceGrant } from "@aihub/shared";
+import { grantOperation, revokeServiceGrant, browseApps, connectService, errorText } from "../api.ts";
 import type { ServiceCardActions } from "../components/ChatPanel.tsx";
 import type { SetupRoute } from "../components/ConnectionChoices.tsx";
 import { ServiceCard, ServiceActions, OperationList } from "../components/ServiceCard.tsx";
-import { SERVICE_STATUS_LABELS } from "../lib/access.ts";
+import { sortedOperations, describeOperation, SERVICE_STATUS_LABELS } from "../lib/access.ts";
 import { Icon } from "../components/Icon.tsx";
 import "./integrations.css";
 
@@ -27,6 +27,7 @@ type Props = {
   initial?: SetupRoute;
   services: Service[];
   actions: ServiceCardActions;
+  agents: Agent[];
   grants: ServiceGrant[];
   nameOf(id: string): string;
   onRemove(id: string): Promise<void>;
@@ -52,7 +53,7 @@ function pairs(value: string) {
   return result;
 }
 
-export function Integrations({ services, actions, grants, nameOf, initial, onAccess, onRemove }: Props) {
+export function Integrations({ agents, services, actions, grants, nameOf, initial, onAccess, onRemove }: Props) {
   const active = services.filter(s => !["declined", "removed"].includes(s.status));
   const [page, setPage] = useState<Page>(initial ?? (active.length ? "connected" : "discover"));
   const [preset, setPreset] = useState<readonly [string,string]>();
@@ -125,7 +126,7 @@ export function Integrations({ services, actions, grants, nameOf, initial, onAcc
         <label className="integration-confirm"><input type="checkbox" checked={confirm} onChange={e => setConfirm(e.target.checked)} />
           I trust this program to run outside the sandbox with my access to files and the network.</label>
       </>}
-      <p className="small muted">No employee gets access from this step. Credentials belong in the vault. Server addresses and command arguments are visible to staff.</p>
+      <p className="small muted">This adds no staff grants. Existing office-wide permissions still apply. Credentials belong in the vault. Server addresses and command arguments are visible to staff.</p>
       <div className="button-row"><button type="button" className="button primary" disabled={busy || (item.kind === "local_mcp" && !confirm)} onClick={save}>
         {busy ? "Checking…" : item.kind === "app" ? "Review operations" : item.kind === "local_mcp" ? "Run and connect" : "Add connection"}</button>
         {page === "import" && <button className="button" disabled={busy} onClick={advance}>Skip</button>}
@@ -144,8 +145,9 @@ export function Integrations({ services, actions, grants, nameOf, initial, onAcc
             {service.detail && service.status !== "connected" && <p>{service.detail}</p>}
             <OperationList service={service} />
             <details><summary>Staff grants · {held.length}</summary>
-              {held.map(g => <p key={g.id}>{nameOf(g.agentId)} · {g.operation} · {g.lastUsedAt ? new Date(g.lastUsedAt).toLocaleString() : "Unused"}</p>)}
-              <p className="small muted">Ask Vera to assign specific operations. Review all grants and sources in Access.</p>
+              {held.map(g => <div key={g.id} className="button-row"><span>{nameOf(g.agentId)} · {g.operation} · {g.lastUsedAt ? new Date(g.lastUsedAt).toLocaleString() : "Unused"}</span>
+                <button className="link-button" disabled={busy} onClick={() => run(() => revokeServiceGrant(g.id))}>Revoke</button></div>)}
+              {service.status === "connected" && <GrantForm key={service.checkedAt} service={service} agents={agents} grants={held} />}
             </details>
             <ServiceActions service={service} onSignIn={signIn} onRefresh={refresh}/>
             <div className="button-row">
@@ -205,4 +207,40 @@ export function Integrations({ services, actions, grants, nameOf, initial, onAcc
       </div>
     </form>}
   </section>;
+}
+
+function GrantForm({ service, agents, grants }: Pick<Props, "agents" | "grants"> & { service: Service }) {
+  const staff = agents.filter(a => a.role === "supervisor" && a.profile === "data");
+  const [agent, setAgent] = useState("");
+  const [operation, setOperation] = useState("");
+  const [ack, setAck] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  if (!staff.length) return <p className="small muted">Ask Vera to set up a supervisor before granting operations.</p>;
+  const available = sortedOperations(service.operations.filter(o => !grants.some(g => g.agentId === agent && g.operation === o.name)));
+  const selected = available.find(o => o.name === operation);
+  const risk = service.kind === "local_mcp" || selected?.label !== "reads" || selected.openWorld;
+  return <form className="integration-form" onSubmit={async e => {
+    e.preventDefault();
+    if (busy || !agent || !selected || (risk && !ack)) return;
+    setBusy(true); setError("");
+    try { await grantOperation(service, agent, operation, ack); setOperation(""); setAck(false); }
+    catch (e) { setError(errorText(e)); } finally { setBusy(false); }
+  }}>
+    <label>Supervisor<select required value={agent} onChange={e => { setAgent(e.target.value); setOperation(""); setAck(false); }}>
+      <option value="">Choose staff</option>{staff.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+    </select></label>
+    <label>Operation<select required value={operation} disabled={!agent} onChange={e => { setOperation(e.target.value); setAck(false); }}>
+      <option value="">{available.length ? "Choose an operation" : "No new operations"}</option>
+      {available.map(o => <option key={o.name} value={o.name}>{o.name} · {describeOperation(o)}</option>)}
+    </select></label>
+    {selected && <>
+      <small>{selected.description}</small>
+      <p className="small">This allows the operation with any valid arguments. Existing mandate limits still apply.</p>
+      {risk && <label className="integration-confirm"><input type="checkbox" checked={ack} onChange={e => setAck(e.target.checked)} />
+        I accept that this operation may change records, share data outside the office or run a local program.</label>}
+    </>}
+    {error && <p className="form-error" role="alert">{error}</p>}
+    <button className="button primary small" disabled={!selected || !agent || busy || (risk && !ack)}>Grant operation</button>
+  </form>;
 }

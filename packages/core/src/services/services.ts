@@ -1,4 +1,5 @@
 import { nativeServices, type ConnectionSecrets, type IntegrationInput } from "@aihub/shared";
+import { classifyServiceOperation } from "../mandates/classify.ts";
 import { isDeepStrictEqual } from "node:util";
 import type { AppListing, DashboardSourceRequest, ProposedOperation, ProposedSource, RecordMapping, Service, ServiceGrant, ServiceSource, ServiceStatus, UnsafeGrant } from "@aihub/shared";
 import { ConflictError, InvalidRequestError, NotFoundError } from "@aihub/shared/errors";
@@ -526,6 +527,27 @@ export class Services {
     }
     this.activity(null, null, `The operator removed ${record.name}`);
     return publicService(removed);
+  }
+
+  /** Direct operator grant, pinned to the inspected tool catalog. Mandates still constrain each run. */
+  grant(id: string, agentId: string, operation: string, checkedAt: string, acknowledge: boolean): void {
+    const { store, notebook } = this.office;
+    const service = this.get(id);
+    const agent = store.getAgentRecord(agentId);
+    if (!agent || agent.role !== "supervisor" || agent.status !== "active" || agent.profile !== "data") {
+      throw new InvalidRequestError("Choose an active data supervisor.");
+    }
+    const tool = service.tools.find(t => t.name === operation);
+    if (!tool || service.status !== "connected" || checkedAt !== service.checkedAt || store.serviceGrantFor(agentId, id, operation)) {
+      throw new ConflictError("The connection or grant changed. Review access again.");
+    }
+    if (classifyServiceOperation(id, operation, tool, false).level === "spend") throw new InvalidRequestError("Payment operations are unsupported.");
+    const risk = operationRisk(service, tool, agent.name);
+    if (risk && !acknowledge) throw new InvalidRequestError(risk);
+    store.grantOperation(agentId, id, operation, risk);
+    this.publishGrants();
+    this.activity(agentId, null, `${risk ? "Unsafe: " : ""}The operator let ${agent.name} call ${operation} on ${service.name}`);
+    notebook.journal(agentId, `The operator let me call ${operation} on ${service.name} using aihub_use_service.`);
   }
 
   /** The operator takes one operation away from a staff member. It takes effect at the next call. */

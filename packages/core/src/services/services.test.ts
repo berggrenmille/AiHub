@@ -416,3 +416,18 @@ it("requires review when an existing MCP operation changes meaning", async () =>
   assert.deepEqual(store.listServiceGrants(), []);
   await assert.rejects(office.services.call(service.id, service.tools[0]!.name, {}), /in use/);
 });
+
+it("pins a direct grant to a current operation, requiring consent and supporting immediate revocation", async () => {
+  const { office, store, tool } = setUp();
+  const mail = await connectMail(office, tool);
+  store.upsertAgent({ id: "staff", role: "supervisor", managerId: CHIEF_OF_STAFF_ID, name: "Elin", title: "Reviewer", profile: "data", charter: "Review." });
+  const grant = (checkedAt: string, confirm: boolean) => office.services.grant(mail.id, "staff", "send_message", checkedAt, confirm);
+  assert.throws(() => grant("stale", true), /changed/);
+  assert.throws(() => grant(mail.checkedAt!, false), /changes/);
+  grant(mail.checkedAt!, true);
+  assert.throws(() => grant(mail.checkedAt!, true), /changed/);
+  const saved = store.serviceGrantFor("staff", mail.id, "send_message")!;
+  assert.ok(saved.unsafe);
+  office.services.revokeGrant(saved.id);
+  assert.equal(store.serviceGrantFor("staff", mail.id, "send_message"), null);
+});

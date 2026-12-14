@@ -266,6 +266,10 @@ export function declineProposal(proposalId: string): Promise<Proposal> {
   return request<Proposal>(`/api/proposals/${encodeURIComponent(proposalId)}/decline`, json("POST", {}));
 }
 
+export function grantOperation(service: Service, agentId: string, operation: string, acknowledge: boolean) {
+  return request<void>(`/api/services/${encodeURIComponent(service.id)}/grants`, json("POST", { agentId, operation, checkedAt: service.checkedAt, acknowledge }));
+}
+
 export function connectService(connection: import("@aihub/shared").IntegrationInput | { kind: "app"; app: string; account?: string }, confirmLocal = false) {
   return request<Service>("/api/services", json("POST", { connection, confirmLocal }));
 }

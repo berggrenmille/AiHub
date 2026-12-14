@@ -909,7 +909,7 @@ export function App() {
                 {shownSection === "integrations" && (state.sampleOffice
                   ? <p>Connect accounts and MCP servers in your live office. This sample stays offline.</p>
                   : <Integrations initial={setupRoute} services={state.services} actions={serviceActions}
-                      grants={state.serviceGrants} nameOf={agentName} onRemove={commands.removeService}
+                      grants={state.serviceGrants} agents={state.agents} nameOf={agentName} onRemove={commands.removeService}
                       onAccess={() => openAccess(null)} />)}
                 {shownSection === "access" && (
                   <AccessPanel

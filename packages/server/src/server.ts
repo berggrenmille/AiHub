@@ -666,6 +666,21 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     return response;
   });
 
+  app.post<{ Params: { id: string } }>("/api/services/:id/grants", async (request, reply) => {
+    if (options.sampleOffice) return reply.code(403).send({ error: "Use a live office to grant access." });
+    const parsed = bodyOf(z.object({
+      agentId: z.string().min(1), operation: z.string().min(1).max(120), checkedAt: z.string(), acknowledge: z.boolean(),
+    }).strict(), request.body);
+    if (!parsed.ok) return reply.code(400).send({ error: parsed.error });
+    const { agentId, operation, checkedAt, acknowledge } = parsed.data;
+    try {
+      office.services.grant(request.params.id, agentId, operation, checkedAt, acknowledge);
+      return reply.code(204).send();
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
   app.delete<{ Params: { id: string } }>("/api/service-grants/:id", async (request, reply) => {
     try {
       office.services.revokeGrant(numericId(request.params.id, "grant"));

@@ -5,7 +5,7 @@
 .integrations > h3 { margin-top: 12px; }
 .integrations .button-row { flex-wrap: wrap; }
 .integrations [aria-pressed=true] { border-color: var(--k-orange, #fa945c); }
-.integration-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 240px), 1fr)); gap: 10px; }
+.integration-grid { display: grid; grid-template-columns: repeat(2,minmax(0, 1fr)); gap: 10px; }
 .integration-tile { display: flex; align-items: center; gap: 12px; padding: 18px 14px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); text-align: left; color: var(--text); }
 .integration-tile:hover, .integration-tile:focus-visible { background: var(--surface-2); border-color: var(--border-strong); }
 .integration-tile > svg:first-child { color: var(--k-orange, #eb8345); flex-shrink: 0; }
@@ -21,7 +21,7 @@
 .connection-choices .button-row { flex-wrap: wrap; }
 
 .welcome-model { display: grid; gap: 5px; font-size: 13px; font-weight: 600; min-width: 0; }
-.welcome-model select { width: 100%; padding: 10px; min-width: 0; }
+.welcome-model select { color: var(--text); background: var(--bg); border-radius: 10px; border: 1px solid var(--border-strong); width: 100%; padding: 10px; min-width: 0; }
 .welcome-signin .button-row { flex-wrap: wrap; }
 .welcome-signin { min-width: 0; }
 
@@ -30,3 +30,7 @@
 .attachments button span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .attachments img { object-fit: cover; border-radius: 6px; }
 .welcome-box .attachments { padding: 6px 16px; }
+
+.integration-form details > .button-row { margin-top: 12px; }
+.integration-form details > form { padding-inline: 0; }
+@media (max-width: 925px) { .integration-grid { grid-template-columns: minmax(0, 1fr); } }
