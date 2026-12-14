@@ -146,7 +146,7 @@ export function AccessPanel(props: AccessPanelProps) {
                       <span className={`pill tiny service-status status-${service.status}`}>{SERVICE_STATUS_LABELS[service.status]}</span>
                     </p>
                     <p className="small muted">
-                      {SERVICE_KIND_LABELS[service.kind]}: <span className="connection-path">{service.where}</span>
+                      {service.native ? "Direct account" : SERVICE_KIND_LABELS[service.kind]}: <span className="connection-path">{service.where}</span>
                       {service.account ? `, as ${service.account}` : ""}
                     </p>
                     {service.detail && service.status !== "connected" && <p className="small">{service.detail}</p>}

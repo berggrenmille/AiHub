@@ -266,6 +266,10 @@ export function declineProposal(proposalId: string): Promise<Proposal> {
   return request<Proposal>(`/api/proposals/${encodeURIComponent(proposalId)}/decline`, json("POST", {}));
 }
 
+export function serviceSetup() {
+  return request<{ callback: string; microsoft: boolean; google: boolean }>("/api/services/setup");
+}
+
 export function grantOperation(service: Service, agentId: string, operation: string, acknowledge: boolean) {
   return request<void>(`/api/services/${encodeURIComponent(service.id)}/grants`, json("POST", { agentId, operation, checkedAt: service.checkedAt, acknowledge }));
 }

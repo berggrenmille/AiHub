@@ -255,3 +255,30 @@ describe("The office's connectors", () => {
     assert.equal(store.getCredential("mcp:aihub_mail_abc123"), null);
   });
 });
+
+it("passes operator credentials to the intended HTTP or stdio server without publishing them", async () => {
+  const store = new Store(":memory:");
+  const made = connectors(store);
+  const office = new Office({ store, runtime: new FakeRuntime(), connectors: new OfficeConnectors({ apps: null, mcp: made }) });
+  office.start();
+  try {
+    const { service } = await mail({ signIn: false, expectedHeader: "private-http-value" });
+    const http = await office.services.connect({ kind: "remote_mcp", name: "Header mail", auth: "headers", url: service.url,
+      headers: { "X-Test-Key": "private-http-value" } }, false);
+    assert.equal(http.status, "connected", http.detail ?? "");
+    const stdio = await office.services.connect({ kind: "local_mcp", name: "Local notes", command: process.execPath, args: [STDIO_SERVER],
+      env: { AIHUB_TEST_SECRET: "private-local-value" } }, true);
+    assert.equal(stdio.status, "connected", stdio.detail ?? "");
+    const where = await office.services.call(stdio.id, "where_am_i", {});
+    assert.equal(JSON.parse(where.text).secret, "private-local-value");
+    assert.doesNotMatch(JSON.stringify(office.snapshot()), /private-(http|local)-value/);
+    const config = store.getService(http.id)!.config;
+    assert.ok(config.kind === "remote_mcp");
+    const slot = `integration:${config.server}`;
+    assert.ok(store.getCredential(slot));
+    assert.ok(!store.getCredential(slot)!.includes("private-http-value"));
+    office.services.remove(http.id);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(store.getCredential(slot), null);
+  } finally { office.notebook.close(); }
+});

@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { importServers, nativeServices, type Agent, type AppListing, type IntegrationInput, type NativeId, type Service, type ServiceGrant } from "@aihub/shared";
-import { grantOperation, revokeServiceGrant, browseApps, connectService, errorText } from "../api.ts";
+import { serviceSetup, grantOperation, revokeServiceGrant, browseApps, connectService, errorText } from "../api.ts";
 import type { ServiceCardActions } from "../components/ChatPanel.tsx";
 import type { SetupRoute } from "../components/ConnectionChoices.tsx";
 import { ServiceCard, ServiceActions, OperationList } from "../components/ServiceCard.tsx";
@@ -54,6 +54,8 @@ function pairs(value: string) {
 }
 
 export function Integrations({ agents, services, actions, grants, nameOf, initial, onAccess, onRemove }: Props) {
+  const [registration, setRegistration] = useState<Awaited<ReturnType<typeof serviceSetup>>>();
+  useEffect(() => { void serviceSetup().then(setRegistration).catch(() => undefined); }, []);
   const active = services.filter(s => !["declined", "removed"].includes(s.status));
   const [page, setPage] = useState<Page>(initial ?? (active.length ? "connected" : "discover"));
   const [preset, setPreset] = useState<readonly [string,string]>();
@@ -67,6 +69,8 @@ export function Integrations({ agents, services, actions, grants, nameOf, initia
   const [query, setQuery] = useState("");
   const item = review[0];
   const direct = Object.hasOwn(nativeServices, page) ? nativeServices[page as NativeId] : null;
+  const registered = (google: boolean) => google ? registration?.google : registration?.microsoft;
+  const google = page === "googleCalendar" || page === "gmail";
   const go = (next: Page, template?: readonly [string,string]) => {
     setPage(next); setReview([]); setConfirm(false); setError(""); setRemove(""); setPreset(template);
     setAuth(template?.[0] === "GitHub" ? "bearer" : "auto");
@@ -90,7 +94,7 @@ export function Integrations({ agents, services, actions, grants, nameOf, initia
           : auth === "api" ? { [field("header")]: field("token") } : auth === "headers" ? pairs(field("headers")) : undefined;
         setReview([{ kind: "remote_mcp", name, url: field("url"), headers, auth: headers ? "headers" : auth === "none" ? "none" : "auto" }]);
       } else if (direct) {
-        setReview([{ kind: "native", name, native: page as NativeId, clientId: field("client"), clientSecret: field("secret") || undefined }]);
+        setReview([{ kind: "native", name, native: page as NativeId, clientId: field("client") || undefined, clientSecret: field("secret") || undefined }]);
       }
     } catch (e) { setError(errorText(e)); }
   }
@@ -162,7 +166,7 @@ export function Integrations({ agents, services, actions, grants, nameOf, initia
     </> : page === "discover" ? <>
       <div className="integration-grid">{paths.map(([route,title,desc]) => tile(route,title,desc))}</div>
       <h3>Direct accounts</h3>
-      <p className="small muted">Read only · Requires your own OAuth application registration.</p>
+      <p className="small muted">Read only · Sign in with an existing application registration or supply your own.</p>
       <div className="integration-grid">{Object.entries(nativeServices).map(([id,s]) => tile(id as NativeId,s.name,id === "gmail" || id === "microsoftMail" ? "Inbox headers" : "Primary calendar"))}</div>
       <h3>Server templates</h3>
       <p className="small muted">Review the endpoint and authentication before connecting. Availability depends on your account and the server’s client support.</p>
@@ -195,11 +199,14 @@ export function Integrations({ agents, services, actions, grants, nameOf, initia
       {page === "import" && <><p>Review and approve each entry individually. Use absolute paths. Variable references are literal.</p>
         <label>Server configuration<textarea required name="config" rows={8} spellCheck={false} placeholder={'{"mcpServers":{"Work":{"url":"https://example.com/mcp"}}}'} /></label></>}
       {direct && <>
-        <p>Register a desktop OAuth client and allow the following callback. Sign in after adding your connection.</p>
-        <code>{window.location.origin}/oauth/callback</code>
+        <p>{google ? "Google" : "Microsoft"} · {page === "gmail" || page === "microsoftMail" ? "Read recent inbox headers without message bodies." : "Read primary calendar events. No changes to meetings."}</p>
         <small>Read permission · {direct.scope}</small>
-        <label>Application client ID<input name="client" required /></label>
-        {(page === "googleCalendar" || page === "gmail") && <label>Desktop client secret<input type="password" name="secret" required /></label>}
+        {registered(google) ? <p>This office has an OAuth application configured. Add the connection, then choose Sign in.</p> : <>
+          <p>Register a desktop OAuth client with this callback URL. After adding your connection, choose Sign in.</p>
+          <code>{registration?.callback ?? "Loading callback address…"}</code>
+          <label>Application client ID<input name="client" required /></label>
+          {google && <label>Desktop client secret<input type="password" name="secret" required /></label>}
+        </>}
       </>}
       <div className="button-row">
         <button className="button primary">Review connection</button>

@@ -145,7 +145,7 @@ const ConnectBody = z.object({
     z.object({ kind: z.literal("local_mcp"), name: serviceName, command: z.string().trim().min(1).max(500).regex(/^[^\r\n\0]+$/),
       args: z.array(z.string().max(1024).regex(/^[^\0]+$/)).max(50), env: environment.optional() }).strict(),
     z.object({ kind: z.literal("native"), name: serviceName, native: z.enum(["outlook","microsoftMail","googleCalendar","gmail"]),
-      clientId: secret, clientSecret: secret.optional() }).strict(),
+      clientId: secret.optional(), clientSecret: secret.optional() }).strict(),
     z.object({ kind: z.literal("app"), app: serviceName, account: z.string().max(240).optional() }).strict(),
   ]),
 }).strict();
@@ -530,6 +530,17 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   });
 
   // Services (DESIGN.md › Connectors and capabilities): the operator approves, signs in, checks, and removes them.
+  const registrations = {
+    microsoft: process.env.KONTOR_MICROSOFT_CLIENT_ID,
+    google: process.env.KONTOR_GOOGLE_CLIENT_ID,
+    googleSecret: process.env.KONTOR_GOOGLE_CLIENT_SECRET,
+  };
+  app.get("/api/services/setup", async () => ({
+    callback: `http://127.0.0.1:${options.port ?? (app.server.address() as AddressInfo).port}${SIGN_IN_CALLBACK}`,
+    microsoft: !!registrations.microsoft,
+    google: !!(registrations.google && registrations.googleSecret),
+  }));
+
   app.post("/api/services", async (request, reply) => {
     if (options.sampleOffice) return reply.code(403).send({ error: "Connect services in the live office." });
     const parsed = ConnectBody.safeParse(request.body);
@@ -538,6 +549,14 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     try {
       if (connection.kind === "app") {
         return await office.services.propose(null, { ...connection, reason: "Added from Integrations." });
+      }
+      if (connection.kind === "native") {
+        const google = connection.native === "googleCalendar" || connection.native === "gmail";
+        // Never attach an installation's secret to an operator-supplied client ID.
+        const clientId = connection.clientId ?? (google ? registrations.google : registrations.microsoft);
+        const clientSecret = connection.clientId ? connection.clientSecret : google ? registrations.googleSecret : undefined;
+        if (!clientId || (google && !clientSecret)) throw new InvalidRequestError("Supply the desktop OAuth application registration first.");
+        return await office.services.connect({ ...connection, clientId, clientSecret }, false);
       }
       return await office.services.connect(connection, confirmLocal);
     } catch (error) {

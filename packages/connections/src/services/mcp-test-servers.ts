@@ -58,7 +58,7 @@ const TOOLS = [
 ];
 
 /** The mail service. With `signIn`, every MCP request needs a token from its own OAuth server. */
-export async function startMailService(options: { signIn: boolean; tokenLifetimeSeconds?: number; scopes?: string[] }): Promise<TestMailService> {
+export async function startMailService(options: { signIn: boolean; expectedHeader?: string; tokenLifetimeSeconds?: number; scopes?: string[] }): Promise<TestMailService> {
   const lifetime = options.tokenLifetimeSeconds ?? 3600;
   const sent: TestMailService["sent"] = [];
   const registrations: string[][] = [];
@@ -147,6 +147,7 @@ export async function startMailService(options: { signIn: boolean; tokenLifetime
     }
     if (url.pathname === "/mcp") {
       if (request.method !== "POST") return response.writeHead(405, { allow: "POST" }).end();
+      if (options.expectedHeader && options.expectedHeader !== request.headers["x-test-key"]) return json(403, { error: "Bad key" });
       let user = "work@example.com";
       if (options.signIn) {
         const token = /^Bearer (.+)$/.exec(request.headers.authorization ?? "")?.[1];

@@ -15,7 +15,7 @@ export type ConnectionSecrets = {
 export type IntegrationInput = { name: string } & (
   | { kind: "remote_mcp"; url: string; auth: "auto" | "none" | "headers"; headers?: Record<string, string> }
   | { kind: "local_mcp"; command: string; args: string[]; env?: Record<string, string> }
-  | { kind: "native"; native: NativeId; clientId: string; clientSecret?: string }
+  | { kind: "native"; native: NativeId; clientId?: string; clientSecret?: string }
 );
 
 export function importServers(json: string): IntegrationInput[] {

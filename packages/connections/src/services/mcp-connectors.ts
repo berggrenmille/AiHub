@@ -261,6 +261,7 @@ export class McpConnectors implements McpServiceConnectors {
       await client.connect(transport, { timeout: this.timeouts.connectMs });
     } catch (error) {
       await client.close().catch(() => {});
+      if (secrets?.headers) throw new Error("Connection failed. Check the URL and authorization headers, then reconnect.");
       if (error instanceof UnauthorizedError) throw error;
       throw new Error(startFailure(server, error, said));
     }
@@ -307,7 +308,7 @@ export class McpConnectors implements McpServiceConnectors {
     let response: Response;
     try {
       response = await fetch(server.url, {
-        method: "POST",
+        method: "POST", redirect: "error",
         headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
         body: JSON.stringify({
           jsonrpc: "2.0",

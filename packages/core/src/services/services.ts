@@ -149,6 +149,9 @@ export class Services {
       lines.push(`- ${service.name}: ${publicService(service).where}. ${STATUS_TEXT[service.status]}${service.detail ? ` ${service.detail}` : ""} ${counts}${look}`);
     }
     if (!this.connectors) return [...lines, "", "This office can't reach ChatGPT apps or MCP servers."].join("\n");
+    lines.push("", "Model-independent setup in Integrations: Outlook Calendar, Outlook Mail, Google Calendar, Gmail (direct, read-only), remote MCP by URL, local MCP by command, or import mcpServers JSON.",
+      'For new connections show root = Stack([IntegrationPicker("calendar")]) with calendar, mail or other. Only search ChatGPT apps if requested.');
+    if (!words.length || this.office.runtimeStatus?.accounts?.some(a => a.provider === "Codex" && !a.signedIn)) return lines.join("\n");
     let apps: KnownApp[];
     try {
       apps = await this.knownApps(false);
@@ -212,7 +215,7 @@ export class Services {
     const name = input.name.trim();
     this.checkName(name);
     const id = crypto.randomUUID();
-    const server = serverName(name, id);
+    const server = "kontor_" + id.replaceAll("-", "");
     let config: ServiceConfig;
     let secrets: ConnectionSecrets = {};
     let unsafe: UnsafeGrant | null = null;
@@ -222,6 +225,7 @@ export class Services {
       unsafe = { key: unsafeKey.service(id), what: `Run ${name} on this PC`, risk: localRisk({ name }), required: true };
       if (input.env) secrets = { env: input.env };
     } else if (input.kind === "native") {
+      if (!input.clientId) throw new InvalidRequestError("Supply the application client ID.");
       config = { kind: "remote_mcp", server, native: input.native, url: nativeServices[input.native].url };
       secrets = { clientId: input.clientId, clientSecret: input.clientSecret };
     } else {

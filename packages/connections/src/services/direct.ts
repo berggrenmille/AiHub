@@ -138,7 +138,7 @@ export class DirectAccounts {
 
   async call(e: Remote, name: string, args: Record<string, unknown>) {
     const id = e.native!;
-    if (name !== tool(id).name) throw new Error("Unknown direct operation.");
+    if (this.removed.has(e.server) || name !== tool(id).name) throw new Error("Unknown direct operation.");
     const url = new URL(nativeServices[id].url);
     if (calendar(id)) {
       const start = Date.parse(String(args.start)), end = Date.parse(String(args.end));
@@ -157,7 +157,14 @@ export class DirectAccounts {
     if (!token) throw new Error("Signed out. Reconnect this account.");
     const get = async (target: URL) => {
       const response = await this.request(target, { headers: { Authorization: `Bearer ${token}` }, redirect: "error", signal: AbortSignal.timeout(20000) });
-      if ([401,403].includes(response.status)) throw new Error("Unauthorized. Check account consent.");
+      if ([401,403].includes(response.status)) {
+        const saved = await this.account(e);
+        if (saved.access === token) {
+          await this.vault.write(key(e), { clientId: saved.clientId, clientSecret: saved.clientSecret });
+          if (this.removed.has(e.server)) this.vault.delete(key(e));
+        }
+        throw new Error("Unauthorized. Check account consent.");
+      }
       if (!response.ok) throw new Error(`Account read failed (HTTP ${response.status}).`);
       return await response.json() as Record<string, unknown>;
     };
