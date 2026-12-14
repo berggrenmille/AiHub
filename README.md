@@ -60,6 +60,16 @@ For recurring work, tell Vera what to watch. Review the staff and permissions sh
 - Set limits on delegated work in **Mandates**. Review decisions in **Today** and track open threads in **Dashboards**.
 - Keep the office running for scheduled work. Clock schedules use Europe/Stockholm time. Run `npm run desktop` for the tray app.
 
+### Connect your tools
+
+Open **Integrations** to add a remote or local MCP server, import an `mcpServers` configuration, connect a ChatGPT app or set up read-only Microsoft and Google accounts. Direct accounts need an OAuth application registration. Choose a supervisor and grant specific operations. Switching the chat model keeps your connections.
+
+[Connection setup, authentication and permissions](docs/integrations.md)
+
+### Attach files and images
+
+Use **Attach**, paste an image or drop files into chat. Kontor shows supported formats for the selected model. UTF-8 text works across live chat models. Image and PDF availability depends on the model and runtime. [Formats, limits and data handling](docs/integrations.md#chat-attachments)
+
 ## How OpenUI works
 
 The model chooses the interface from a [guide to available components](packages/views/src/guide.ts). A scheduling clash needs a timeline, a source message and a draft. An agenda question needs only the message and draft. A quiet morning needs no controls.
@@ -103,7 +113,7 @@ npm run verify:live -- claude claude-sonnet-5-5
 
 Two live chats in an in-memory office test a scheduling decision and a Microsoft Learn search. The verifier checks save and undo, permission enforcement, and whether the card’s title and link match the public search results. The same query runs twice. No existing office records or connected apps are used.
 
-Append `--scenes` to generate only the three sample screens without the search. The temporary folder contains `verification.json` or `rehearsal.json`.
+Append `--attachment` to test vision with the synthetic phone screenshot in this repository. Append `--scenes` to generate only the three sample screens without the search. The temporary folder contains `verification.json` or `rehearsal.json`.
 
 ## Data and access
 

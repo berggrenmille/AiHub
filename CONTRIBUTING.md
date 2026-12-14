@@ -13,6 +13,7 @@ npm run build
 npm run build:main -w @aihub/desktop
 npx playwright install chromium
 npm run test:browser
+npm run test:integrations
 ```
 
 Include the reproduction, expected outcome and checks you ran. For UI work include laptop and phone screenshots. Keep credentials, live service data, logs and local databases out of the change. Submit security findings privately as described in [SECURITY.md](SECURITY.md).
@@ -41,6 +42,7 @@ Run commands from the repository root. Package names and environment variables s
 | `npm run typecheck` | Checks each workspace and both integration prototypes. |
 | `npm test` | Checks package boundaries and runs the workspace tests without model sign-in. |
 | `npm run build:main -w @aihub/desktop` | Builds the desktop main process. |
+| `npm run test:integrations` | Tests onboarding, sending files, an OpenUI picker and integration setup with simulated accounts and synthetic data. |
 | `npm run test:browser` | Runs Chromium against built assets and a disposable office on port 17582. |
 | `npm run test:browser -- --replay=apps/daemon/fixtures/2026-12-12/claude-rehearsal.json` | Runs the same desktop and phone checks against a recorded model response. Substitute `codex-rehearsal.json` for Codex. |
 
