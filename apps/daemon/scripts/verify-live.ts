@@ -1,7 +1,7 @@
 // Opt-in only. Uses existing plan sign-ins, an in-memory office and one fixed public query.
 // No office files, saved services, project access or credentials are loaded from the working office.
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,7 +19,7 @@ import { mia } from "../src/demo.ts";
 import { rehearseRuntime, verifyScene } from "../src/rehearse.ts";
 
 const [provider, preferred, mode, ...extra] = process.argv.slice(2);
-if (extra.length || (mode && mode !== "--scenes")) throw new Error("Usage: npm run verify:live -- <provider> <model> [--scenes]");
+if (extra.length || (mode && mode !== "--scenes" && mode !== "--attachment")) throw new Error("Usage: npm run verify:live -- <provider> <model> [--scenes|--attachment]");
 if (provider !== "codex" && provider !== "claude") throw new Error("Choose codex or claude, then optionally a model ID.");
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const homes = process.env.AIHUB_HOMES_DIR ?? root;
@@ -36,7 +36,26 @@ try {
   throw error;
 }
 
-if (mode === "--scenes") {
+if (mode === "--attachment") {
+  try {
+    const model = (await runtime.models()).find(m => m.id === preferred);
+    assert.ok(model?.images, "Pick an available model with image support.");
+    const selection = { model: model.id, effort: model.defaultEffort };
+    const context = await runtime.startContext({ profile: "conversation", ephemeral: true, model: selection, tools: [],
+      instructions: "Answer in one sentence from the supplied image. Do not call tools." });
+    const data = readFileSync(join(root, "docs/images/phone.png")).toString("base64");
+    const result = await runtime.runTurn(context, {
+      model: selection, timeoutMs: 90000, attachmentModel: model.id,
+      input: "What is the selected meeting time, and how many minutes late would it end? Use digits.",
+      media: [{ name: "example.png", mime: "image/png", data }],
+      onToolCall: async () => ({ ok: false, text: "No tools." }),
+    });
+    assert.equal(result.status, "completed", result.error ?? "Turn failed.");
+    assert.match(result.text, /11:30/);
+    assert.match(result.text, /15/);
+    console.log("The model identified the selected meeting time and the 15 minute conflict from the sample screenshot.");
+  } finally { await runtime.close(); }
+} else if (mode === "--scenes") {
   await rehearseRuntime(runtime, dir, preferred);
   console.log("Three validated screens saved in rehearsal.json.");
 } else {

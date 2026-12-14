@@ -28,6 +28,7 @@ export interface RecordedRequest {
 }
 
 export class FakeProvider {
+  vision = new Set<string>();
   readonly requests: RecordedRequest[] = [];
   readonly replies: ScriptedReply[] = [];
   /** What GET /models lists. */
@@ -66,6 +67,8 @@ export class FakeProvider {
     let raw = "";
     for await (const chunk of request) raw += chunk;
     const path = request.url ?? "";
+    if (path === "/api/show") return json(response, 200, { capabilities: this.vision.has(JSON.parse(raw).model) ? ["vision"] : [] });
+    if (path === "/api/v1/models") return json(response, 200, { models: this.models.map(key => ({ key, capabilities: { vision: this.vision.has(key) } })) });
     this.requests.push({ method: request.method ?? "", path, headers: request.headers, body: raw ? JSON.parse(raw) : null });
 
     if (request.method === "GET") {

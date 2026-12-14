@@ -372,3 +372,13 @@ for (const provider of ["anthropic", "google", "openai"] as const) {
     assert.doesNotMatch(JSON.stringify(server.calls[1]!.body), /iVBORw0KGgo|JVBERi0/);
   });
 }
+
+for (const provider of ["ollama", "lmstudio"] as const) {
+  it(`${provider} enables image input only on models that advertise vision`, async () => {
+    const { server, runtime } = await setUp(provider, "openai");
+    server.models = ["vision-demo", "text-only"];
+    server.vision.add("vision-demo");
+    const models = await runtime.models();
+    assert.deepEqual(models.map(m => !!m.images), [true, false]);
+  });
+}

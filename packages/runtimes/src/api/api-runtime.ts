@@ -264,7 +264,11 @@ export class ApiRuntime implements AgentRuntime {
       if (!endpoint) return [];
       const ids = (await this.adapter.listModels(endpoint, AbortSignal.timeout(LOCAL_CHECK_MS))).filter(isChatModel);
       this.localModels = ids;
-      return ids.map((id, index) => this.option({ id, name: id, description: `Runs on this PC through ${this.name}. No cost per token.`, efforts: [], defaultEffort: "", contextWindow: this.info.fallbackContextWindow, isDefault: index === 0 }));
+      const vision = await localVision(this.info.id, endpoint, ids);
+      return ids.map((id, index) => ({
+        ...this.option({ id, name: id, description: `Runs on this PC through ${this.name}. No cost per token.`, efforts: [], defaultEffort: "", contextWindow: this.info.fallbackContextWindow, isDefault: index === 0 }),
+        ...(vision.has(id) && { images: true }),
+      }));
     }
     if (!(await this.options.settings.apiKey(this.info.id))) return [];
     return this.info.models.map((model) => this.option(model));
@@ -608,4 +612,40 @@ function sleep(ms: number, stop: AbortSignal): Promise<void> {
     };
     stop.addEventListener("abort", cancel, { once: true });
   });
+}
+
+// The OpenAI-compatible listing often omits vision. Only opt in after a positive native response.
+async function localVision(provider: string, endpoint: Endpoint, ids: string[]) {
+  const vision = new Set<string>();
+  if (!ids.length || !/\/v1\/?$/.test(endpoint.baseUrl)) return vision;
+  const root = endpoint.baseUrl.replace(/\/v1\/?$/, "");
+  const signal = AbortSignal.timeout(1800);
+  const headers = { "Content-Type": "application/json", ...(endpoint.apiKey && { Authorization: `Bearer ${endpoint.apiKey}` }) };
+  if (provider === "lmstudio") {
+    try {
+      const result = await fetch(root + "/api/v1/models", { signal, headers, redirect: "error" });
+      if (result.ok) {
+        const { models } = await result.json() as { models: Array<{ key: string; capabilities?: { vision?: boolean }; loaded_instances?: { id: string }[] }> };
+        for (const model of models) if (model.capabilities?.vision === true) {
+          vision.add(model.key);
+          for (const instance of model.loaded_instances ?? []) vision.add(instance.id);
+        }
+      }
+    } catch { /* Older servers remain text-only. */ }
+  } else if (provider === "ollama") {
+    const queue = ids.values();
+    await Promise.all(Array.from({ length: 3 }, async () => {
+      for (const model of queue) {
+        if (signal.aborted) break;
+        try {
+          const result = await fetch(root + "/api/show", { method: "POST", signal, headers, redirect: "error", body: JSON.stringify({ model }) });
+          if (result.ok) {
+            const { capabilities } = await result.json() as { capabilities?: string[] };
+            if (Array.isArray(capabilities) && capabilities.includes("vision")) vision.add(model);
+          }
+        } catch { /* No capability declaration, no attachments. */ }
+      }
+    }));
+  }
+  return vision;
 }
