@@ -37,8 +37,17 @@ try {
   page.on("pageerror", e => errors.push(e.message));
   const click = name => page.getByRole("button", { name, exact: true }).first().click();
   await page.goto(url);
-  await page.getByText("Choose how to run your office").waitFor();
-  await page.getByRole("combobox", { name: "Office default" }).selectOption("fake-light");
+  const chooser = page.getByRole("combobox", { name: "Which model should Vera use?" });
+  await chooser.waitFor();
+  assert.equal(await chooser.inputValue(), "");
+  await page.locator("#welcome-input").fill("Wait for my choice");
+  assert.ok(await page.getByRole("button", { name: "Send to Vera" }).isDisabled());
+  await chooser.selectOption("fake-light");
+  await page.getByRole("button", { name: "Attach files" }).waitFor();
+  assert.equal(office.officeDefault().model, "fake-light");
+  await page.reload();
+  await page.getByRole("button", { name: "Attach files" }).waitFor();
+  assert.equal(await chooser.inputValue(), "fake-light");
   const [picker] = await Promise.all([page.waitForEvent("filechooser"), click("Attach files")]);
   await picker.setFiles([
     { name: "sample.txt", mimeType: "text/plain", buffer: Buffer.from("synthetic event") },

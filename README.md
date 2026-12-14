@@ -48,7 +48,7 @@ Open [Kontor Local](http://127.0.0.1:7420) and choose how to connect.
 | An Anthropic, OpenAI, Google or OpenRouter API key | **Connect provider** and save your key |
 | A supported Codex or Claude plan | Sign in with that plan |
 
-Check the default in **Settings → Models**. For a local server or API key, **Test OpenUI** makes a small synthetic model call. Provider fees and plan limits apply.
+Choose a model for Vera before your first message. This sets the default for staff without a model of their own. You can change it later in **Settings → Models**. For a local server or API key, **Test OpenUI** makes a small synthetic model call. Provider fees and plan limits apply.
 
 Try this in chat before connecting any private data.
 

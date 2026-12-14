@@ -21,6 +21,7 @@
 .connection-choices .button-row { flex-wrap: wrap; }
 
 .welcome-model { display: grid; gap: 5px; font-size: 13px; font-weight: 600; min-width: 0; }
+.welcome-signin .model-description { display: block; color: var(--text); margin-bottom: 4px; }
 .welcome-model select { color: var(--text); background: var(--bg); border-radius: 10px; border: 1px solid var(--border-strong); width: 100%; padding: 10px; min-width: 0; }
 .welcome-signin .button-row { flex-wrap: wrap; }
 .welcome-signin { min-width: 0; }

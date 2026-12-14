@@ -22,7 +22,9 @@ interface WelcomeProps {
   /** Every model provider, or none before the daemon has said who is signed in. */
   accounts: AccountStatus[];
   models?: ModelOption[] | null;
-  onDefault?(choice: OfficeDefault): Promise<void>;
+  officeDefault: OfficeDefault | null;
+  onDefault(choice: OfficeDefault): Promise<void>;
+  onChiefModel(id: string): Promise<void>;
   onReload?(): Promise<ModelOption[]>;
   signIn: AccountSignInActions;
   /** Sends the first message. The office opens once it is sent. */
@@ -30,7 +32,7 @@ interface WelcomeProps {
   onSkip(): void;
 }
 
-export function Welcome({ chief, accounts, models, onDefault, onReload, signIn, onSend, onSkip }: WelcomeProps) {
+export function Welcome({ chief, accounts, models, officeDefault, onDefault, onChiefModel, onReload, signIn, onSend, onSkip }: WelcomeProps) {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,20 +43,29 @@ export function Welcome({ chief, accounts, models, onDefault, onReload, signIn, 
   const [plans, setPlans] = useState(false);
   const connected = accounts.filter(a => a.signedIn);
   const available = (models ?? []).filter(m => connected.some(a => a.provider === m.provider));
-  const selected = available.find(m => m.isDefault);
+  // An inherited provider default is a suggestion, not a choice the operator made.
+  const inherited = available.find(m => m.isDefault);
+  const saved = chief.model ?? officeDefault?.model;
+  const selected = saved ? available.find(m => m.id === saved) : available.length === 1 ? inherited : undefined;
   const attachments = useAttachments(selected, chief.id);
-  const blocked = !accounts.length || signedOut.length > 0 || saving;
+  const blocked = !selected || saving;
+  const hint = !accounts.length || signedOut.length ? `Connect a model above, and ${chief.name} can answer.`
+    : saving ? "Saving your model…" : !selected ? `Choose a model for ${chief.name} before sending.` : undefined;
   const choose = async (id: string) => {
     const model = available.find(m => m.id === id);
-    if (!model?.provider || !onDefault || saving) return;
+    if (!model?.provider || saving) return;
     setSaving(true);
     setError(null);
-    try { await onDefault({ provider: model.provider, model: id }); }
-    catch (e) { setError(errorText(e)); }
+    try {
+      if (chief.model) await onChiefModel(id);
+      else await onDefault({ provider: model.provider, model: id });
+    } catch (e) { setError(errorText(e)); }
     finally { setSaving(false); }
   };
 
-  useEffect(() => inputRef.current?.focus(), []);
+  useEffect(() => {
+    if (selected && document.activeElement === document.body) inputRef.current?.focus({ preventScroll: true });
+  }, [selected]);
 
   const submit = () => {
     const text = draft.trim();
@@ -99,18 +110,23 @@ export function Welcome({ chief, accounts, models, onDefault, onReload, signIn, 
         </div>
 
         <section className="welcome-signin" aria-labelledby="welcome-signin-title">
-          <h2 id="welcome-signin-title">Choose how to run your office</h2>
+          <h2 id="welcome-signin-title">{connected.length ? `Which model should ${chief.name} use?` : "Choose how to run your office"}</h2>
           {connected.length > 0 && <>
-            <p className="small muted" role="status">Connected · {connected.map(a => a.provider).join(" · ")}</p>
-            <label className="welcome-model">Office default
-              <select aria-label="Office default" value={selected?.id ?? ""} disabled={saving || !available.length}
+            <div className="welcome-model">
+              <select aria-labelledby="welcome-signin-title" aria-describedby="welcome-model-help"
+                value={selected?.id ?? ""} disabled={saving || sending || !available.length}
                 onChange={event => void choose(event.target.value)}>
-                {!selected && <option value="" disabled>{available.length ? "Choose a model" : "Loading models…"}</option>}
+                {!selected && <option value="" disabled>{available.length ? `Choose a model · ${connected.map(a => a.provider).join(" / ")}` : "Loading models…"}</option>}
                 {connected.map(account => <optgroup key={account.provider} label={account.provider}>
-                  {available.filter(m => m.provider === account.provider).map(m => <option key={m.id} value={m.id}>{account.provider} · {m.name}</option>)}
+                  {available.filter(m => m.provider === account.provider).map(m => <option key={m.id} value={m.id}>{account.provider} · {m.name}{!saved && m.isDefault ? " (current default)" : ""}</option>)}
                 </optgroup>)}
               </select>
-            </label>
+            </div>
+            <p className="small muted" id="welcome-model-help">
+              {selected?.description && <span className="model-description">{selected.description}</span>}
+              {chief.model ? `This choice applies only to ${chief.name}.`
+                : `${chief.name} and staff without their own model will use this choice. Change it in Settings → Models.`}
+            </p>
             {!available.length && <button className="link-button" type="button" onClick={() => void onReload?.().catch(e => setError(errorText(e)))}>Refresh models</button>}
           </>}
           <div className="button-row">
@@ -125,7 +141,7 @@ export function Welcome({ chief, accounts, models, onDefault, onReload, signIn, 
             {accounts.filter(a => !a.signedIn && ["Codex","Claude"].includes(a.provider)).map(account =>
               <SignInRow key={account.provider} account={account} actions={signIn} />)}
           </ul>}
-          <p className="muted small">Model providers receive your messages and attachments. Change your default anytime in Settings.</p>
+          <p className="muted small">Model providers receive your messages and attachments.</p>
         </section>
 
         <form className="welcome-form" onSubmit={onSubmit} {...attachments.handlers}>
@@ -141,7 +157,7 @@ export function Welcome({ chief, accounts, models, onDefault, onReload, signIn, 
             setDraft={setDraft}
             sendLabel={sending ? "Sending…" : `Send to ${chief.name}`}
             disabled={sending || blocked}
-            hint={blocked ? `Connect a model above, and ${chief.name} can answer.` : undefined}
+            hint={hint}
           />
           {error && (
             <p className="form-error" role="alert">

@@ -461,7 +461,11 @@ export function App() {
         <Welcome
           chief={chief}
           accounts={accountsOf(state.runtime)}
-          models={models} onDefault={commands.setOfficeDefault} onReload={commands.loadModels}
+          models={models}
+          officeDefault={officeDefault}
+          onDefault={commands.setOfficeDefault}
+          onChiefModel={model => commands.setModel(chief.id, { model, effort: null })}
+          onReload={commands.loadModels}
           signIn={signInActions}
           onSend={sendFirst}
           onSkip={() => {
