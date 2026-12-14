@@ -18,6 +18,8 @@ export type IconName =
   | "check"
   | "graph"
   | "folder"
+  | "paperclip"
+  | "arrow-up"
   | "file"
   | "journal"
   | "send"
@@ -58,6 +60,8 @@ const PATHS: Record<IconName, string> = {
   check: "M4.5 12.5l5 5 10-11",
   graph: "M6 6m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M18 7m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M12 18m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M8.2 7.2l7.4-.2M7.3 8.2l3.6 7.6M16.8 9.2l-3.6 6.6",
   folder: "M3 6a1 1 0 0 1 1-1h5l2 2.5h9a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z",
+  paperclip: "M20.5 11.5 12 20a6 6 0 0 1-8.5-8.5L13 2a4 4 0 0 1 5.7 5.7L9.2 17.2a2 2 0 0 1-2.8-2.8L15 5.8",
+  "arrow-up": "M12 20V4m-7 7 7-7 7 7",
   file: "M6 3h9l4 4v14H6zM15 3v4h4",
   journal: "M5 4h11a3 3 0 0 1 3 3v14H8a3 3 0 0 1-3-3zM5 18a3 3 0 0 1 3-3h11M9 8h6",
   send: "M3 11.5L21 3l-6.5 18-3-7.5zM11.5 13.5L21 3",

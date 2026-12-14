@@ -1,5 +1,5 @@
-import { useAttachments } from "./Attachments.tsx";
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { MessageBox, useAttachments } from "./Attachments.tsx";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { AccountStatus, Agent, ModelOption, OfficeDefault } from "@aihub/shared";
 import { ProvidersSection } from "../screens/ProvidersSection.tsx";
 import { openSample, errorText } from "../api.ts";
@@ -16,8 +16,6 @@ import { Logo } from "./Rail.tsx";
 // message lands in the office with her chat open. Signing in to a model provider, when none is,
 // happens here too. The operator can look around first instead.
 
-/** The daemon rejects longer messages. */
-const MAX_LENGTH = 20_000;
 
 interface WelcomeProps {
   chief: Agent;
@@ -71,12 +69,6 @@ export function Welcome({ chief, accounts, models, onDefault, onReload, signIn, 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
     submit();
-  };
-  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-      event.preventDefault();
-      submit();
-    }
   };
   /** Puts an example in the box, for the operator to edit or send. */
   const fill = (text: string) => {
@@ -140,28 +132,17 @@ export function Welcome({ chief, accounts, models, onDefault, onReload, signIn, 
           <label htmlFor="welcome-input" className="welcome-label">
             What do you want handled?
           </label>
-          <div className="welcome-box">
-            <textarea
-              id="welcome-input"
-              ref={inputRef}
-              rows={3}
-              value={draft}
-              maxLength={MAX_LENGTH}
-              placeholder={`Tell ${chief.name} in your own words…`}
-              aria-describedby="welcome-hint"
-              onChange={(event) => setDraft(event.target.value)}
-              onKeyDown={onKeyDown}
-            />
-            {attachments.control}
-            <div className="welcome-box-foot">
-              <p id="welcome-hint" className="muted small">
-                {blocked ? `Connect a model above, and ${chief.name} can answer.` : "Enter sends. Shift+Enter starts a new line."}
-              </p>
-              <button type="submit" className="button primary" disabled={!draft.trim() || sending || blocked}>
-                <Icon name="send" size={16} /> {sending ? "Sending…" : `Send to ${chief.name}`}
-              </button>
-            </div>
-          </div>
+          <MessageBox
+            attachments={attachments}
+            id="welcome-input"
+            inputRef={inputRef}
+            placeholder={`Tell ${chief.name} in your own words…`}
+            draft={draft}
+            setDraft={setDraft}
+            sendLabel={sending ? "Sending…" : `Send to ${chief.name}`}
+            disabled={sending || blocked}
+            hint={blocked ? `Connect a model above, and ${chief.name} can answer.` : undefined}
+          />
           {error && (
             <p className="form-error" role="alert">
               {error}

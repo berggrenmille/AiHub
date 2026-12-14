@@ -68,7 +68,7 @@ Open **Integrations** to add a remote or local MCP server, import an `mcpServers
 
 ### Attach files and images
 
-Use **Attach**, paste an image or drop files into chat. Kontor shows supported formats for the selected model. UTF-8 text works across live chat models. Image and PDF availability depends on the model and runtime. [Formats, limits and data handling](docs/integrations.md#chat-attachments)
+Use the paperclip, paste an image or drop files into chat. Kontor shows supported formats for the selected model. UTF-8 text works across live chat models. Image and PDF availability depends on the model and runtime. [Formats, limits and data handling](docs/integrations.md#chat-attachments)
 
 ## How OpenUI works
 

@@ -1,5 +1,5 @@
-import { useAttachments } from "./Attachments.tsx";
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { MessageBox, useAttachments } from "./Attachments.tsx";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import type { Agent, ApproveTeamRequest, Briefing, ChatMessage, Conversation, Item, Meeting, ModelOption, PolicyVersion, Proposal, Run, Service, SourcePreview, StaffChange, StaffReader, TeamProposal, View } from "@aihub/shared";
 import { errorText } from "../api.ts";
 import { lookFor } from "../lib/avatar.ts";
@@ -22,8 +22,6 @@ import { baseOf } from "../lib/policy.ts";
 import { StateBadge } from "./StateBadge.tsx";
 import { ViewFrame, type ViewActions } from "../views/LazyViewFrame.tsx";
 
-/** The daemon rejects longer messages. */
-const MAX_LENGTH = 20_000;
 /** How close to the bottom, in pixels, still counts as following the conversation. */
 const FOLLOW_SLACK = 48;
 
@@ -202,20 +200,12 @@ export function ChatPanel(props: ChatPanelProps) {
     submit();
   };
 
-  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-      event.preventDefault();
-      submit();
-    }
-  };
-
   const newTopic = () => {
     setError(null);
     props.onNewTopic().catch((failure: unknown) => setError(`Couldn't start a topic: ${errorText(failure)}`));
   };
 
   const inputId = `chat-input-${conversation.id}`;
-  const hintId = `chat-hint-${conversation.id}`;
   const page = variant === "page";
   const embedded = variant === "embedded";
   // The chief's chat is titled after the role, which the subtitle already says.
@@ -381,28 +371,18 @@ export function ChatPanel(props: ChatPanelProps) {
 
       {present ? (
         <form className="composer" onSubmit={onSubmit} {...attachments.handlers}>
-          {attachments.control}
           <label className="visually-hidden" htmlFor={inputId}>
             Message {agent.name}
           </label>
-          <textarea
+          <MessageBox
+            attachments={attachments}
             id={inputId}
-            ref={inputRef}
-            rows={2}
-            value={draft}
-            maxLength={MAX_LENGTH}
+            inputRef={inputRef}
             placeholder={`Message ${agent.name}`}
-            aria-describedby={hintId}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={onKeyDown}
+            draft={draft}
+            setDraft={setDraft}
+            sendLabel="Send"
           />
-          <button type="submit" className="send" disabled={draft.trim() === "" || attachments.busy} title="Send">
-            <Icon name="send" />
-            <span className="visually-hidden">Send</span>
-          </button>
-          <p className="hint" id={hintId}>
-            Enter sends. Shift+Enter adds a line.
-          </p>
           {error && (
             <p className="form-error" role="alert">
               {error}

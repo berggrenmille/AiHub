@@ -902,37 +902,149 @@ textarea {
 }
 
 .composer {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 8px;
-  padding: 12px 14px;
-  border-top: 1px solid var(--border);
+  padding: 10px 14px 14px;
+  min-width: 0;
 }
 
-.composer textarea {
-  min-height: 44px;
-  max-height: 200px;
+.message-box {
+  --control: 36px;
+  min-width: 0;
+  padding: 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 24px;
+  background: var(--surface-2);
+  transition: border-color 0.15s;
 }
 
-.composer .send {
-  align-self: end;
-  width: 42px;
-  height: 42px;
-  border-radius: 12px;
-  border: none;
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
-  color: var(--on-accent);
+.message-box:focus-within {
+  border-color: var(--muted);
+}
+
+.message-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 5px;
+}
+
+.message-row textarea {
+  flex: 1;
+  field-sizing: content;
+  min-width: 0;
+  min-height: var(--control);
+  max-height: min(200px, 35dvh);
+  padding: calc((var(--control) - 22px) / 2) 2px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: 15px;
+  line-height: 22px;
+  resize: none;
+}
+
+.message-row textarea:first-child {
+  padding-left: 12px;
+}
+
+.message-row textarea:focus {
+  box-shadow: none;
+}
+
+.message-row textarea::placeholder {
+  color: var(--muted);
+}
+
+.message-row button,
+.attachment-chip button {
   display: grid;
   place-items: center;
+  flex: none;
+  width: var(--control);
+  height: var(--control);
+  border: 0;
+  border-radius: 50%;
+  padding: 0;
+  background: transparent;
+  color: var(--muted);
+  transition: color 0.15s, background 0.15s;
 }
 
-.composer .send:disabled {
-  opacity: 0.45;
+.message-row .attach:hover,
+.attachment-chip button:hover {
+  color: var(--text);
+  background: var(--surface-3);
 }
 
-.composer .hint,
-.composer .form-error {
-  grid-column: 1 / -1;
+.message-row .send {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.message-row .send:disabled {
+  background: var(--surface-3);
+  color: var(--muted);
+}
+
+.attachment-tray {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 6px;
+}
+
+.attachment-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 2px 2px 8px;
+  max-width: min(100%, 220px);
+  border-radius: 12px;
+  background: var(--surface-3);
+  font-size: 13px;
+}
+
+.attachment-chip img,
+.attachment-chip .icon {
+  flex: none;
+}
+
+.attachment-chip img {
+  margin-left: -5px;
+  object-fit: cover;
+  border-radius: 9px;
+}
+
+.attachment-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attachment-chip button {
+  width: 32px;
+  height: 32px;
+}
+
+.attachment-tray small {
+  overflow-wrap: anywhere;
+}
+
+.message-box > .hint,
+.message-box > .form-error {
+  display: block;
+  padding: 2px 10px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px), (pointer: coarse) {
+  .message-box {
+    --control: 42px;
+    border-radius: 27px;
+  }
+
+  .message-row textarea {
+    font-size: 16px;
+  }
 }
 
 /* Whose chat it is: their color along the top, a way back to the Chief of Staff, and what they answer from. */
@@ -5304,49 +5416,9 @@ button.meeting-room:focus-visible {
   font-weight: 700;
 }
 
-.welcome-box {
-  display: grid;
-  border-radius: 18px;
-  border: 1px solid var(--border-strong);
+.welcome-form .message-box {
   background: var(--surface);
   box-shadow: var(--shadow);
-  transition: border-color 0.15s, box-shadow 0.15s;
-}
-
-.welcome-box:focus-within {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft), var(--shadow);
-}
-
-.welcome-box textarea {
-  min-height: 104px;
-  max-height: calc(40vh / var(--ui-scale, 1));
-  padding: 16px 18px 6px;
-  border: none;
-  border-radius: 18px 18px 0 0;
-  background: transparent;
-  font-size: 16px;
-  line-height: 1.5;
-  resize: none;
-}
-
-.welcome-box textarea:focus {
-  border: none;
-  box-shadow: none;
-}
-
-.welcome-box-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 8px 10px 10px 18px;
-}
-
-.welcome-box-foot .button {
-  flex: none;
-  padding: 9px 16px;
-  font-size: 14.5px;
 }
 
 .welcome-examples {
@@ -5548,19 +5620,11 @@ button.meeting-room:focus-visible {
   .welcome-intro h1 {
     font-size: 28px;
   }
-
-  .welcome-box textarea {
-    min-height: 84px;
-  }
 }
 
 /* With the sign-in step on it, the first encounter draws tighter so it still fits. */
 .welcome.signing-in {
   gap: 16px;
-}
-
-.welcome.signing-in .welcome-box textarea {
-  min-height: 76px;
 }
 
 .panel-loading { padding: 18px 24px; color: var(--muted); font-size: 15px; }

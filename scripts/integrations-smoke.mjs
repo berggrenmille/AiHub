@@ -39,7 +39,8 @@ try {
   await page.goto(url);
   await page.getByText("Choose how to run your office").waitFor();
   await page.getByRole("combobox", { name: "Office default" }).selectOption("fake-light");
-  await page.locator('input[type="file"]').first().setInputFiles([
+  const [picker] = await Promise.all([page.waitForEvent("filechooser"), click("Attach files")]);
+  await picker.setFiles([
     { name: "sample.txt", mimeType: "text/plain", buffer: Buffer.from("synthetic event") },
     { name: "sample.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIW2P4//8/AwAI/AL+KDvX6gAAAABJRU5ErkJggg==", "base64") },
   ]);
@@ -50,6 +51,31 @@ try {
   assert.match(received.input, /synthetic event/);
   assert.equal(received.media[0].mime, "image/png");
   assert.doesNotMatch(JSON.stringify(office.snapshot().messages), /synthetic event|iVBOR/);
+
+  const composer = page.locator(".composer .message-box").first();
+  const draft = composer.locator("textarea");
+  const height = () => composer.evaluate(el => el.offsetHeight);
+  const empty = await height();
+  assert.ok(empty <= 60, "Idle composer should fit on one row");
+  await draft.fill("First line");
+  await draft.press("Shift+Enter");
+  await draft.pressSequentially("Second line");
+  assert.equal(await draft.inputValue(), "First line\nSecond line");
+  assert.ok(await height() > empty);
+  await draft.fill("");
+  assert.equal(await height(), empty);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const name = "quarterly-report-".repeat(6) + "notes.txt";
+  await composer.locator('input[type="file"]').setInputFiles({ name, mimeType: "text/plain", buffer: Buffer.from("notes") });
+  const remove = composer.getByRole("button", { name: `Remove ${name}` });
+  await remove.waitFor();
+  assert.ok(await composer.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth));
+  await remove.click();
+  assert.equal(await composer.locator(".attachment-chip").count(), 0);
+  assert.ok(await draft.evaluate(el => el === document.activeElement));
+  await page.setViewportSize({ width: 1280, height: 800 });
+
   await click("Remote MCP");
   await page.getByLabel("Connection name").fill("Example mail");
   await page.getByLabel("Server URL").fill(FAKE_MAIL_URL);

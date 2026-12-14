@@ -72,7 +72,7 @@ For repeated setups you can supply `KONTOR_MICROSOFT_CLIENT_ID` or both `KONTOR_
 
 ## Chat attachments
 
-Use **Attach**, paste a screenshot, or drop files into the message composer. Add a request and review the destination model before sending. Each message accepts up to four files totaling 4 MiB. UTF-8 documents share a 64 KiB limit.
+Use the paperclip, paste a screenshot, or drop files into the message composer. Add a request and review the destination model before sending. Each message accepts up to four files totaling 4 MiB. UTF-8 documents share a 64 KiB limit.
 
 - All live chat models can receive text, Markdown, CSV, JSON, calendar exports and common source files.
 - PNG, JPEG and WebP appear for image-capable Codex models, Claude, the bundled cloud API model catalog, and local models that advertise vision through [Ollama](https://github.com/ollama/ollama/blob/main/docs/api.md?plain=1) or [LM Studio](https://lmstudio.ai/docs/developer/rest/list).

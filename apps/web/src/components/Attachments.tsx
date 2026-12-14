@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type RefObject } from "react";
 import { MAX_ATTACHMENTS, MAX_DOCUMENT_BYTES, MAX_UPLOAD_BYTES, type ChatUpload, type MediaType, type ModelOption } from "@aihub/shared";
 import { Icon } from "./Icon.tsx";
 
@@ -33,7 +33,6 @@ export function useAttachments(model: ModelOption | undefined, chat: string) {
   const [picked, setPicked] = useState<{ key: string; files: File[] }>({ key, files: [] });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
   const files = picked.key === key ? picked.files : [];
   if (picked.key !== key) { setPicked({ key, files: [] }); setError(""); }
   const accept = [textTypes, ...(model?.images ? images : []), ...(model?.pdf ? ["application/pdf"] : [])].join(",");
@@ -62,21 +61,97 @@ export function useAttachments(model: ModelOption | undefined, chat: string) {
       setPicked({ key, files: [] });
     } finally { setBusy(false); }
   };
-  const control = model && <div className="attachments">
-    <input hidden ref={input} type="file" multiple accept={accept} onChange={e => {
-      if (e.target.files) add(e.target.files);
-      e.target.value = "";
-    }} />
-    <button type="button" className="link-button" disabled={busy} onClick={() => input.current?.click()}><Icon name="file" size={15}/>Attach</button>
-    <small className="muted">Text{model.images ? " · Images" : ""}{model.pdf ? " · PDF" : ""} · 4 MiB</small>
-    {files.map((file, i) => <button key={i} type="button" className="button small" aria-label={`Remove ${file.name}`}
-      disabled={busy} onClick={() => { setPicked({ key, files: files.filter((_, n) => n !== i) }); setError(""); }}>
-      {images.includes(file.type) && <Preview file={file} />}<span>{file.name} · {sizeLabel(file.size)}</span><Icon name="close" size={13}/>
-    </button>)}
-    {files.length > 0 && <small>Shared with {model.provider} · {model.name} on send. Text limit 64 KiB.</small>}
-    {error && <small role="alert" className="form-error">{error}</small>}
-  </div>;
-  return { control, handlers, busy, send };
+  const remove = (index: number) => {
+    setPicked({ key, files: files.filter((_, n) => n !== index) });
+    setError("");
+  };
+  return { model, files, accept, add, remove, error, handlers, busy, send };
+}
+
+interface MessageBoxProps {
+  attachments: ReturnType<typeof useAttachments>;
+  id: string;
+  inputRef: RefObject<HTMLTextAreaElement | null>;
+  placeholder: string;
+  draft: string;
+  setDraft(text: string): void;
+  sendLabel: string;
+  disabled?: boolean;
+  hint?: string;
+}
+
+export function MessageBox({ attachments, id, inputRef, placeholder, draft, setDraft, sendLabel, disabled, hint }: MessageBoxProps) {
+  const { model, files, accept, add, remove, error, busy } = attachments;
+  const picker = useRef<HTMLInputElement>(null);
+
+  // Older browsers ignore field-sizing and would scroll after just one line.
+  useLayoutEffect(() => {
+    const field = inputRef.current;
+    if (!field || CSS.supports("field-sizing", "content")) return;
+    field.style.height = "auto";
+    field.style.height = `${field.scrollHeight}px`;
+  }, [draft, inputRef]);
+
+
+  const formats = ["Text", model?.images && "images", model?.pdf && "PDF"].filter(Boolean).join(" · ");
+  const canSend = !!draft.trim() && !disabled && !busy;
+  return (
+    <div className="message-box">
+      {files.length > 0 && model && (
+        <div className="attachment-tray">
+          {files.map((file, i) => (
+            <div className="attachment-chip" key={i} title={`${file.name} · ${sizeLabel(file.size)}`}>
+              {images.includes(file.type) ? <Preview file={file} /> : <Icon name="file" size={16} />}
+              <span>{file.name}</span>
+              <button type="button" aria-label={`Remove ${file.name}`} disabled={busy}
+                onClick={() => { remove(i); inputRef.current?.focus(); }}>
+                <Icon name="close" size={15} />
+              </button>
+            </div>
+          ))}
+          <small className="muted">Shared with {model.provider} · {model.name} on send</small>
+        </div>
+      )}
+      {error && <small role="alert" className="form-error">{error}</small>}
+      <div className="message-row">
+        {model && (
+          <>
+            <input hidden ref={picker} type="file" multiple accept={accept} onChange={event => {
+              if (event.target.files) add(event.target.files);
+              event.target.value = "";
+              inputRef.current?.focus();
+            }} />
+            <button type="button" className="attach" aria-label="Attach files" disabled={busy}
+              title={`Attach files — ${formats} · 4 MiB total · 64 KiB text`} onClick={() => picker.current?.click()}>
+              <Icon name="paperclip" size={20} />
+            </button>
+          </>
+        )}
+        <textarea
+          id={id}
+          ref={inputRef}
+          rows={1}
+          value={draft}
+          maxLength={20_000}
+          placeholder={placeholder}
+          aria-describedby={`${id}-hint`}
+          onChange={event => setDraft(event.target.value)}
+          onKeyDown={event => {
+            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              if (canSend) event.currentTarget.form?.requestSubmit();
+            }
+          }}
+        />
+        <button type="submit" className="send" disabled={!canSend} aria-label={sendLabel} title={`${sendLabel} (Enter)`}>
+          <Icon name="arrow-up" size={20} />
+        </button>
+      </div>
+      <span id={`${id}-hint`} className={hint ? "hint" : "visually-hidden"}>
+        {hint ?? "Enter sends. Shift+Enter adds a line."}
+      </span>
+    </div>
+  );
 }
 
 function Preview({ file }: { file: File }) {
