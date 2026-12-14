@@ -126,6 +126,25 @@ const PreviewBody = z.object({ sourcePath: z.string().max(1_000).default("") }).
 const ApproveServiceBody = z.object({ unsafe: UnsafeTicks }).strict();
 const ReasonBody = z.object({ reason: z.string().max(500).optional() }).strict();
 /** For an office change: the tick for an unsafe grant, and whether the Chief of Staff makes such changes herself from now on. */
+const serviceName = z.string().trim().min(1).max(60);
+const secret = z.string().min(1).max(8192).regex(/^[^\r\n\0]+$/);
+const headers = z.record(z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,80}$/).refine(k =>
+  !/^(?:host|content-.*|transfer-encoding|connection|cookie|origin|referer|accept|upgrade|proxy-.*|mcp-.*|sec-.*)$/i.test(k)), secret);
+const environment = z.record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,80}$/).refine(k =>
+  !/^(?:path|pathext|comspec|node_.*|ld_.*|dyld_.*|pythonpath|bash_env|env|shell)$/i.test(k)), secret);
+const ConnectBody = z.object({
+  confirmLocal: z.boolean().default(false),
+  connection: z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("remote_mcp"), name: serviceName, url: z.string().trim().min(1).max(1024),
+      auth: z.enum(["auto","none","headers"]), headers: headers.optional() }).strict(),
+    z.object({ kind: z.literal("local_mcp"), name: serviceName, command: z.string().trim().min(1).max(500).regex(/^[^\r\n\0]+$/),
+      args: z.array(z.string().max(1024).regex(/^[^\0]+$/)).max(50), env: environment.optional() }).strict(),
+    z.object({ kind: z.literal("native"), name: serviceName, native: z.enum(["outlook","microsoftMail","googleCalendar","gmail"]),
+      clientId: secret, clientSecret: secret.optional() }).strict(),
+    z.object({ kind: z.literal("app"), app: serviceName, account: z.string().max(240).optional() }).strict(),
+  ]),
+}).strict();
+
 const ApproveChangeBody = z.object({ unsafe: z.boolean().optional(), always: z.boolean().optional() }).strict();
 const CloseItemBody = z.object({ note: z.string().max(500).optional() }).strict();
 const ViewDataBody = z.object({ tool: z.string().trim().min(1).max(60), args: z.record(z.string(), z.unknown()).optional(), viewId: z.uuid().optional() }).strict();
@@ -502,6 +521,22 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   });
 
   // Services (DESIGN.md › Connectors and capabilities): the operator approves, signs in, checks, and removes them.
+  app.post("/api/services", async (request, reply) => {
+    if (options.sampleOffice) return reply.code(403).send({ error: "Connect services in the live office." });
+    const parsed = ConnectBody.safeParse(request.body);
+    if (!parsed.success) return reply.code(400).send({ error: "Check the connection fields, header names and environment variables." });
+    const { connection, confirmLocal } = parsed.data;
+    try {
+      if (connection.kind === "app") {
+        return await office.services.propose(null, { ...connection, reason: "Added from Integrations." });
+      }
+      return await office.services.connect(connection, confirmLocal);
+    } catch (error) {
+      if (error instanceof InvalidRequestError || error instanceof ConflictError) return sendError(reply, error);
+      return reply.code(400).send({ error: "Could not add that connection. Check your account, vault and settings." });
+    }
+  });
+
   app.get<{ Querystring: { refresh?: string } }>("/api/services/apps", async (request, reply) => {
     try {
       const response: AppsResponse = { apps: await office.services.apps(request.query.refresh === "1") };

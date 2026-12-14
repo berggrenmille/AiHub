@@ -1,3 +1,5 @@
+import { nativeServices, type ConnectionSecrets, type IntegrationInput } from "@aihub/shared";
+import { isDeepStrictEqual } from "node:util";
 import type { AppListing, DashboardSourceRequest, ProposedOperation, ProposedSource, RecordMapping, Service, ServiceGrant, ServiceSource, ServiceStatus, UnsafeGrant } from "@aihub/shared";
 import { ConflictError, InvalidRequestError, NotFoundError } from "@aihub/shared/errors";
 import type { Caller } from "../gateway/gateway.ts";
@@ -204,7 +206,47 @@ export class Services {
   }
 
   /** Records a proposed service and puts its card in the Chief of Staff's chat. Throws with a reason the model can act on. */
-  async propose(caller: Caller, input: ServiceProposal): Promise<Service> {
+  /** A reviewed connection from the operator. No employee receives a grant. */
+  async connect(input: IntegrationInput, runLocal: boolean): Promise<Service> {
+    const name = input.name.trim();
+    this.checkName(name);
+    const id = crypto.randomUUID();
+    const server = serverName(name, id);
+    let config: ServiceConfig;
+    let secrets: ConnectionSecrets = {};
+    let unsafe: UnsafeGrant | null = null;
+    if (input.kind === "local_mcp") {
+      if (!runLocal) throw new InvalidRequestError("Confirm running this program on your computer.");
+      config = { kind: "local_mcp", server, command: input.command, args: input.args };
+      unsafe = { key: unsafeKey.service(id), what: `Run ${name} on this PC`, risk: localRisk({ name }), required: true };
+      if (input.env) secrets = { env: input.env };
+    } else if (input.kind === "native") {
+      config = { kind: "remote_mcp", server, native: input.native, url: nativeServices[input.native].url };
+      secrets = { clientId: input.clientId, clientSecret: input.clientSecret };
+    } else {
+      config = { kind: "remote_mcp", server, auth: input.auth, url: checkAddress(input.url) };
+      if (input.auth === "headers") {
+        if (!input.headers || !Object.keys(input.headers).length) throw new InvalidRequestError("Enter credentials for this server.");
+        secrets = { headers: input.headers };
+      }
+    }
+    const connector = this.require();
+    const endpoint = endpointOf(config);
+    if (Object.keys(secrets).length) {
+      if (!connector.configure) throw new InvalidRequestError("This office cannot store connection credentials.");
+      await connector.configure(endpoint, secrets);
+    }
+    try {
+      this.checkName(name);
+      this.office.store.createService({ id, name, config, status: "proposed", unsafe });
+    } catch (error) {
+      await connector.forget?.(endpoint);
+      throw error;
+    }
+    return this.approve(id, unsafe ? [unsafe.key] : []);
+  }
+
+  async propose(caller: Caller | null, input: ServiceProposal): Promise<Service> {
     const { store } = this.office;
     let record: ServiceRecord;
     if (input.kind === "app") {
@@ -231,8 +273,8 @@ export class Services {
         status: "proposed",
         tools: app.tools,
         reason: input.reason,
-        proposedBy: caller.agentId,
-        runId: caller.runId,
+        proposedBy: caller?.agentId ?? null,
+        runId: caller?.runId ?? null,
       });
     } else {
       const name = input.name.trim();
@@ -244,9 +286,10 @@ export class Services {
           ? { kind: "remote_mcp", server, url: checkAddress(input.url) }
           : { kind: "local_mcp", server, command: input.command.trim(), args: input.args };
       const unsafe: UnsafeGrant | null = input.kind === "local_mcp" ? { key: unsafeKey.service(id), what: `Run ${name} on this PC`, risk: localRisk({ name }), required: true } : null;
-      record = store.createService({ id, name, config, status: "proposed", reason: input.reason, proposedBy: caller.agentId, runId: caller.runId, unsafe });
+      record = store.createService({ id, name, config, status: "proposed", reason: input.reason, proposedBy: caller?.agentId ?? null, runId: caller?.runId ?? null, unsafe });
     }
     this.publish(record);
+    if (!caller) return publicService(record);
     this.activity(caller.agentId, caller.runId, `Proposed adding ${record.name}`);
     this.office.postMessage(this.office.cardChat(caller.runId), caller.agentId, `Proposal: add ${record.name}. ${input.reason}`, caller.runId, "service", record.id);
     return publicService(record);
@@ -254,7 +297,7 @@ export class Services {
 
   private checkName(name: string) {
     if (this.office.store.activeServices().some((service) => service.name.toLowerCase() === name.toLowerCase())) {
-      throw new Error(`A service is already called ${name}. Pick another name, such as one that says whose account it is.`);
+      throw new InvalidRequestError(`A service is already called ${name}. Pick another name, such as one that says whose account it is.`);
     }
   }
 
@@ -402,6 +445,7 @@ export class Services {
     if (record.status !== "proposed") throw new ConflictError(`${record.name} was already ${record.status === "declined" ? "declined" : "approved"}.`);
     const declined = this.office.store.updateService(id, { status: "declined", detail: reason?.trim() || null, decidedAt: new Date().toISOString() })!;
     this.publish(declined);
+    if (record.kind !== "app") void this.connectors?.forget?.(endpointOf(record.config)).catch(() => {});
     this.activity(null, null, `The operator declined adding ${record.name}`);
     this.office.notebook.journal(CHIEF_OF_STAFF_ID, `The operator declined adding ${record.name}${reason?.trim() ? `: ${reason.trim()}` : "."}`);
     return publicService(declined);
@@ -691,6 +735,26 @@ export class Services {
     }
     // The operator may have removed it while it was checked.
     if (!IN_USE.includes(this.get(record.id).status)) return this.get(record.id);
+    // A changed schema or risk label invalidates consent to an operation with that name.
+    const current = this.get(record.id);
+    if (patch.status === "connected" && current.kind !== "app" && current.tools.length && patch.tools &&
+        current.tools.some(old => {
+          const next = patch.tools!.find(tool => tool.name === old.name);
+          return !next || !isDeepStrictEqual(old.inputSchema, next.inputSchema) ||
+            !isDeepStrictEqual(old.annotations, next.annotations) || old.description !== next.description;
+        })) {
+      const store = this.office.store;
+      const revised = store.transaction(() => {
+        store.revokeServiceGrantsOn(current.id);
+        for (const source of store.listConnections()) if (source.service?.serviceId === current.id) store.revokeConnection(source.id);
+        return store.updateService(current.id, { ...patch, status: "proposed", chiefLook: null, checkedAt: new Date().toISOString(),
+          detail: "The service changed its tools. Review the operations and grant access again." })!;
+      });
+      this.publish(revised);
+      this.publishGrants();
+      this.notice(`${record.name} changed its tools. Access suspended pending review.`, record.id);
+      return revised;
+    }
     const updated = this.office.store.updateService(record.id, { ...patch, checkedAt: new Date().toISOString() })!;
     this.publish(updated);
     return updated;
@@ -799,10 +863,13 @@ function checkAddress(url: string): string {
   try {
     parsed = new URL(url.trim());
   } catch {
-    throw new Error(`"${url}" isn't an address. Give the server's full address, such as https://mcp.example.com/mcp.`);
+    throw new InvalidRequestError(`That isn't an address. Give the server's full address, such as https://mcp.example.com/mcp.`);
+  }
+  if (parsed.username || parsed.password || parsed.hash || parsed.searchParams.size) {
+    throw new InvalidRequestError("Use a server URL without credentials, query or fragment. Supply secrets as headers.");
   }
   const local = parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1" || parsed.hostname === "[::1]";
-  if (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && local)) throw new Error("An MCP server's address has to start with https://, unless it runs on this PC.");
+  if (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && local)) throw new InvalidRequestError("An MCP server's address has to start with https://, unless it runs on this PC.");
   return parsed.toString();
 }
 

@@ -152,7 +152,7 @@ export function liveWebRisk(staffName: string): UnsafeGrant {
 /** Where the runtime reaches the service. */
 export function endpointOf(config: ServiceConfig): ServiceEndpoint {
   if (config.kind === "app") return { kind: "app", appId: config.appId };
-  if (config.kind === "remote_mcp") return { kind: "remote_mcp", server: config.server, url: config.url };
+  if (config.kind === "remote_mcp") return { ...config };
   return { kind: "local_mcp", server: config.server, command: config.command, args: config.args };
 }
 
@@ -166,6 +166,7 @@ export function publicService(record: ServiceRecord): Service {
   return {
     id: record.id,
     kind: record.kind,
+    ...(config.kind === "remote_mcp" && { native: config.native, auth: config.auth }),
     name: record.name,
     where: config.kind === "app" ? `${config.appName}, a ChatGPT app` : config.kind === "remote_mcp" ? config.url : [config.command, ...config.args].join(" "),
     account: config.kind === "app" ? config.account : null,

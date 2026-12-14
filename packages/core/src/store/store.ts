@@ -109,7 +109,7 @@ export type ServiceConfig =
   /** A ChatGPT app. `linkId` names one of its linked accounts; null for an app with one account, or not connected yet. */
   | { kind: "app"; appId: string; appName: string; linkId: string | null; account: string | null; connectUrl: string | null }
   /** An MCP server at an address. `server` is the name Codex knows it by. */
-  | { kind: "remote_mcp"; server: string; url: string }
+  | { kind: "remote_mcp"; server: string; url: string; native?: import("@aihub/shared").NativeId; auth?: "auto" | "headers" | "none" }
   /** An MCP server that runs as a program on this PC. */
   | { kind: "local_mcp"; server: string; command: string; args: string[] };
 

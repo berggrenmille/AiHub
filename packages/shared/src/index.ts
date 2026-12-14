@@ -164,7 +164,11 @@ export interface ServiceOperation {
 export type ServiceStatus = "proposed" | "signed_out" | "connected" | "failed" | "declined" | "removed";
 
 /** Something that reaches an outside account: a ChatGPT app with one of its accounts, or an MCP server. */
+export * from "./integrations.ts";
+
 export interface Service {
+  native?: import("./integrations.ts").NativeId;
+  auth?: "auto" | "headers" | "none";
   id: string;
   kind: ServiceKind;
   name: string;

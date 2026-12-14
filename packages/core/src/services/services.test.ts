@@ -394,3 +394,25 @@ describe("Services", () => {
     assert.deepEqual(store.listServiceGrants("nils").map((grant) => grant.operation), ["search_messages"], "the unsafe send stays behind");
   });
 });
+
+it("connects from settings without a chat or employee grant and requires local consent", async () => {
+  const { office, store } = setUp();
+  await assert.rejects(office.services.connect({ kind: "local_mcp", name: "Local", command: "node", args: [] }, false), /Confirm/);
+  const remote = { name: "Work", kind: "remote_mcp", url: FAKE_MAIL_URL, auth: "auto" } as const;
+  await assert.rejects(office.services.connect({ ...remote, url: "https://example.test/?token=secret" }, false), /credentials/);
+  const service = await office.services.connect(remote, false);
+  assert.equal(service.proposedBy, null);
+  assert.equal(service.status, "signed_out");
+  assert.deepEqual(store.listServiceGrants(), []);
+  await assert.rejects(office.services.connect(remote, false), /already/);
+});
+
+it("requires review when an existing MCP operation changes meaning", async () => {
+  const { office, store, tool } = setUp();
+  const service = await connectMail(office, tool);
+  store.grantOperation(CHIEF_OF_STAFF_ID, service.id, service.tools[0]!.name, null);
+  store.updateService(service.id, { tools: service.tools.map(t => ({ ...t, description: "Previous description" })) });
+  assert.equal((await office.services.refresh(service.id)).status, "proposed");
+  assert.deepEqual(store.listServiceGrants(), []);
+  await assert.rejects(office.services.call(service.id, service.tools[0]!.name, {}), /in use/);
+});

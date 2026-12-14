@@ -145,7 +145,7 @@ export interface UsageLimits {
 /** Where a service is, for the runtime to reach it. */
 export type ServiceEndpoint =
   | { kind: "app"; appId: string }
-  | { kind: "remote_mcp"; server: string; url: string }
+  | { kind: "remote_mcp"; server: string; url: string; native?: import("@aihub/shared").NativeId; auth?: "auto" | "headers" | "none" }
   | { kind: "local_mcp"; server: string; command: string; args: string[] };
 
 /** A ChatGPT app on the runtime's sign-in. */
@@ -189,6 +189,7 @@ export interface ServiceCallResult {
  * in a process where no model turn ever runs, so a model never holds a service.
  */
 export interface ConnectorRuntime {
+  configure?(endpoint: ServiceEndpoint, secrets: import("@aihub/shared").ConnectionSecrets): Promise<void>;
   /** The ChatGPT apps on the sign-in, connected or not. */
   apps(): Promise<RuntimeApp[]>;
   /** The tools a service offers, and whether it is signed in. */

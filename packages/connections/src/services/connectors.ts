@@ -14,6 +14,12 @@ export class OfficeConnectors implements ConnectorRuntime {
     },
   ) {}
 
+  async configure(endpoint: ServiceEndpoint, secrets: import("@aihub/shared").ConnectionSecrets) {
+    const target = this.route(endpoint);
+    if (!target.configure) throw new Error("This connector cannot store credentials.");
+    await target.configure(endpoint, secrets);
+  }
+
   async apps(): Promise<RuntimeApp[]> {
     return this.appsRuntime().apps();
   }

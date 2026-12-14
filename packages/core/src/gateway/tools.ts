@@ -825,7 +825,7 @@ export const readSourceTool = defineTool({
 export const listServicesTool = defineTool({
   name: "aihub_list_services",
   description:
-    "List the services AiHub reaches outside accounts through, such as mail or a code host, with their sign-in and operations, and the ChatGPT apps the operator has connected. Search by words to find other ChatGPT apps. Name a service to see its operations with their input and output.",
+    "List the services AiHub reaches outside accounts through, such as mail or a code host, with their sign-in and operations, and the ChatGPT apps the operator has connected. The search catalog only covers ChatGPT apps, which depend on Codex. Direct calendar and mail integrations, custom MCP and JSON import are available through Settings > Integrations. Search by words to find other ChatGPT apps. Name a service to see its operations with their input and output.",
   input: z
     .object({
       search: z.string().trim().max(100).optional().describe('Words to find apps by, such as "mail", or to narrow down a service\'s operations.'),

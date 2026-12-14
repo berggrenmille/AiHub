@@ -1,3 +1,5 @@
+import { DirectAccounts } from "./direct.ts";
+import type { ConnectionSecrets } from "@aihub/shared";
 import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -86,15 +88,23 @@ export class McpConnectors implements McpServiceConnectors {
   private readonly writes = new Map<string, Promise<void>>();
   private workDir: string | null = null;
   private closed = false;
+  private readonly direct: DirectAccounts;
 
   constructor(private readonly options: McpConnectorsOptions) {
     this.redirectUrl = options.redirectUrl;
+    this.direct = new DirectAccounts(options.vault, options.redirectUrl);
     const given = Object.entries(options.timeouts ?? {}).filter(([, value]) => typeof value === "number");
     this.timeouts = { ...DEFAULTS, ...Object.fromEntries(given) };
   }
 
+  async configure(endpoint: ServiceEndpoint, secrets: ConnectionSecrets) {
+    const server = mcpOf(endpoint);
+    await this.options.vault.write(`integration:${server.server}`, secrets);
+  }
+
   async inspect(endpoint: ServiceEndpoint): Promise<ServiceInspection> {
     const server = mcpOf(endpoint);
+    if (server.kind === "remote_mcp" && server.native) return this.direct.inspect(server);
     let connection: Connection;
     try {
       connection = await this.connection(server);
@@ -115,6 +125,7 @@ export class McpConnectors implements McpServiceConnectors {
 
   async call(endpoint: ServiceEndpoint, tool: string, args: Record<string, unknown>): Promise<ServiceCallResult> {
     const server = mcpOf(endpoint);
+    if (server.kind === "remote_mcp" && server.native) return this.direct.call(server, tool, args);
     const connection = await this.connection(server);
     try {
       // Sent as is, without the client checking the answer against the tool's declared output:
@@ -138,6 +149,8 @@ export class McpConnectors implements McpServiceConnectors {
    */
   async signIn(endpoint: ServiceEndpoint): Promise<{ url: string; done: Promise<{ ok: boolean; error: string | null }> }> {
     const server = mcpOf(endpoint);
+    if (server.kind === "remote_mcp" && server.native) return this.direct.signIn(server);
+    if (server.kind === "remote_mcp" && server.auth && server.auth !== "auto") throw new Error("This connection does not use OAuth.");
     if (server.kind !== "remote_mcp") throw new Error("A program on this PC needs no sign-in.");
     const challenge = await this.challenge(server);
     if (!challenge) throw new Error(`${server.url} doesn't ask for a sign-in.`);
@@ -159,6 +172,7 @@ export class McpConnectors implements McpServiceConnectors {
   /** The service's sign-in page sent the browser back to AiHub: trade its code for the sign-in. */
   async finishSignIn(query: Record<string, string | undefined>): Promise<SignInReturn> {
     const state = query.state ?? "";
+    if (state.startsWith("direct-")) return this.direct.finish(query);
     const pending = this.pending.get(state);
     if (!pending) return { ok: false, error: "AiHub didn't start this sign-in, or it has run out. Start it again from the service's card.", endpoint: null };
     // A sign-in finishes once: a second visit to the same address finds nothing.
@@ -184,13 +198,16 @@ export class McpConnectors implements McpServiceConnectors {
 
   async forget(endpoint: ServiceEndpoint): Promise<void> {
     const server = mcpOf(endpoint);
+    if (server.kind === "remote_mcp" && server.native) return this.direct.forget(server);
     this.reset(server);
     await this.writes.get(server.server);
     this.options.vault.delete(credentialName(server));
+    this.options.vault.delete(`integration:${server.server}`);
   }
 
   async close(): Promise<void> {
     this.closed = true;
+    this.direct.close();
     for (const state of [...this.pending.keys()]) this.settle(state, { ok: false, error: "AiHub stopped." });
     const open = [...this.slots.values()];
     this.slots.clear();
@@ -226,13 +243,19 @@ export class McpConnectors implements McpServiceConnectors {
     const client = new Client({ name: "AiHub", version: this.options.version }, { capabilities: {} });
     let said = "";
     let transport: Transport;
+    const secrets = await this.options.vault.read<ConnectionSecrets>(`integration:${server.server}`);
     if (server.kind === "local_mcp") {
       // An empty folder, and only the environment the SDK deems safe: no keys from AiHub's own.
-      const stdio = new StdioClientTransport({ command: server.command, args: server.args, cwd: this.emptyDir(), stderr: "pipe" });
-      stdio.stderr?.on("data", (chunk: Buffer) => (said = (said + chunk.toString("utf8")).slice(-STDERR_KEEP)));
+      const stdio = new StdioClientTransport({ command: server.command, args: server.args, env: secrets?.env, cwd: this.emptyDir(), stderr: "pipe" });
+      if (!secrets?.env) stdio.stderr?.on("data", (chunk: Buffer) => (said = (said + chunk.toString("utf8")).slice(-STDERR_KEEP)));
+      if (secrets?.env) stdio.stderr?.on("data", () => {});
       transport = stdio;
     } else {
-      transport = new StreamableHTTPClientTransport(new URL(server.url), { authProvider: new ServerAuth(this, server, null) });
+      if (server.auth === "headers" && !secrets?.headers) throw new Error("Missing credentials. Reconnect this service.");
+      transport = new StreamableHTTPClientTransport(new URL(server.url), {
+        authProvider: !server.auth || server.auth === "auto" ? new ServerAuth(this, server, null) : undefined,
+        requestInit: { headers: secrets?.headers, redirect: "error" },
+      });
     }
     try {
       await client.connect(transport, { timeout: this.timeouts.connectMs });
