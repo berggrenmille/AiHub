@@ -7,7 +7,7 @@ import { chromium } from "playwright";
 import { Office } from "@aihub/core/office";
 import { installToken } from "@aihub/core/security";
 import { Store } from "@aihub/core/store/store";
-import { FakeRuntime } from "@aihub/runtimes/fake-runtime";
+import { demo, FakeRuntime } from "@aihub/runtimes/fake-runtime";
 import { FAKE_MAIL_URL } from "@aihub/runtimes/fake-connectors";
 import { MixedRuntime } from "@aihub/runtimes/mixed-runtime";
 import { buildServer } from "@aihub/server/server";
@@ -105,8 +105,32 @@ try {
   await page.getByText("Application client ID").waitFor();
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   assert.equal(store.listServices().length, 1);
+
+  fake.respond = demo;
+  await page.reload();
+  await click("Office");
+  const count = office.snapshot().conversations.length;
+  await click("Plan a hire");
+  const hire = page.getByRole("dialog", { name: "Plan a hire" });
+  assert.ok(await hire.getByRole("button", { name: "Ask Vera for a proposal" }).isDisabled());
+  await hire.getByRole("button", { name: "Calendar" }).click();
+  assert.match(await hire.getByLabel("What should they handle?").inputValue(), /calendar/);
+  await page.keyboard.press("Escape");
+  await hire.waitFor({ state: "hidden" });
+  assert.equal(office.snapshot().conversations.length, count);
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await click("Plan a hire");
+  await hire.getByLabel("What should they handle?").fill("Watch my reading list folder.");
+  await hire.getByLabel(/When should they check in/).fill("Weekdays at 10");
+  await click("Ask Vera for a proposal");
+  await page.locator("li.message-agent").filter({ hasText: /I've proposed .* to watch Reading list/ }).waitFor();
+  const topic = office.snapshot().conversations.find(c => c.title.startsWith("Hire · "));
+  assert.ok(topic && topic.kind === "topic");
+  assert.match(await page.locator(".message-operator").last().innerText(), /Weekdays at 10/);
+  assert.equal(office.snapshot().agents.length, 1);
   assert.deepEqual(errors, []);
-  console.log("Welcome, attachments, OpenUI choices, MCP review, consent and mobile direct setup passed.");
+  console.log("Welcome, attachments, OpenUI, MCP review, mobile setup and hiring passed.");
 } finally {
   await browser?.close();
   await app.close();

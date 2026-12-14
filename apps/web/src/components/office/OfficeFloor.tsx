@@ -32,6 +32,7 @@ interface OfficeFloorProps {
   selectedId: string | null;
   onSelectAgent(agentId: string): void;
   onOpenChat(): void;
+  onHire(): void;
   onOpenToday(responsibilityId?: string): void;
   onOpenMeeting(meetingId: string): void;
 }
@@ -42,7 +43,7 @@ const MIN_SCALE = 0.55;
 /** High enough that the floor fills a large window; the rest of the interface scales with it (lib/uiScale.ts). */
 const MAX_SCALE = 2.5;
 
-export function OfficeFloor({ state, now, decisions, selectedId, onSelectAgent, onOpenChat, onOpenToday, onOpenMeeting }: OfficeFloorProps) {
+export function OfficeFloor({ state, now, decisions, selectedId, onSelectAgent, onOpenChat, onHire, onOpenToday, onOpenMeeting }: OfficeFloorProps) {
   const supervisorLimit = state.office?.supervisorLimit ?? 4;
   const hasMeeting = state.meetings.some(m => m.state === "running" || m.state === "waiting");
   const layout = useMemo(() => layoutOffice(state.agents, hasMeeting), [state.agents, hasMeeting]);
@@ -120,7 +121,7 @@ export function OfficeFloor({ state, now, decisions, selectedId, onSelectAgent, 
     }
     return needOf(agent.id, presence, asks, count);
   };
-  const hire = state.agents.filter(agent => agent.role === "supervisor").length < supervisorLimit;
+  const hire = chief && state.agents.filter(agent => agent.role === "supervisor").length < supervisorLimit;
   if (compact) return (
     <section className={s.compact} aria-label="Office floor" ref={viewportRef}>
       {meeting && <button className="button" onClick={() => onOpenMeeting(meeting.id)}>Join {meeting.title}</button>}
@@ -142,7 +143,7 @@ export function OfficeFloor({ state, now, decisions, selectedId, onSelectAgent, 
             : need && <button className={s.mobileNeed} onClick={() => need.opens === "today" ? onOpenToday(role?.id) : onSelectAgent(agent.id)}>{need.text}</button>}
         </article>;
       })}
-      {hire && <button className="button" onClick={onOpenChat}>Discuss a new hire</button>}
+      {hire && <button className="button" aria-haspopup="dialog" onClick={onHire}>Plan a hire</button>}
     </section>
   );
 
@@ -158,7 +159,7 @@ export function OfficeFloor({ state, now, decisions, selectedId, onSelectAgent, 
             clock={{ hour: Math.floor(local.hour), minute: Math.floor((local.hour % 1) * 60) }}
           />
 
-          {hire && <button className={s.hire} style={{ left: layout.lounge.x + 54, top: layout.door.y - 56 }} onClick={onOpenChat}>+ Discuss a new hire</button>}
+          {hire && <button className={s.hire} style={{ left: layout.lounge.x + 54, top: layout.door.y - 56 }} aria-haspopup="dialog" onClick={onHire}><span aria-hidden="true">+ </span>Plan a hire</button>}
           {layout.pods.map((pod) => {
             if (!pod.supervisorId) return null;
             const responsibility = responsibilityOf.get(pod.supervisorId);

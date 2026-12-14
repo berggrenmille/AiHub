@@ -1814,6 +1814,42 @@ textarea {
 
 /* Profile card */
 
+.hire-dialog {
+  width: min(460px, 94vw);
+  max-height: 90dvh;
+  padding: clamp(16px, 4vw, 24px);
+  border: 1px solid var(--border-strong);
+  border-radius: 20px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+
+.hire-dialog form {
+  display: grid;
+  gap: 16px;
+}
+
+.hire-dialog header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: -10px;
+}
+
+.hire-dialog h2 {
+  flex: 1;
+  font-size: 21px;
+}
+
+.hire-dialog .button-row {
+  flex-wrap: wrap;
+}
+
+.hire-dialog footer {
+  justify-content: flex-end;
+}
+
 .profile-dialog {
   width: min(940px, calc(94vw / var(--ui-scale, 1)));
   max-height: calc(90vh / var(--ui-scale, 1));
@@ -1830,6 +1866,7 @@ textarea {
   animation: dialog-in 0.22s ease-out;
 }
 
+.hire-dialog::backdrop,
 .profile-dialog::backdrop {
   background: rgba(5, 8, 16, 0.62);
   backdrop-filter: blur(3px);
@@ -5442,6 +5479,7 @@ button.meeting-room:focus-visible {
   transition: background 0.15s, border-color 0.15s;
 }
 
+.hire-dialog .welcome-chip[aria-pressed="true"],
 .welcome-chip:hover {
   border-color: var(--accent);
   background: var(--accent-soft);

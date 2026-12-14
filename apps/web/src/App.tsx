@@ -2,6 +2,7 @@ import { lazy, Suspense, type ComponentType, useCallback, useEffect, useMemo, us
 import type { Agent } from "@aihub/shared";
 import { ActivityLog, ActivityTicker, Toasts } from "./components/Activity.tsx";
 import { AccountsDrawer, accountsOf } from "./components/AccountsDrawer.tsx";
+import { HireDialog } from "./components/HireDialog.tsx";
 import { OfficeFloor } from "./components/office/OfficeFloor.tsx";
 import { Rail, type Badge, type Page, type Theme } from "./components/Rail.tsx";
 import { SettingsPage, type SettingsSection } from "./components/SettingsPage.tsx";
@@ -108,6 +109,7 @@ export function App() {
   const [dashboardId, setDashboardId] = useState<string | null>(null);
   const [ledgerFilter, setLedgerFilter] = useState<ReceiptFilter>({});
   // The floor shows everyone already, so the staff list starts closed and the floor gets the room.
+  const [hiring, setHiring] = useState(false);
   const [rosterOpen, setRosterOpen] = useState(false);
   const [notePath, setNotePath] = useState<string | null>(null);
   const [notesTab, setNotesTab] = useState<"note" | "graph">("note");
@@ -712,6 +714,7 @@ export function App() {
                 selectedId={personId}
                 onSelectAgent={openPerson}
                 onOpenChat={openChiefChat}
+                onHire={() => setHiring(true)}
                 onOpenToday={(responsibilityId) => {
                   goTo("today");
                   setTodayFocus(responsibilityId ?? null);
@@ -972,6 +975,18 @@ export function App() {
             )}
           </main>
 
+          {hiring && chief && (
+            <HireDialog
+              chief={chief.name}
+              onStart={async title => (await commands.startTopic(chief.id, title)).id}
+              onSend={async (topicId, text) => {
+                await commands.send(topicId, text);
+                setHiring(false);
+                showChat(topicId);
+              }}
+              onClose={() => setHiring(false)}
+            />
+          )}
           {drawerChatOpen && chat?.kind !== "meeting" && chatPanel("drawer")}
           {person && (
             <PersonPanel
