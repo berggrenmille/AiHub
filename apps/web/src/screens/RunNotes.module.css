@@ -1,41 +1,71 @@
 .notes {
-  margin: 2px 0 4px 44px;
-  padding-left: 14px;
-  border-left: 2px solid var(--k-line-2);
-  font-family: var(--k-font);
-  font-size: 14.5px;
-  font-variant-numeric: tabular-nums;
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 4px;
+  color: var(--k-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
 }
 
-.list {
-  margin: 0;
-  padding: 0;
+.notes details {
+  flex: 1 1 180px;
+  min-width: 0;
+  border-radius: 10px;
+}
+
+.notes details[open],
+.notes summary:hover {
+  background: var(--k-panel);
+  color: var(--k-text);
+}
+
+.notes summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  cursor: pointer;
   list-style: none;
 }
 
-.list li {
-  display: grid;
-  grid-template-columns: 46px minmax(0, 1fr) auto;
+.notes summary::-webkit-details-marker {
+  display: none;
+}
+
+.notes svg {
+  flex: none;
+}
+
+.arrow {
+  margin-left: auto;
+}
+
+.notes details[open] .arrow {
+  transform: rotate(90deg);
+}
+
+.notes ul {
+  padding: 0 10px 8px 34px;
+}
+
+.notes li + li {
+  border-top: 1px solid var(--k-line);
+  padding-top: 6px;
+  margin-top: 6px;
+}
+
+.notes strong {
+  color: var(--failed-fg);
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--k-space-2);
-  padding: 2px 0;
-}
-
-.time {
+  gap: 2px 12px;
+  font-variant-numeric: tabular-nums;
   color: var(--k-muted);
-}
-
-.undone {
-  color: var(--k-muted);
-  text-decoration: line-through;
-}
-
-.undo {
-  text-align: right;
-}
-
-.sum {
-  margin: 4px 0 0;
-  color: var(--k-muted);
-  font-size: var(--k-text-s);
+  font-size: 12px;
 }

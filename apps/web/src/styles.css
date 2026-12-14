@@ -846,21 +846,37 @@ textarea {
   align-self: stretch;
 }
 
+.message-activity,
 .message-notice {
-  align-self: center;
-  max-width: 92%;
-  text-align: center;
-  font-size: 12.5px;
-  color: var(--muted);
+  max-width: min(100%, 64ch);
+}
+
+.message-activity {
+  margin-top: -6px;
 }
 
 .message-notice p {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 12px;
-  border-radius: 999px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
   background: var(--surface-2);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.message-notice .icon {
+  margin-top: 2px;
+  color: var(--warn-fg);
+}
+
+.message-notice time {
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 .bubble {

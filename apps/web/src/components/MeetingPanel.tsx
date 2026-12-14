@@ -272,7 +272,9 @@ function MeetingMessage({ message, personOf, outcome, waiting, onApprove, onEnd,
       <li className="message message-notice">
         <span className="visually-hidden">Kontor notice: </span>
         <p>
-          <Icon name="warning" size={14} /> {message.body} <span className="muted">· {time}</span>
+          <Icon name="warning" size={16} />
+          <span>{message.body}</span>
+          {time}
         </p>
       </li>
     );

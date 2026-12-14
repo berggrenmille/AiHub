@@ -129,8 +129,23 @@ try {
   assert.ok(topic && topic.kind === "topic");
   assert.match(await page.locator(".message-operator").last().innerText(), /Weekdays at 10/);
   assert.equal(office.snapshot().agents.length, 1);
+
+  const ledger = page.locator(".message-activity details").filter({ hasText: "Proposed hiring" });
+  assert.equal(await ledger.evaluate(el => el.open), false);
+  await ledger.locator("summary").click();
+  await ledger.getByText("Access · Prepare").waitFor();
+  office.postMessage(topic.id, topic.agentId, "Microsoft 365 Calendar is approved. The server does not support dynamic client registration.", null, "notice");
+  const notice = page.locator(".message-notice").last();
+  await notice.waitFor();
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const row of [ledger, notice]) {
+    assert.ok(await row.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth));
+  }
+  assert.ok(await notice.locator("time").evaluate(el => el.offsetHeight < 2 * parseFloat(getComputedStyle(el).lineHeight)));
+  await ledger.locator("summary").click();
+  assert.equal(await ledger.evaluate(el => el.open), false);
   assert.deepEqual(errors, []);
-  console.log("Welcome, attachments, OpenUI, MCP review, mobile setup and hiring passed.");
+  console.log("Welcome, attachments, OpenUI, MCP review, mobile setup, hiring and chat activity passed.");
 } finally {
   await browser?.close();
   await app.close();
