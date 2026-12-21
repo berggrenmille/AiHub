@@ -25,3 +25,7 @@ release/
 data-backup-*/
 playwright-report/
 test-results/
+
+# Rendered demo videos and soundtracks
+demo-video/*.mp4
+demo-video/*.wav
